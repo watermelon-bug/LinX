@@ -86,12 +86,12 @@ class LogViewer(QDialog):
 
     def reload(self) -> None:
         path = log_file_path()
-        self.path_label.setText(f"日志文件：{path}")
+        self.path_label.setText(tr('日志文件：{0}').format(path))
         try:
             with open(path, "r", encoding="utf-8", errors="replace") as fh:
                 lines = fh.readlines()
         except OSError as exc:
-            self.view.setPlainText(f"（读取日志失败：{exc}）")
+            self.view.setPlainText(tr('（读取日志失败：{0}）').format(exc))
             return
         tail = lines[-_TAIL_LINES:]
         self.view.setPlainText("".join(tail))

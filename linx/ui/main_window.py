@@ -1100,10 +1100,10 @@ class MainWindow(QMainWindow):
         box = QMessageBox(self)
         box.setWindowTitle(tr("加群邀请"))
         box.setIcon(QMessageBox.Question)
-        box.setText(f"{sender} 邀请你加入群「{group_name}」。")
-        info = [f"群号码：{invite.number}"]
+        box.setText(tr('{0} 邀请你加入群「{1}」。').format(sender, group_name))
+        info = [tr('群号码：{0}').format(invite.number)]
         if invite.owner_display:
-            info.append(f"群主：{invite.owner_display}")
+            info.append(tr('群主：{0}').format(invite.owner_display))
         info.append("")
         info.append("加入后可以在左侧「群」视图里打开它。")
         box.setInformativeText("\n".join(info))
@@ -1128,7 +1128,7 @@ class MainWindow(QMainWindow):
         except Exception:      # 引擎没起：名字退化成 IP，不该因此吞掉邀请
             peer = None
         sender = (getattr(peer, "name", "") or "").strip() or ip
-        group_name = (invite.name or "").strip() or f"群 {invite.number}"
+        group_name = (invite.name or "").strip() or tr('群 {0}').format(invite.number)
 
         # ★★ 1.8.24（§2.112）：**已经在这个群里就不弹框**。
         #
@@ -1184,11 +1184,11 @@ class MainWindow(QMainWindow):
             # 本文件没有模块级 logger（别写 `log.xxx`，那会 NameError，
             # 而且只在异常分支炸 = 静默）。跟文件里其他地方保持同一写法。
             logging.getLogger("linx.ui").exception("接受加群邀请失败")
-            QMessageBox.warning(self, tr("加群失败"), f"没能加入这个群：{exc}")
+            QMessageBox.warning(self, tr("加群失败"), tr('没能加入这个群：{0}').format(exc))
             return
         # groups_changed 也会刷一次；这里再刷一次是为了让用户立刻看到新群
         self._reload_group_view()
-        self.status_left.setText(f"已加入群「{group.get('name', '')}」")
+        self.status_left.setText(tr('已加入群「{0}」').format(group.get('name', '')))
 
     def _absorb_group_invite(self, invite, ip: str, group: dict, sender: str) -> None:
         """**已经在群里**时收到邀请：只同步群资料，不弹框（§2.112）。
@@ -1214,7 +1214,7 @@ class MainWindow(QMainWindow):
             after[0], after[1], sender,
         )
         if after != before:
-            self.status_left.setText(f"群「{after[0]}」资料已更新")
+            self.status_left.setText(tr('群「{0}」资料已更新').format(after[0]))
 
     def _group_item_activated(self, item) -> None:
         """双击「群」视图一行：成员行开**单聊**，群行开群聊，首行弹菜单。
@@ -1266,7 +1266,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, tr("导出群信息"), tr("现在还没有群。"))
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "导出群信息", "群信息.json", "JSON 文件 (*.json);;所有文件 (*)"
+            self, tr("导出群信息"), tr("群信息.json"), "JSON 文件 (*.json);;所有文件 (*)"
         )
         if not path:
             return
@@ -1274,9 +1274,9 @@ class MainWindow(QMainWindow):
             with open(path, "w", encoding="utf-8") as fh:
                 json.dump(groups, fh, ensure_ascii=False, indent=2)
         except OSError as exc:
-            QMessageBox.warning(self, tr("导出群信息"), f"写不进去：{exc}")
+            QMessageBox.warning(self, tr("导出群信息"), tr('写不进去：{0}').format(exc))
             return
-        QMessageBox.information(self, tr("导出群信息"), f"已导出 {len(groups)} 个群。")
+        QMessageBox.information(self, tr("导出群信息"), tr('已导出 {0} 个群。').format(len(groups)))
 
     def _import_groups(self) -> None:
         """「导入群信息」——读回来按群号合并，同号的更新、不同号的新增。"""
@@ -1287,7 +1287,7 @@ class MainWindow(QMainWindow):
         from ..model import groups as groups_mod
 
         path, _ = QFileDialog.getOpenFileName(
-            self, "导入群信息", "", "JSON 文件 (*.json);;所有文件 (*)"
+            self, tr("导入群信息"), "", "JSON 文件 (*.json);;所有文件 (*)"
         )
         if not path:
             return
@@ -1295,7 +1295,7 @@ class MainWindow(QMainWindow):
             with open(path, "r", encoding="utf-8") as fh:
                 data = json.load(fh)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, tr("导入群信息"), f"读不出来：{exc}")
+            QMessageBox.warning(self, tr("导入群信息"), tr('读不出来：{0}').format(exc))
             return
         incoming = groups_mod.normalize(data if isinstance(data, list) else [])
         if not incoming:
@@ -1316,7 +1316,7 @@ class MainWindow(QMainWindow):
         self.app.update_settings(chat_groups=[dict(g) for g in registry])
         self.app.groupsChanged.emit()
         QMessageBox.information(
-            self, tr("导入群信息"), f"新增 {added} 个群，更新 {updated} 个群。"
+            self, tr("导入群信息"), tr('新增 {0} 个群，更新 {1} 个群。').format(added, updated)
         )
 
     def _show_group_view_menu(self, pos) -> None:
@@ -1388,7 +1388,7 @@ class MainWindow(QMainWindow):
             if not ok:
                 return
             self.status_left.setText(
-                f"已退出群「{group.get('name', '')}」"
+                tr('已退出群「{0}」').format(group.get('name', ''))
                 + ("" if notified else tr("（未能通知其他成员）"))
             )
             win = getattr(self, "_group_window", None)
@@ -2029,7 +2029,7 @@ class MainWindow(QMainWindow):
             return
         self.app.update_settings(skin=key)
         self.apply_theme()
-        self._on_log(f"皮肤已切换为「{(get_palette(key).label) or key}」")
+        self._on_log(tr('皮肤已切换为「{0}」').format((get_palette(key).label) or key))
 
     def _rescan_peers(self) -> None:
         """右键/托盘「刷新」：照原版**清空用户列表刷新**（§2.32 用户视频）。
@@ -2106,9 +2106,7 @@ class MainWindow(QMainWindow):
         layout.addStretch(1)
 
         self.hint = QLabel(
-            f"本机名称：{self.app.settings.display_name}　端口：{self.app.port}\n\n"
-            "双击左侧好友即可开始聊天。\n"
-            "把文件拖到好友条目上可以直接发送。"
+            tr('本机名称：{0}\u3000端口：{1}\n\n双击左侧好友即可开始聊天。\n把文件拖到好友条目上可以直接发送。').format(self.app.settings.display_name, self.app.port)
         )
         self.hint.setWordWrap(True)
         self.hint.setAlignment(Qt.AlignCenter)
@@ -2270,7 +2268,7 @@ class MainWindow(QMainWindow):
 
         total = sum(len(peers) for _, peers in groups)
         online = len(online_ips)
-        self.status_right.setText(f"在线 {online} / 共 {total}　端口 {self.app.port}")
+        self.status_right.setText(tr('在线 {0} / 共 {1}\u3000端口 {2}').format(online, total, self.app.port))
         # §2.113：状态栏左侧也是"用户名→登录名"，留空时不能显示成空白
         self.status_left.setText(
             f"{self.app.settings.display_name}　"
@@ -2283,7 +2281,7 @@ class MainWindow(QMainWindow):
             n = sum(self._unread.values())
             self.tray.setToolTip(
                 f"{APP_TITLE} — {self.app.settings.display_name}"
-                + (f"（{n} 条未读）" if n else "")
+                + (tr('（{0} 条未读）').format(n) if n else "")
             )
 
     def self_peer(self) -> Peer:
@@ -2358,7 +2356,7 @@ class MainWindow(QMainWindow):
         except Exception:
             n = 0
         try:
-            self.online_count.setText(f"在线数:{n}")
+            self.online_count.setText(tr('在线数:{0}').format(n))
         except AttributeError:
             pass
 
@@ -2430,13 +2428,13 @@ class MainWindow(QMainWindow):
 
     def _on_peer_online(self, peer: Peer) -> None:
         if self.app.settings.notify_peer_online:
-            self._toast("好友上线", f"{peer.display_name} 上线了")
-        self._append_system_to_chat(peer.ip, f"{peer.display_name} 已上线")
+            self._toast("好友上线", tr('{0} 上线了').format(peer.display_name))
+        self._append_system_to_chat(peer.ip, tr('{0} 已上线').format(peer.display_name))
 
     def _on_peer_offline(self, peer: Peer) -> None:
         if self.app.settings.notify_peer_offline:
-            self._toast("好友下线", f"{peer.display_name} 下线了")
-        self._append_system_to_chat(peer.ip, f"{peer.display_name} 已下线")
+            self._toast("好友下线", tr('{0} 下线了').format(peer.display_name))
+        self._append_system_to_chat(peer.ip, tr('{0} 已下线').format(peer.display_name))
         win = self.chat_windows.get(peer.ip)
         if win is not None:
             win.refresh_title()
@@ -2483,7 +2481,7 @@ class MainWindow(QMainWindow):
             # 于是自然不抖；窗口本来就开着的话照抖（用户正看着它）。
             self._shake_chat_window(msg.peer_ip)
             if not dnd:
-                self._toast("窗口抖动", f"{msg.peer_name or msg.peer_ip} 抖了你一下")
+                self._toast("窗口抖动", tr('{0} 抖了你一下').format(msg.peer_name or msg.peer_ip))
             return
 
         peer = self.app.peer(msg.peer_ip)
@@ -2580,7 +2578,7 @@ class MainWindow(QMainWindow):
             self._unread[ip] = self._unread.get(ip, 0) + 1
             self.peer_tree.set_unread(ip, self._unread[ip])
             self._on_log(
-                f"{ip} 发来 {len(list(attachments))} 个文件（勿扰中，未弹出窗口）"
+                tr('{0} 发来 {1} 个文件（勿扰中，未弹出窗口）').format(ip, len(list(attachments)))
             )
             return
 
@@ -2592,7 +2590,7 @@ class MainWindow(QMainWindow):
         name = peer.display_name if peer else ip
         self._toast(
             "收到文件",
-            f"{name} 发来 {len(attachments)} 个文件，请在聊天窗右侧接收",
+            tr('{0} 发来 {1} 个文件，请在聊天窗右侧接收').format(name, len(attachments)),
             on_click=lambda ip=ip: self._focus_chat(ip),
         )
 
@@ -2600,7 +2598,7 @@ class MainWindow(QMainWindow):
         # 进度不在这里显示：收发任务归**对应好友的聊天窗**管（右上/右下面板）。
         # 主窗口只在收完时给个角标提示。
         if task.state == TransferState.DONE and task.direction == Direction.IN:
-            self._toast("接收完成", f"{task.attachment.name} 已保存")
+            self._toast("接收完成", tr('{0} 已保存').format(task.attachment.name))
             # §2.70：聊天窗里要留原版那行「文件 X 接收完成， 保存路径： “…” 。」
             # + 四个操作链接。窗口不存在就不建（凭空冒窗更吓人）—— 正常情况下
             # 收文件前 `_on_file_offer` 已经把聊天窗开好了。
@@ -2727,7 +2725,7 @@ class MainWindow(QMainWindow):
     def _send_files_to(self, ip: str) -> None:
         from PySide6.QtWidgets import QFileDialog
 
-        paths, _ = QFileDialog.getOpenFileNames(self, "选择要发送的文件")
+        paths, _ = QFileDialog.getOpenFileNames(self, tr("选择要发送的文件"))
         if paths:
             self._send_files(ip, paths, "")
 
@@ -2785,7 +2783,7 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QInputDialog
 
         text, ok = QInputDialog.getText(
-            self, "个性签名", "输入新的个性签名：", text=self.app.settings.signature
+            self, tr("个性签名"), tr("输入新的个性签名："), text=self.app.settings.signature
         )
         if not ok:
             return
@@ -2797,7 +2795,7 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QInputDialog
 
         text, ok = QInputDialog.getText(
-            self, "修改用户名", "新的用户名：", text=self.app.settings.user_name
+            self, tr("修改用户名"), tr("新的用户名："), text=self.app.settings.user_name
         )
         if ok and text.strip():
             self.app.set_user_name(text.strip())
@@ -2810,7 +2808,7 @@ class MainWindow(QMainWindow):
         if peer is None:
             return
         text, ok = QInputDialog.getText(
-            self, "修改备注", f"{peer.name or ip} 的备注名：", text=peer.note
+            self, tr("修改备注"), tr('{0} 的备注名：').format(peer.name or ip), text=peer.note
         )
         if ok:
             peer.note = text.strip()
@@ -2821,7 +2819,7 @@ class MainWindow(QMainWindow):
         peer = self.app.peer(ip)
         label = peer.display_name if peer else ip
         if QMessageBox.question(
-            self, tr("从列表移除"), f"从列表中移除 {label}？\n（聊天记录会保留）"
+            self, tr("从列表移除"), tr('从列表中移除 {0}？\n（聊天记录会保留）').format(label)
         ) != QMessageBox.Yes:
             return
         self.app.engine.forget_contact(ip)
@@ -2830,17 +2828,17 @@ class MainWindow(QMainWindow):
     def _remove_offline(self) -> None:
         removed = self.app.engine.forget_offline_contacts()
         self.refresh_peers()
-        self._on_log(f"已移出 {removed} 个离线用户")
+        self._on_log(tr('已移出 {0} 个离线用户').format(removed))
 
     def _add_subnet(self) -> None:
         from PySide6.QtWidgets import QInputDialog
 
         text, ok = QInputDialog.getText(
-            self, "增加其他网段好友", "对方 IP 地址（如 192.168.2.10）："
+            self, tr("增加其他网段好友"), tr("对方 IP 地址（如 192.168.2.10）：")
         )
         if ok and text.strip():
             self.app.add_subnet(text.strip())
-            self._on_log(f"已加入跨网段目标 {text.strip()}")
+            self._on_log(tr('已加入跨网段目标 {0}').format(text.strip()))
 
     def _open_history(self, ip: Optional[str]) -> None:
         """打开聊天记录窗口 —— **非模态**，开着也能切回主窗/聊天窗（§2.74）。"""
@@ -2862,11 +2860,16 @@ class MainWindow(QMainWindow):
 
     def _open_settings(self) -> None:
         before = (self.app.settings.skin, self.app.settings.font_family,
-                  self.app.settings.font_size)
+                  self.app.settings.font_size, self.app.settings.language)
         dialog = SettingsDialog(self.app, palette=self.theme.palette, parent=self)
         if dialog.exec():
             after = (self.app.settings.skin, self.app.settings.font_family,
-                     self.app.settings.font_size)
+                     self.app.settings.font_size, self.app.settings.language)
+            # ★ 1.9.77（§2.232）：换了语言要把**已经建出来的窗口**重挂一遍文案 ——
+            #   窗口是在构造时求值 `tr()` 的，不重开会一直显示旧语言。
+            if after[3] != before[3]:
+                self._on_log("语言已切换，正在刷新界面…")
+                self.retranslate()
             if after != before:
                 self.apply_theme()
             for win in self.chat_windows.values():
@@ -2878,21 +2881,37 @@ class MainWindow(QMainWindow):
             )
             self._on_log("设置已保存")
 
+    def retranslate(self) -> None:
+        """语言切换后重挂本文案的简单实现（§2.232）。
+
+        只重建"能安全重建"的部分：气泡菜单、窗口标题、状态栏提示。
+        已打开的子窗口（聊天窗/群窗）不重建 —— 关掉再打开就是新语言，
+        比在这里逐个窗口写 ``retranslateUi`` 稳得多。
+        """
+        try:
+            self._build_menus()
+            self.setWindowTitle(f"{APP_TITLE} — {self.app.settings.display_name}")
+            self.status_right.setText(tr("就绪"))
+            self._on_log(tr("界面语言已切换"))
+        except Exception:                                     # noqa: BLE001
+            logging.getLogger("linx.ui").exception("语言切换后重挂文案失败")
+        self.update()
+
     def _import_faces(self) -> None:
         from PySide6.QtWidgets import QFileDialog
 
         from . import emoticons as emo
 
         paths, _ = QFileDialog.getOpenFileNames(
-            self, "添加自定义表情", "", "图片 (*.gif *.png *.jpg *.jpeg *.bmp *.webp)"
+            self, tr("添加自定义表情"), "", "图片 (*.gif *.png *.jpg *.jpeg *.bmp *.webp)"
         )
         if paths:
             # 加进默认表情组（并复制到 CustomFace 目录）。原先只复制不登记，
             # 表情进了目录却在面板里看不见 —— 分组上线后补齐了这一步。
             added, failed = emo.store().add_faces(paths, 0)
-            message = f"已添加 {added} 个表情。"
+            message = tr('已添加 {0} 个表情。').format(added)
             if failed:
-                message += f" {failed} 个失败!"
+                message += tr(' {0} 个失败!').format(failed)
             QMessageBox.information(self, tr("自定义表情"), message)
 
     def _manage_emoticons(self) -> None:
@@ -2911,7 +2930,7 @@ class MainWindow(QMainWindow):
         palette = self.theme.palette
         default = f"{palette.label or palette.key}{skin.SKIN_EXT}"
         target, _ = QFileDialog.getSaveFileName(
-            self, "导出皮肤包", default, skin.SKIN_FILTER
+            self, tr("导出皮肤包"), default, skin.SKIN_FILTER
         )
         if not target:
             return
@@ -2925,9 +2944,9 @@ class MainWindow(QMainWindow):
                 opacity=self.app.settings.opacity,
             )
         except OSError as exc:
-            QMessageBox.warning(self, tr("导出皮肤包"), f"导出失败:{exc}")
+            QMessageBox.warning(self, tr("导出皮肤包"), tr('导出失败:{0}').format(exc))
             return
-        self._on_log(f"成功导出皮肤包! {target}")
+        self._on_log(tr('成功导出皮肤包! {0}').format(target))
 
     def _import_skin_package(self) -> None:
         """导入皮肤包：校验 → 复制进皮肤目录 → 立刻换肤（原版是要重启才生效的）。"""
@@ -2936,7 +2955,7 @@ class MainWindow(QMainWindow):
         from . import skin_package as skin
 
         source, _ = QFileDialog.getOpenFileName(
-            self, "皮肤包导入", "", skin.SKIN_FILTER
+            self, tr("皮肤包导入"), "", skin.SKIN_FILTER
         )
         if not source:
             return
@@ -2946,7 +2965,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, tr("皮肤包导入"), str(exc))
             return
         except OSError as exc:
-            QMessageBox.warning(self, tr("皮肤包导入"), f"皮肤包加载出错！{exc}")
+            QMessageBox.warning(self, tr("皮肤包导入"), tr('皮肤包加载出错！{0}').format(exc))
             return
 
         self.app.update_settings(
@@ -2956,8 +2975,8 @@ class MainWindow(QMainWindow):
         theme.set_tree_metrics(skin.tree_from_package(raw))
         self.apply_theme()
         self.refresh_peers()  # 行高可能变了，必须重建列表
-        self._on_log(f"成功导入皮肤包! 您选择的皮肤文件:{source}")
-        self._on_log(f"已复制至皮肤目录:{target}")
+        self._on_log(tr('成功导入皮肤包! 您选择的皮肤文件:{0}').format(source))
+        self._on_log(tr('已复制至皮肤目录:{0}').format(target))
 
     def _screenshot_to_selected(self) -> None:
         ip = self.peer_tree.selected_ip()
@@ -2997,14 +3016,13 @@ class MainWindow(QMainWindow):
             configured = [labels[n] for n, a in plans if a]
             if configured:
                 self._on_log(
-                    "全局热键需要 Windows 的 RegisterHotKey，当前平台不支持；"
-                    f"以下热键不会生效：{'、'.join(configured)}"
+                    tr('全局热键需要 Windows 的 RegisterHotKey，当前平台不支持；以下热键不会生效：{0}').format('、'.join(configured))
                 )
             return
         for name, accel in plans:
             self._hotkeys.unregister(name)
             if accel and not self._hotkeys.register(name, accel):
-                self._on_log(f"{labels[name]} {accel} 注册失败! 可能被其他程序占用，修改？")
+                self._on_log(tr('{0} {1} 注册失败! 可能被其他程序占用，修改？').format(labels[name], accel))
 
     def _on_global_hotkey(self, name: str) -> None:
         if name == "screenshot":
@@ -3105,7 +3123,7 @@ class MainWindow(QMainWindow):
             #   只是把隐患清掉，不是"修好了没隐藏"。
             image = take_screenshot(None)
         except Exception as exc:               # noqa: BLE001 - 槽异常不许静默
-            self._on_log(f"截图失败：{exc}")
+            self._on_log(tr('截图失败：{0}').format(exc))
             image = None
         finally:
             # ★ 用户要求：截完**自动显示**被藏起来的那个窗口（不只是主窗）
@@ -3166,7 +3184,7 @@ class MainWindow(QMainWindow):
         except Exception as exc:  # noqa: BLE001
             # 打包版没有控制台，异常直接抛到 Qt 槽里等于**静默消失** ——
             # 用户只会觉得"点了截图没反应"（§2.35）。
-            self._on_log(f"截图失败：{exc}")
+            self._on_log(tr('截图失败：{0}').format(exc))
             image = None
         finally:
             if hid_for_capture and was_visible:
@@ -3220,16 +3238,16 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QFileDialog
 
         target, _ = QFileDialog.getSaveFileName(
-            self, "导出设置", "linx-settings.json", "JSON (*.json)"
+            self, tr("导出设置"), "linx-settings.json", "JSON (*.json)"
         )
         if target:
             self.app.export_settings(target)
-            self._on_log(f"设置已导出到 {target}")
+            self._on_log(tr('设置已导出到 {0}').format(target))
 
     def _import_settings(self) -> None:
         from PySide6.QtWidgets import QFileDialog
 
-        source, _ = QFileDialog.getOpenFileName(self, "导入设置", "", "JSON (*.json)")
+        source, _ = QFileDialog.getOpenFileName(self, tr("导入设置"), "", "JSON (*.json)")
         if source:
             self.app.import_settings(source)
             self.apply_theme()
@@ -3240,17 +3258,17 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QFileDialog
 
         target, _ = QFileDialog.getSaveFileName(
-            self, "备份聊天数据", f"linx-backup-{time.strftime('%Y%m%d')}.db",
+            self, tr("备份聊天数据"), f"linx-backup-{time.strftime('%Y%m%d')}.db",
             "SQLite 数据库 (*.db)"
         )
         if target:
             self.app.backup_history(target)
-            self._on_log(f"已备份到 {target}")
+            self._on_log(tr('已备份到 {0}').format(target))
 
     def _restore_data(self) -> None:
         from PySide6.QtWidgets import QFileDialog
 
-        source, _ = QFileDialog.getOpenFileName(self, "还原聊天数据", "", "SQLite 数据库 (*.db)")
+        source, _ = QFileDialog.getOpenFileName(self, tr("还原聊天数据"), "", "SQLite 数据库 (*.db)")
         if not source:
             return
         if QMessageBox.question(
@@ -3459,7 +3477,7 @@ class MainWindow(QMainWindow):
         if not ok:
             QMessageBox.warning(
                 self, tr("重置应用"),
-                f"部分数据没能清掉：\n{detail}\n\n仍将尝试重启。",
+                tr('部分数据没能清掉：\n{0}\n\n仍将尝试重启。').format(detail),
             )
         self.restart_app()
 
@@ -3506,13 +3524,8 @@ class MainWindow(QMainWindow):
     def _about(self) -> None:
         QMessageBox.about(
             self,
-            f"关于 {APP_DISPLAY_NAME}",
-            f"<h3>{APP_DISPLAY_NAME} {__version__}</h3>"
-            "<p>局域网即时通讯工具，兼容 IP Messenger (IPMSG) 协议。</p>"
-            "<p>本项目是对原版客户端的<b>协议行为复写</b>，使用 Python + PySide6 编写，"
-            "可运行于 Windows / Linux / macOS。</p>"
-            "<p style='color:#888'>不包含原程序的任何二进制代码或资源文件。"
-            "MIT 许可证。</p>",
+            tr('关于 {0}').format(APP_DISPLAY_NAME),
+            tr("<h3>{0} {1}</h3><p>局域网即时通讯工具，兼容 IP Messenger (IPMSG) 协议。</p><p>本项目是对原版客户端的<b>协议行为复写</b>，使用 Python + PySide6 编写，可运行于 Windows / Linux / macOS。</p><p style='color:#888'>不包含原程序的任何二进制代码或资源文件。MIT 许可证。</p>").format(APP_DISPLAY_NAME, __version__),
         )
 
     def _about_protocol(self) -> None:
@@ -3548,7 +3561,7 @@ class MainWindow(QMainWindow):
             self.setWindowFlags(flags & ~Qt.WindowStaysOnTopHint)
         # 改窗口标志会让窗口隐藏，必须重新 show 一次
         self.show()
-        self._on_log(f"主窗口置前：{tr('开') if checked else tr('关')}")
+        self._on_log(tr('主窗口置前：{0}').format(tr('开') if checked else tr('关')))
 
     def _toggle_auto_hide_dock(self, checked: bool) -> None:
         """气泡菜单第 2 项：主面板自动停靠隐藏。
@@ -3576,7 +3589,7 @@ class MainWindow(QMainWindow):
                 "复写版跨平台运行，不直接改注册表；\n"
                 "打包版可把这个 exe 的快捷方式放进「启动」文件夹。",
             )
-        self._on_log(f"开机自动运行：{tr('开') if checked else tr('关')}")
+        self._on_log(tr('开机自动运行：{0}').format(tr('开') if checked else tr('关')))
 
     def _toggle_compact_profile(self, checked: bool) -> None:
         """「显示清爽资料」：资料区只留一行状态 + 昵称，收起头像和签名。
@@ -3592,13 +3605,13 @@ class MainWindow(QMainWindow):
         # 配置**出发重建 —— 否则开了之后菜单还显示未勾选，用户再点一次
         # 想恢复，实际又触发一次开启，**永远关不回去**（§2.33 用户实测）。
         self.refresh_peers()
-        self._on_log(f"显示清爽资料：{tr('开') if checked else tr('关')}")
+        self._on_log(tr('显示清爽资料：{0}').format(tr('开') if checked else tr('关')))
 
     def _toggle_show_version(self, checked: bool) -> None:
         """「好友列表中暂时显示对方版本号」——重建列表让第二行缀上 ``v<版本>``。"""
         self.app.update_settings(show_peer_version=bool(checked))
         self.refresh_peers()
-        self._on_log(f"好友列表显示对方版本号：{tr('开') if checked else tr('关')}")
+        self._on_log(tr('好友列表显示对方版本号：{0}').format(tr('开') if checked else tr('关')))
 
     def _toggle_auto_group(self, checked: bool) -> None:
         """「我的好友组下成员自动分组」——决定要不要按对端声明的组名建子分组。"""
@@ -3614,20 +3627,20 @@ class MainWindow(QMainWindow):
         self.app.set_peer_group(ip, group)
         self.refresh_peers()
         name = group or "我的好友"
-        self._on_log(f"已把 {ip} 归到「{name}」（本地视图）")
+        self._on_log(tr('已把 {0} 归到「{1}」（本地视图）').format(ip, name))
 
     def _new_group(self, ip: str) -> None:
         """「新建组」：输入组名，并把选中的好友放进去。"""
         from PySide6.QtWidgets import QInputDialog
 
-        name, ok = QInputDialog.getText(self, "新建组", "组名：")
+        name, ok = QInputDialog.getText(self, tr("新建组"), tr("组名："))
         name = (name or "").strip()
         if not ok or not name:
             return
         if ip:
             self.app.set_peer_group(ip, name)
         self.refresh_peers()
-        self._on_log(f"已新建本地分组「{name}」" + (f"，{ip} 已归入" if ip else ""))
+        self._on_log(tr('已新建本地分组「{0}」').format(name) + (tr('，{0} 已归入').format(ip) if ip else ""))
 
     def _rename_group(self, group: str) -> None:
         """「修改组名」——重命名本地视图分组。"""
@@ -3635,13 +3648,13 @@ class MainWindow(QMainWindow):
 
         if not group:
             return
-        name, ok = QInputDialog.getText(self, "修改组名", "新的组名：", text=group)
+        name, ok = QInputDialog.getText(self, tr("修改组名"), tr("新的组名："), text=group)
         name = (name or "").strip()
         if not ok or not name or name == group:
             return
         self.app.rename_local_group(group, name)
         self.refresh_peers()
-        self._on_log(f"组名「{group}」→「{name}」")
+        self._on_log(tr('组名「{0}」→「{1}」').format(group, name))
 
     def _show_notes_overview(self) -> None:
         """「查看所有备注用户信息资料」——把带备注的好友汇总成一个对话框。"""
@@ -3671,22 +3684,19 @@ class MainWindow(QMainWindow):
         peer = self.app.peer(ip)
         self.app.refresh()
         if peer is None:
-            self._toast("诊断对方在线状态", f"{ip}：库里没有它的记录")
+            self._toast("诊断对方在线状态", tr('{0}：库里没有它的记录').format(ip))
             return
         ago = max(0.0, time.time() - peer.last_seen)
         self._toast(
             "诊断对方在线状态",
-            f"{peer.display_name}\n"
-            f"IP：{peer.ip}　主机：{peer.host or '—'}\n"
-            f"状态：{peer.absence_label}　版本：{peer.version or '未知'}\n"
-            f"最后活跃：{ago:.1f} 秒前（已重新广播上线包）",
+            tr('{0}\nIP：{1}\u3000主机：{2}\n状态：{3}\u3000版本：{4}\n最后活跃：{5::.1f} 秒前（已重新广播上线包）').format(peer.display_name, peer.ip, peer.host or '—', peer.absence_label, peer.version or '未知', ago),
         )
 
     def _send_folder_to(self, ip: str) -> None:
         """「发送文件夹…」——选一个目录，展开成文件列表后逐个发。"""
         from PySide6.QtWidgets import QFileDialog
 
-        directory = QFileDialog.getExistingDirectory(self, "选择要发送的文件夹")
+        directory = QFileDialog.getExistingDirectory(self, tr("选择要发送的文件夹"))
         if not directory:
             return
         import os

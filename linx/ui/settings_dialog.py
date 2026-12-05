@@ -75,7 +75,7 @@ from . import hotkey as _hotkey
 from .widgets import make_number_spin
 from . import icons
 from .theme import SKINS, skin_labels
-from ..i18n import tr
+from ..i18n import available_languages as _available_languages, tr
 
 #: 导航栏宽度（原版实测约 150px，行高 42px）
 NAV_WIDTH = 150
@@ -279,7 +279,7 @@ class SettingsDialog(QDialog):
         # ★ 1.8.24（§2.113）：留空 = 用系统登录名。把那个名字直接摆在占位提示里，
         #   用户清空之前就能看到"会变成什么"，不用猜。
         self.user_name.setPlaceholderText(
-            f"留空则使用系统登录名：{self.app.settings.login_name}"
+            tr('留空则使用系统登录名：{0}').format(self.app.settings.login_name)
         )
         form.addRow(tr("用户名："), self.user_name)
         form.addRow("", _hint(tr("局域网里其他人看到的名字。留空会用系统登录名。")))
@@ -327,6 +327,14 @@ class SettingsDialog(QDialog):
         row_layout.addWidget(self.tray_left_click_show)
         row_layout.addStretch(1)
         form.addRow("", row)
+
+        # ★ 1.9.77（§2.232）：**界面语言**。中文是默认，且中文模式与改造前
+        #   逐字一致（原版没有英文）；英文是附加语言，未翻译的句子回退中文。
+        self.language = QComboBox()
+        for code, label in _available_languages():
+            self.language.addItem(label, code)
+        form.addRow(tr("界面语言："), self.language)
+        form.addRow("", _hint(tr("英文为附加语言，未翻译的文案会显示中文。切换后立即生效。")))
 
         self.start_minimized = QCheckBox(tr("开机自动运行时，程序自动最小化"))
         form.addRow("", self.start_minimized)
@@ -571,7 +579,7 @@ class SettingsDialog(QDialog):
             return
         value = int(self.send_speed_limit.value())
         label.setText(
-            f"当前等效速率约 {format_rate(limit_to_bytes_per_second(value))}"
+            tr('当前等效速率约 {0}').format(format_rate(limit_to_bytes_per_second(value)))
             if value
             else tr("当前不限速（全速发送）")
         )
@@ -690,7 +698,7 @@ class SettingsDialog(QDialog):
         self.port = QSpinBox()
         self.port.setRange(1, 65535)
         form.addRow(tr("监听端口："), self.port)
-        form.addRow("", _hint(f"标准端口是 {DEFAULT_PORT}。改端口后与用默认端口的客户端无法互相发现。"))
+        form.addRow("", _hint(tr('标准端口是 {0}。改端口后与用默认端口的客户端无法互相发现。').format(DEFAULT_PORT)))
 
         self.refresh_interval = QSpinBox()
         self.refresh_interval.setRange(0, 600)
@@ -866,8 +874,7 @@ class SettingsDialog(QDialog):
 
         stats = self.app.stats()
         info = QLabel(
-            f"联系人 {stats.get('peers', 0)} 个 · 消息 {stats.get('messages', 0)} 条 · "
-            f"传输记录 {stats.get('transfers', 0)} 条"
+            tr('联系人 {0} 个 · 消息 {1} 条 · 传输记录 {2} 条').format(stats.get('peers', 0), stats.get('messages', 0), stats.get('transfers', 0))
         )
         info.setWordWrap(True)
         info.setStyleSheet("color:#1d4266;font-weight:600;")
@@ -903,7 +910,7 @@ class SettingsDialog(QDialog):
             base = os.path.dirname(str(getattr(self.app.history, "path", "") or ""))
         except Exception:  # pragma: no cover - 纯展示，取不到就不显示
             base = ""
-        self.data_dir_label.setText(f"数据目录：{base or '（由系统决定）'}")
+        self.data_dir_label.setText(tr('数据目录：{0}').format(base or '（由系统决定）'))
 
     # ==================================================================
     # 载入 / 应用
@@ -918,6 +925,9 @@ class SettingsDialog(QDialog):
         self._select_combo(self.absence, int(s.absence))
 
         self.auto_start.setChecked(bool(getattr(s, "auto_start", False)))
+        _idx = self.language.findData(getattr(s, "language", "zh") or "zh")
+        if _idx >= 0:
+            self.language.setCurrentIndex(_idx)
         self.start_minimized.setChecked(s.start_minimized)
         # —— 系统设置页（§2.33 照原版截图）——
         self.tray_left_click_show.setChecked(
@@ -987,7 +997,7 @@ class SettingsDialog(QDialog):
         if want_ip and not self._select_combo(self.bind_ip, want_ip):
             # 配的网卡已经不在本机（拔了 / 换了网段）：**显式列出来**，
             # 否则用户看到"自动"会以为自己没设过，设置被静默丢掉。
-            self.bind_ip.addItem(f"{want_ip}（当前不在本机）", want_ip)
+            self.bind_ip.addItem(tr('{0}（当前不在本机）').format(want_ip), want_ip)
             self.bind_ip.setCurrentIndex(self.bind_ip.count() - 1)
         self.port.setValue(int(s.port))
         self.refresh_interval.setValue(int(s.refresh_interval))
@@ -1038,6 +1048,7 @@ class SettingsDialog(QDialog):
             signature=self.signature.text().strip(),
             absence=self.absence.currentData(),
             auto_start=bool(getattr(self, "auto_start", None) and self.auto_start.isChecked()),
+            language=(self.language.currentData() or "zh"),
             start_minimized=self.start_minimized.isChecked(),
             # —— 系统设置页（§2.33）——
             tray_left_click_show=self.tray_left_click_show.isChecked(),
@@ -1107,8 +1118,7 @@ class SettingsDialog(QDialog):
             QMessageBox.information(
                 self,
                 tr("端口已更改"),
-                f"新端口将在下次启动时生效。\n\n重启前请先退出当前实例，"
-                f"否则端口 {self.port.value()} 仍被占用。",
+                tr('新端口将在下次启动时生效。\n\n重启前请先退出当前实例，否则端口 {0} 仍被占用。').format(self.port.value()),
             )
         self.accept()
 
@@ -1129,7 +1139,7 @@ class SettingsDialog(QDialog):
         from PySide6.QtWidgets import QInputDialog
 
         text, ok = QInputDialog.getText(
-            self, "添加网段地址", "对方 IP 或网段（如 192.168.2.10）："
+            self, tr("添加网段地址"), tr("对方 IP 或网段（如 192.168.2.10）：")
         )
         if ok and text.strip():
             self.extra_subnets.addItem(text.strip())
@@ -1140,7 +1150,7 @@ class SettingsDialog(QDialog):
 
     def _pick_download_dir(self) -> None:
         chosen = QFileDialog.getExistingDirectory(
-            self, "选择接收文件保存目录", self.download_dir.text()
+            self, tr("选择接收文件保存目录"), self.download_dir.text()
         )
         if chosen:
             self.download_dir.setText(chosen)
@@ -1167,21 +1177,20 @@ class SettingsDialog(QDialog):
             label.setText("")
             return
         label.setText(
-            f"⚠ 这个目录写不进去，接收的文件和图片会存不下来（{path}），"
-            "请换一个目录。"
+            tr('⚠ 这个目录写不进去，接收的文件和图片会存不下来（{0}），请换一个目录。').format(path)
         )
         label.setStyleSheet("color: #c62828;")
 
     def _export_settings(self) -> None:
         target, _ = QFileDialog.getSaveFileName(
-            self, "导出设置", "linx-settings.json", "JSON (*.json)"
+            self, tr("导出设置"), "linx-settings.json", "JSON (*.json)"
         )
         if target:
             self.app.export_settings(target)
             QMessageBox.information(self, tr("导出完成"), target)
 
     def _import_settings(self) -> None:
-        source, _ = QFileDialog.getOpenFileName(self, "导入设置", "", "JSON (*.json)")
+        source, _ = QFileDialog.getOpenFileName(self, tr("导入设置"), "", "JSON (*.json)")
         if source:
             self.app.import_settings(source)
             self._load_from_settings()
@@ -1189,7 +1198,7 @@ class SettingsDialog(QDialog):
 
     def _backup(self) -> None:
         target, _ = QFileDialog.getSaveFileName(
-            self, "备份聊天数据", "linx-backup.db", "SQLite 数据库 (*.db)"
+            self, tr("备份聊天数据"), "linx-backup.db", "SQLite 数据库 (*.db)"
         )
         if target:
             self.app.backup_history(target)
@@ -1197,7 +1206,7 @@ class SettingsDialog(QDialog):
 
     def _restore(self) -> None:
         source, _ = QFileDialog.getOpenFileName(
-            self, "还原聊天数据", "", "SQLite 数据库 (*.db)"
+            self, tr("还原聊天数据"), "", "SQLite 数据库 (*.db)"
         )
         if not source:
             return

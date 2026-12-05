@@ -625,6 +625,13 @@ class LinxApp(QObject):
                 )
             self.selfNameChanged.emit(shown)
 
+        # ★ 1.9.77（§2.232）：切语言要**立即生效**（设置页里刚点完就能看到），
+        #   落盘由下面的 flush 负责。
+        if "language" in kwargs:
+            from ..i18n import set_language
+
+            set_language(str(kwargs["language"] or "zh"))
+
         if "download_dir" in kwargs:
             os.makedirs(self.settings.download_dir, exist_ok=True)
         if "offline_timeout" in kwargs:

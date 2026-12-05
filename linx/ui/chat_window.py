@@ -783,7 +783,7 @@ class ChatWindow(QMainWindow):
         host = f"({peer.host})" if peer.host else ""
         base = f"{peer.display_name}{host}"
         if not self.app.is_online(self.peer_ip):
-            return f"{base} - 离线"
+            return tr('{0} - 离线').format(base)
         state = ABSENCE_STATES.get(peer.absence)
         if state and peer.absence:
             return f"{base} - {state}"
@@ -1187,17 +1187,15 @@ class ChatWindow(QMainWindow):
             self.peer_info_title.setText(tr("我的资料"))
             self.peer_info_body.setText(
                 self._peer_info_html(
-                    f"用户名:{settings.display_name or '-'}<br/>"
-                    f"主 机:{host}<br/>"
-                    f"IP地址:{self.peer_ip}"
+                    tr('用户名:{0}<br/>主 机:{1}<br/>IP地址:{2}').format(settings.display_name or '-', host, self.peer_ip)
                 )
             )
             return
         peer = self._peer()
         name = peer.display_name if peer else self.peer_ip
         if peer is None:
-            self.peer_info_title.setText(f"对方资料({self.peer_ip})")
-            self.peer_info_body.setText(self._peer_info_html(f"IP地址:{self.peer_ip}"))
+            self.peer_info_title.setText(tr('对方资料({0})').format(self.peer_ip))
+            self.peer_info_body.setText(self._peer_info_html(tr('IP地址:{0}').format(self.peer_ip)))
         else:
             host = peer.host or "-"
             login = peer.login_name or "-"
@@ -1206,15 +1204,11 @@ class ChatWindow(QMainWindow):
             #   早先写成了 host，而且长主机名会把标题截成"对方资料(DESKTOP-SG7API"。
             #   MAC 取不到（对端不是飞秋系客户端）时退回主机名。
             title_key = self._peer_mac() or host
-            self.peer_info_title.setText(f"对方资料({title_key})")
+            self.peer_info_title.setText(tr('对方资料({0})').format(title_key))
             # 原版把两个字段的字段名用空格撑成等宽（"主 机:""组 名:"）
             self.peer_info_body.setText(
                 self._peer_info_html(
-                    f"用户名:{peer.name or '-'}<br/>"
-                    f"主 机:{host}<br/>"
-                    f"登录名:{login}<br/>"
-                    f"组 名:{group}<br/>"
-                    f"IP地址:{peer.ip}"
+                    tr('用户名:{0}<br/>主 机:{1}<br/>登录名:{2}<br/>组 名:{3}<br/>IP地址:{4}').format(peer.name or '-', host, login, group, peer.ip)
                 )
             )
         self.peer_photo.set(name)
@@ -1752,7 +1746,7 @@ class ChatWindow(QMainWindow):
             self.color_btn.setIcon(
                 icons.icon("pen", self._text_color.name(), size=17)
             )
-        self.color_btn.setToolTip(f"文字颜色 {self._text_color.name()}")
+        self.color_btn.setToolTip(tr('文字颜色 {0}').format(self._text_color.name()))
 
     def _merge_format(self, fmt: QTextCharFormat) -> None:
         cursor = self.input.textCursor()
@@ -1787,7 +1781,7 @@ class ChatWindow(QMainWindow):
         try:
             self.app.send_image(self.peer_ip, path)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, tr("发送表情"), f"发送表情失败：{exc}")
+            QMessageBox.warning(self, tr("发送表情"), tr('发送表情失败：{0}').format(exc))
 
     def _import_faces(self) -> None:
         """把选中的图加进**默认表情组**（右键菜单 / 主窗菜单里的入口，§2.174）。
@@ -1798,16 +1792,16 @@ class ChatWindow(QMainWindow):
         「表情管理…」都还能进。
         """
         paths, _ = QFileDialog.getOpenFileNames(
-            self, "选择要添加的表情图片", "",
+            self, tr("选择要添加的表情图片"), "",
             "图片 (*.gif *.png *.jpg *.jpeg *.bmp *.webp)",
         )
         if not paths:
             return
         # 加进**默认表情组**（并复制到 CustomFace 目录），不再只复制不登记
         added, failed = emo.store().add_faces(paths, 0)
-        message = f"已添加 {added} 个表情。"
+        message = tr('已添加 {0} 个表情。').format(added)
         if failed:
-            message += f" {failed} 个失败!"
+            message += tr(' {0} 个失败!').format(failed)
         QMessageBox.information(self, tr("自定义表情"), message)
 
     def _pick_image(self) -> None:
@@ -1824,7 +1818,7 @@ class ChatWindow(QMainWindow):
         要求过；突然点一下就把图发出去，点错一次就收不回来。
         """
         paths, _ = QFileDialog.getOpenFileNames(
-            self, "选择要发送的图片", "",
+            self, tr("选择要发送的图片"), "",
             "图片 (*.png *.jpg *.jpeg *.gif *.bmp *.webp);;所有文件 (*.*)",
         )
         if not paths:
@@ -1954,7 +1948,7 @@ class ChatWindow(QMainWindow):
                 try:
                     self.app.send_image(self.peer_ip, image_path)
                 except (OSError, ValueError) as exc:
-                    self.append_system(f"发送图片失败：{exc}", kind="warn")
+                    self.append_system(tr('发送图片失败：{0}').format(exc), kind="warn")
         if paths:
             # 附件跟着这条文本消息一起协商（引擎就是这么设计的）。
             # 先清空队列：传输过程中再点一次「发送」不该把同一批文件发两遍。
@@ -2004,7 +1998,7 @@ class ChatWindow(QMainWindow):
             try:
                 self.app.send_image(self.peer_ip, paths[0])
             except (OSError, ValueError) as exc:
-                self.append_system(f"转发图片失败：{exc}", kind="warn")
+                self.append_system(tr('转发图片失败：{0}').format(exc), kind="warn")
                 return
             self.append_system("已转发最近收到的图片。")
             return
@@ -2012,27 +2006,27 @@ class ChatWindow(QMainWindow):
         if not text and not paths:
             hint = tr("最近收到的消息没有可转发的内容")
             if missing:
-                hint += f"（{missing} 个附件不在本地，可能还没接收）"
+                hint += tr('（{0} 个附件不在本地，可能还没接收）').format(missing)
             self.append_system(hint + "。", kind="warn")
             return
 
         if paths:
             self.sendFiles.emit(self.peer_ip, paths, text)
-            note = f"tr(已转发最近收到的消息（){len(paths)}tr( 个文件）)"
+            note = tr('已转发最近收到的消息（{0} 个文件）').format(len(paths))
         else:
             self.sendText.emit(self.peer_ip, text)
             note = tr("已转发最近收到的消息")
         if missing:
-            note += f"；{missing} 个附件不在本地，未转发"
+            note += tr('；{0} 个附件不在本地，未转发').format(missing)
         self.append_system(note + "。")
 
     def _pick_files(self) -> None:
-        paths, _ = QFileDialog.getOpenFileNames(self, "选择要发送的文件")
+        paths, _ = QFileDialog.getOpenFileNames(self, tr("选择要发送的文件"))
         if paths:
             self._send_paths(paths)
 
     def _pick_folder(self) -> None:
-        path = QFileDialog.getExistingDirectory(self, "选择要发送的文件夹")
+        path = QFileDialog.getExistingDirectory(self, tr("选择要发送的文件夹"))
         if path:
             self._send_paths([path])
 
@@ -2252,7 +2246,7 @@ class ChatWindow(QMainWindow):
             self._remember_note(name, note=path)
         else:
             # 没有保存路径（下载失败/被取消）：只存一句能读的说明，别存个空名
-            self._remember_note(f"文件 {name} 接收完成（没有保存路径）。")
+            self._remember_note(tr('文件 {0} 接收完成（没有保存路径）。').format(name))
         self._maybe_note_batch_done(task)
 
     def _maybe_note_batch_done(self, task) -> None:
@@ -2426,8 +2420,7 @@ class ChatWindow(QMainWindow):
         show = self._peer_typing and online
         if show:
             self.presence_hint.setText(
-                f'<span style="color:{self.palette.primary_dark};font-size:8pt">'
-                "对方正在输入…</span>"
+                tr('<span style="color:{0};font-size:8pt">对方正在输入…</span>').format(self.palette.primary_dark)
             )
         self.presence_hint.setVisible(show)
         self._place_presence_hint()
@@ -2526,7 +2519,7 @@ class ChatWindow(QMainWindow):
             self._start_offers(items, save_dir=directory)
 
     def _default_choose_save_directory(self) -> str:
-        return QFileDialog.getExistingDirectory(self, "另存到")
+        return QFileDialog.getExistingDirectory(self, tr("另存到"))
 
     @staticmethod
     def _group_offer_items(items: list) -> list[tuple[PendingOffer, list]]:
@@ -2558,12 +2551,12 @@ class ChatWindow(QMainWindow):
                     save_dir=save_dir,
                 )
             except Exception as exc:  # noqa: BLE001 - 单条失败不该拖垮其它邀约
-                self.append_system(f"接收失败：{exc}", kind="warn")
+                self.append_system(tr('接收失败：{0}').format(exc), kind="warn")
                 continue
             self._consume_offer(offer, atts)
             names = "、".join(os.path.basename(a.name) for a in atts[:3])
-            more = f" 等 {len(atts)} 个" if len(atts) > 3 else ""
-            self.append_notice(f"已开始接收 {names}{more} → {target}")
+            more = tr(' 等 {0} 个').format(len(atts)) if len(atts) > 3 else ""
+            self.append_notice(tr('已开始接收 {0}{1} → {2}').format(names, more, target))
         self.recv_panel.refresh()
 
     def _reject_offers(self, items: list) -> None:

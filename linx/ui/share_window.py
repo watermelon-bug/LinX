@@ -312,7 +312,7 @@ class PasswordDialog(QDialog):
         self.setModal(True)
         self.setMinimumWidth(340)
 
-        self.label = QLabel(f"请输入 {who} 的共享密码")
+        self.label = QLabel(tr('请输入 {0} 的共享密码').format(who))
         self.edit = QLineEdit()
         self.edit.setEchoMode(QLineEdit.Password)
         # ★ 1.7.6：输入上限。原版**没有**设（举证见 `share_proto.PWD_MAX_CHARS`），
@@ -361,7 +361,7 @@ class PasswordDialog(QDialog):
         """
         limit = share_proto.PWD_MAX_CHARS
         if len(text) >= limit:
-            self.hint.setText(f"已达上限 {limit} 个字符，再输也不会进框")
+            self.hint.setText(tr('已达上限 {0} 个字符，再输也不会进框').format(limit))
             self.hint.show()
         else:
             self.hint.clear()
@@ -496,18 +496,18 @@ class ShareSettingsDialog(QDialog):
         item.setData(Qt.UserRole, path)
         item.setToolTip(path)
         if not os.path.exists(path):
-            item.setText(f"[找不到] {path}")
+            item.setText(tr('[找不到] {0}').format(path))
         self.list.addItem(item)
 
     def _pick_files(self) -> None:
-        files, _ = QFileDialog.getOpenFileNames(self, "选择要共享的文件", "")
+        files, _ = QFileDialog.getOpenFileNames(self, tr("选择要共享的文件"), "")
         for path in files:
             self._add_item(path)
         if files:
             self.enable_check.setChecked(True)
 
     def _pick_dir(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "选择要共享的文件夹", "")
+        folder = QFileDialog.getExistingDirectory(self, tr("选择要共享的文件夹"), "")
         if folder:
             self._add_item(folder)
             self.enable_check.setChecked(True)
@@ -1141,7 +1141,7 @@ class ShareWindow(QDialog):
             getattr(self.app.settings, "display_name", "")
             or getattr(self.app.settings, "user_name", "")
         ).strip()
-        return f"{name}（本机）" if name else tr("本机")
+        return tr('{0}（本机）').format(name) if name else tr("本机")
 
     def _local_entries(self) -> list:
         """本机共享的清单（带 5 秒缓存）—— 根层就是**共享目录本身那一条**。
@@ -1195,7 +1195,7 @@ class ShareWindow(QDialog):
         """「当前位置」那一行的文字。"""
         parts: list[str] = []
         if self._local_path:
-            parts.append(f"本机 · {_show_rel(self._local_path)}")
+            parts.append(tr('本机 · {0}').format(_show_rel(self._local_path)))
         for ip in sorted(self._levels):
             rel = self._current_rel(ip)
             if rel:
@@ -1241,11 +1241,10 @@ class ShareWindow(QDialog):
         self._update_path_label()
         if not rows:
             if self._inside():
-                self._show_status(f"{self._location_text()} —— 这一层是空的")
+                self._show_status(tr('{0} —— 这一层是空的').format(self._location_text()))
             elif self.peer:
                 self._show_status(
-                    f"{_peer_name(self.app, self.peer)} 那边没有共享文件"
-                    "（或者他关了共享）—— 点「刷新」再问一次"
+                    tr('{0} 那边没有共享文件（或者他关了共享）—— 点「刷新」再问一次').format(_peer_name(self.app, self.peer))
                 )
             else:
                 self._show_status(
@@ -1260,7 +1259,7 @@ class ShareWindow(QDialog):
             # ★ 1.8.43：重开窗口时引擎里可能还留着上一轮的清单 —— 表里已经有行，
             #   状态栏却还挂着空表提示，自相矛盾。给一句中性的合计。
             self._empty_hint = False
-            self._show_status(f"共 {len(rows)} 项", info=True)
+            self._show_status(tr('共 {0} 项').format(len(rows)), info=True)
 
     def _append_row(self, entry: dict) -> None:
         row = self.table.rowCount()
@@ -1466,7 +1465,7 @@ class ShareWindow(QDialog):
             self._recompute()
             if self.peer:
                 self._show_status(
-                    f"{_peer_name(self.app, self.peer)} 不在线，看不到他的共享。"
+                    tr('{0} 不在线，看不到他的共享。').format(_peer_name(self.app, self.peer))
                 )
                 return
             mine = self.table.rowCount()
@@ -1484,7 +1483,7 @@ class ShareWindow(QDialog):
                 self._asked[peer.ip] = now
         self._recompute()
         self._show_status(
-            f"已向 {len(peers)} 位在线好友请求共享列表…"
+            tr('已向 {0} 位在线好友请求共享列表…').format(len(peers))
         )
         # 3 秒后如果一条都没回来，给一句更具体的解释（原版也一样：没开共享
         # 就什么都不回，界面上就是一张空表，不说清楚会被当成"程序坏了"）
@@ -1536,11 +1535,11 @@ class ShareWindow(QDialog):
         if started:
             # ★ 不自动收（1.6.4，用户要求）：跟别人直接发文件过来一样，
             # 摆进右侧接收区，由用户自己选接收 / 另存 / 拒收。
-            parts.append(f"已请对方发 {started} 项，对方发来后会提示你确认接收")
+            parts.append(tr('已请对方发 {0} 项，对方发来后会提示你确认接收').format(started))
         if mine:
-            parts.append(f"{len(mine)} 项是你自己共享的，不用下载")
+            parts.append(tr('{0} 项是你自己共享的，不用下载').format(len(mine)))
         if missing:
-            parts.append(f"{len(missing)} 项没发出去（对方不在线）")
+            parts.append(tr('{0} 项没发出去（对方不在线）').format(len(missing)))
         self._show_status("；".join(parts) or "什么都没做", info=True)
 
     def _entry_of(self, ip: str, name: str) -> Optional[dict]:
@@ -1612,8 +1611,7 @@ class ShareWindow(QDialog):
         self.table.clearSelection()
         self._recompute()
         self._show_status(
-            f"本机共享的「{_show_rel(rel)}」—— 这里是它里面的内容；"
-            "双击第一行的「..」回到上层"
+            tr('本机共享的「{0}」—— 这里是它里面的内容；双击第一行的「..」回到上层').format(_show_rel(rel))
         )
 
     def _enter_remote(self, ip: str, source: str, name: str) -> None:
@@ -1644,8 +1642,7 @@ class ShareWindow(QDialog):
         self._recompute()
         who = _peer_name(self.app, ip)
         self._show_status(
-            f"已请 {who} 打开「{_show_rel(rel)}」，表里换成了它里面的内容；"
-            "双击第一行的「..」回到上层"
+            tr('已请 {0} 打开「{1}」，表里换成了它里面的内容；双击第一行的「..」回到上层').format(who, _show_rel(rel))
         )
 
     def _ask_level(self, ip: str, node: dict) -> bool:
@@ -1708,7 +1705,7 @@ class ShareWindow(QDialog):
         self._recompute()
         self._show_status(
             self._location_text()
-            + (f"（已向 {waiting} 位好友重新请求这一层）" if waiting else "")
+            + (tr('（已向 {0} 位好友重新请求这一层）').format(waiting) if waiting else "")
         )
 
     def _open_local(self, name: str) -> None:
@@ -1719,14 +1716,14 @@ class ShareWindow(QDialog):
         rel = f"{self._local_path}\\{name}" if self._local_path else name
         path = self.app.engine.share_path(rel)
         if not path:
-            self._show_status(f"「{name}」已经不在共享目录里了")
+            self._show_status(tr('「{0}」已经不在共享目录里了').format(name))
             self.refresh_local()
             self._recompute()
             return
         target = path if os.path.isdir(path) else os.path.dirname(path)
         opened = QDesktopServices.openUrl(QUrl.fromLocalFile(target))
         self._show_status(
-            f"已打开「{name}」" if opened else f"打不开「{name}」（系统拒绝了）"
+            tr('已打开「{0}」').format(name) if opened else tr('打不开「{0}」（系统拒绝了）').format(name)
         )
 
     # ---- 取消共享 ----
@@ -1762,12 +1759,12 @@ class ShareWindow(QDialog):
             if os.path.basename(os.path.normpath(item)).lower() != (name or "").lower()
         ]
         if len(keep) == len(items):
-            self._show_status(f"「{name}」不在你的共享清单里")
+            self._show_status(tr('「{0}」不在你的共享清单里').format(name))
             return False
         self._apply_share_items(keep)
         self._show_status(
-            f"已取消共享「{name}」"
-            + (f"，还剩 {len(keep)} 项" if keep else tr("，现在你没有共享任何东西"))
+            tr('已取消共享「{0}」').format(name)
+            + (tr('，还剩 {0} 项').format(len(keep)) if keep else tr("，现在你没有共享任何东西"))
         )
         return True
 
@@ -1802,7 +1799,7 @@ class ShareWindow(QDialog):
             and entry.get("source") not in ("local", UP_SOURCE)
         ):
             target = entry["ip"]
-            ask = menu.addAction(f"输入 {_peer_name(self.app, target)} 的共享密码…")
+            ask = menu.addAction(tr('输入 {0} 的共享密码…').format(_peer_name(self.app, target)))
             ask.triggered.connect(
                 lambda _checked=False, ip=target: self._prompt_password(ip)
             )
@@ -1814,7 +1811,7 @@ class ShareWindow(QDialog):
             and entry["name"] != UP_NAME
         ):
             name = entry["name"]
-            action = menu.addAction(f"取消共享「{name}」")
+            action = menu.addAction(tr('取消共享「{0}」').format(name))
             action.triggered.connect(
                 lambda _checked=False, n=name: self.cancel_share(n)
             )
@@ -1849,9 +1846,9 @@ class ShareWindow(QDialog):
                 (str(e.get("name") or "") + ("/" if e.get("dir") else ""))
                 for e in entries[:3]
             )
-            more = f" 等 {len(entries)} 项" if len(entries) > 3 else ""
+            more = tr(' 等 {0} 项').format(len(entries)) if len(entries) > 3 else ""
             self._show_status(
-                f"已共享 {names}{more}"
+                tr('已共享 {0}{1}').format(names, more)
                 + (tr("（设了密码，对方要输对才能看）") if password else tr("（无需密码）"))
                 + " —— 别人（和你自己）看到的就是这几条，文件夹双击进去看明细"
             )
@@ -1871,15 +1868,15 @@ class ShareWindow(QDialog):
         rel = self._current_rel(ip)
         if rel:
             # 这一份是"进目录"的回包 —— 说清楚是哪个目录里的多少项
-            folder = f"{who} 的「{_show_rel(rel)}」"
+            folder = tr('{0} 的「{1}」').format(who, _show_rel(rel))
             self._show_status(
-                f"{folder}里有 {len(entries)} 项" if entries else f"{folder}是空目录"
+                tr('{0}里有 {1} 项').format(folder, len(entries)) if entries else tr('{0}是空目录').format(folder)
             )
             return
         if entries:
-            self._show_status(f"{who} 共享了 {len(entries)} 项", info=True)
+            self._show_status(tr('{0} 共享了 {1} 项').format(who, len(entries)), info=True)
         else:
-            self._show_status(f"{who} 那边没有共享文件（或者他关了共享）")
+            self._show_status(tr('{0} 那边没有共享文件（或者他关了共享）').format(who))
 
     def _on_share_error(self, ip: str, code: str) -> None:
         """对端要密码 / 密码不对 —— 原版就是这两种。"""
@@ -1903,7 +1900,7 @@ class ShareWindow(QDialog):
             # 两条通道都为这一个人报"要密码"，只弹一次框（见 ``_pwd_prompted``）。
             # 这句顺手告诉用户**去哪儿补输**——框可能刚被他取消了。
             self._show_status(
-                f"{who} 的共享需要密码；点下面的「输入密码…」可以再输一次"
+                tr('{0} 的共享需要密码；点下面的「输入密码…」可以再输一次').format(who)
             )
             return
         self._pwd_prompted.add(ip)
@@ -1961,7 +1958,7 @@ class ShareWindow(QDialog):
         # 对端从没把它发过来，摆在这儿等于告诉用户一句假的提示。
         password, ok = self.ask_password_text(who)
         if not ok:
-            self._show_status(f"{who} 的共享需要密码，已取消")
+            self._show_status(tr('{0} 的共享需要密码，已取消').format(who))
             return False
         # ★ 1.7.3：**不再对内容做任何判断**，用户输什么就发什么。
         #   1.7.2 在这里加了 `if not password.strip(): 不发`，那是错的 ——
@@ -1969,14 +1966,14 @@ class ShareWindow(QDialog):
         #   比的，"看起来是空白"不代表"不是密码"，替用户 strip / 拒发只会让人
         #   永远进不去。能做的只有如实显示（框里那行"已输入 N 个字符"）。
         if not self.app.engine.submit_share_password(ip, password):
-            self._show_status(f"{who} 不在线")
+            self._show_status(tr('{0} 不在线').format(who))
             return False
         logging.getLogger("linx.ui").info(
             "共享密码已提交：%d 个字符，对端 %s", len(password), ip
         )
         self._pwd_submitted[ip] = time.time()
         self._show_status(
-            f"已提交密码（{len(password)} 个字符），正在等 {who} 回列表…"
+            tr('已提交密码（{0} 个字符），正在等 {1} 回列表…').format(len(password), who)
         )
         return True
 
@@ -2003,7 +2000,7 @@ class ShareWindow(QDialog):
                 self._focus = None
                 self._recompute()
             if self._ask_root(ip):
-                self._show_status(f"正在问 {_peer_name(self.app, ip)} 要共享列表…", info=True)
+                self._show_status(tr('正在问 {0} 要共享列表…').format(_peer_name(self.app, ip)), info=True)
             return
         self.table.clearSelection()
         for row in rows:

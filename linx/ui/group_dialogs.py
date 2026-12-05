@@ -1057,7 +1057,7 @@ class ManageMembersDialog(QDialog):
             except Exception as exc:  # noqa: BLE001 - 邀请失败要说出来，不能静默
                 failed = list(ips)
                 QMessageBox.warning(
-                    self, self.windowTitle(), f"发送加群邀请失败：{exc}"
+                    self, self.windowTitle(), tr('发送加群邀请失败：{0}').format(exc)
                 )
                 return
         ok_ips = [ip for ip in ips if ip not in failed]
@@ -1071,21 +1071,19 @@ class ManageMembersDialog(QDialog):
         if sent and not failed:
             QMessageBox.information(
                 self, self.windowTitle(),
-                f"已向 {sent} 人发送加群邀请。\n\n"
-                "对方客户端会弹出邀请框，他点了「同意」才会真的进群。",
+                tr('已向 {0} 人发送加群邀请。\n\n对方客户端会弹出邀请框，他点了「同意」才会真的进群。').format(sent),
             )
         elif sent and failed:
             QMessageBox.information(
                 self, self.windowTitle(),
-                f"已向 {sent} 人发送加群邀请，{len(failed)} 人没发出去：\n"
+                tr('已向 {0} 人发送加群邀请，{1} 人没发出去：\n').format(sent, len(failed))
                 + "\n".join(failed)
                 + "\n\n（对方不在线，或端口不通。）",
             )
         else:
             QMessageBox.warning(
                 self, self.windowTitle(),
-                f"{len(ips)} 人的邀请都没发出去。\n\n"
-                "请确认对方在线、且双方的端口互通（默认 UDP 2425）。",
+                tr('{0} 人的邀请都没发出去。\n\n请确认对方在线、且双方的端口互通（默认 UDP 2425）。').format(len(ips)),
             )
 
     def _persist_members(self, added: int) -> None:
@@ -1116,7 +1114,7 @@ class ManageMembersDialog(QDialog):
                 )
             except Exception as exc:                             # noqa: BLE001
                 QMessageBox.warning(
-                    self, self.windowTitle(), f"发送退群消息失败：{exc}"
+                    self, self.windowTitle(), tr('发送退群消息失败：{0}').format(exc)
                 )
                 return
         log.info("退群结果：发出 %d 人，失败 %s", sent, failed or "-")
@@ -1126,14 +1124,12 @@ class ManageMembersDialog(QDialog):
         if sent and not failed:
             QMessageBox.information(
                 self, self.windowTitle(),
-                f"已向 {sent} 人广播退群通知。\n\n"
-                "对方客户端会从成员列表里消失，群里会出现一行"
-                "「xxx 离开了此群」。",
+                tr('已向 {0} 人广播退群通知。\n\n对方客户端会从成员列表里消失，群里会出现一行「xxx 离开了此群」。').format(sent),
             )
         elif sent and failed:
             QMessageBox.information(
                 self, self.windowTitle(),
-                f"已向 {sent} 人广播退群通知，{len(failed)} 人没发出去：\n"
+                tr('已向 {0} 人广播退群通知，{1} 人没发出去：\n').format(sent, len(failed))
                 + "\n".join(failed),
             )
         else:
@@ -1309,8 +1305,7 @@ class GroupShareSettingsDialog(QDialog):
             str(p) for p in (group.get("share_paths") or []) if str(p).strip()
         ]
         self.setWindowTitle(
-            f"群文件共享设置(支持文件拖放) -- 群名称: {group.get('name') or ''} "
-            f"(群ID:{group.get('no') or group.get('id') or ''})"
+            tr('群文件共享设置(支持文件拖放) -- 群名称: {0} (群ID:{1})').format(group.get('name') or '', group.get('no') or group.get('id') or '')
         )
         self.setFixedSize(798, 499)
         self.setModal(True)
@@ -1359,12 +1354,12 @@ class GroupShareSettingsDialog(QDialog):
 
     def _add_dir(self) -> None:
         self._add_path(QFileDialog.getExistingDirectory(
-            self, "选择要共享到这个群的目录"))
+            self, tr("选择要共享到这个群的目录")))
         self._reload()
 
     def _add_files(self) -> None:
         paths, _ = QFileDialog.getOpenFileNames(
-            self, "选择要共享到这个群的文件")
+            self, tr("选择要共享到这个群的文件"))
         for path in paths:
             self._add_path(path)
         self._reload()
@@ -1444,8 +1439,7 @@ class GroupShareDialog(QDialog):
         self.group = group
         self.app = app
         self.setWindowTitle(
-            f"群共享文件 --- 来自于群: {group.get('name') or ''} "
-            f"(群ID:{group.get('no') or group.get('id') or ''})"
+            tr('群共享文件 --- 来自于群: {0} (群ID:{1})').format(group.get('name') or '', group.get('no') or group.get('id') or '')
         )
         self.setFixedSize(691, 484)
         self.setModal(False)
@@ -1512,8 +1506,7 @@ class GroupShareDialog(QDialog):
         """非模态单例复用：换群时重绑数据、回到根层再刷新（§2.131）。"""
         self.group = group
         self.setWindowTitle(
-            f"群共享文件 --- 来自于群: {group.get('name') or ''} "
-            f"(群ID:{group.get('no') or group.get('id') or ''})"
+            tr('群共享文件 --- 来自于群: {0} (群ID:{1})').format(group.get('name') or '', group.get('no') or group.get('id') or '')
         )
         self._levels.clear()
         self.reload()
@@ -1576,8 +1569,7 @@ class GroupShareDialog(QDialog):
         self.hint.setStyleSheet("color:#888;")   # 1.8.40：清掉上一次的红字状态
         if level is not None:
             self.hint.setText(
-                f"「{level.get('rel') or '..'}」里的内容 —— "
-                "双击第一行的「..」回到上层；勾选多行可一起下载"
+                tr('「{0}」里的内容 —— 双击第一行的「..」回到上层；勾选多行可一起下载').format(level.get('rel') or '..')
             )
             self.hint.setVisible(True)
         else:

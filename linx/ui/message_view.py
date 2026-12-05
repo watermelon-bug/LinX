@@ -244,10 +244,9 @@ def file_notice_text(msg: Message, peer_name: str, self_name: str = "我") -> st
         files = sum(1 for a in atts if not a.is_directory)
         dirs = total - files
         return (
-            f"您给 {peer} 发送了 {files} 个文件,{dirs} 个文件夹，"
-            f"共计 {total} 个.(时间:{stamp})"
+            tr('您给 {0} 发送了 {1} 个文件,{2} 个文件夹，共计 {3} 个.(时间:{4})').format(peer, files, dirs, total, stamp)
         )
-    return f"{peer} 给您发送了 {total} 个文件(夹),请在右侧接收.时间 {stamp}."
+    return tr('{0} 给您发送了 {1} 个文件(夹),请在右侧接收.时间 {2}.').format(peer, total, stamp)
 
 
 # --------------------------------------------------------------------------
@@ -362,9 +361,7 @@ def group_head_html(
     link = palette.primary_dark if getattr(palette, "dark", False) else _COLOR_LINK
     href = action_href("chat", ip)
     return (
-        f'<span style="color:{color}">{html.escape(prefix)}'
-        f'<a href="{href}" style="color:{link};text-decoration:underline">'
-        f"对话</a>) {html.escape(stamp)}</span>"
+        tr('<span style="color:{0}">{1}<a href="{2}" style="color:{3};text-decoration:underline">对话</a>) {4}</span>').format(color, html.escape(prefix), href, link, html.escape(stamp))
     )
 
 
@@ -404,7 +401,7 @@ def message_blocks(
             out.append(
                 (
                     _block(indent=_BODY_INDENT),
-                    _span(f"⚠ 发送失败：{html.escape(reason)}", color=palette.accent),
+                    _span(tr('⚠ 发送失败：{0}').format(html.escape(reason)), color=palette.accent),
                     "error",
                 )
             )
@@ -430,7 +427,7 @@ def message_blocks(
         text = (
             tr("您给对方发送了一个闪屏振动。")
             if msg.direction == Direction.OUT
-            else f"tr(对方刚给您发送了一个闪屏振动.(时间 ){stamp})"
+            else tr('对方刚给您发送了一个闪屏振动.(时间 {0})').format(stamp)
         )
         out.append(
             (
@@ -515,7 +512,7 @@ def message_blocks(
         out.append(
             (
                 _block(indent=_BODY_INDENT),
-                _span(f"⚠ 发送失败：{html.escape(reason)}", color=palette.accent),
+                _span(tr('⚠ 发送失败：{0}').format(html.escape(reason)), color=palette.accent),
                 "error",
             )
         )
@@ -1219,7 +1216,7 @@ class MessageView(QTextBrowser):
         color = self.palette.primary_dark
         if not path or not os.path.exists(path):
             # §2.61：兜底链接跟正文同号（原来缩到 9pt，在 12pt 正文里像脚注）。
-            return _span(f"🖼 {html.escape(name)}（文件不在了）", color=self.palette.text_muted)
+            return _span(tr('🖼 {0}（文件不在了）').format(html.escape(name)), color=self.palette.text_muted)
         href = QUrl.fromLocalFile(path).toString()
         return (
             f'<a href="{href}" style="color:{color};text-decoration:none">'
@@ -1310,7 +1307,7 @@ class MessageView(QTextBrowser):
         answer = QMessageBox.question(
             self.window(),
             tr("永久删除"),
-            f"确定永久删除吗？此操作不可恢复。\n\n{path}",
+            tr('确定永久删除吗？此操作不可恢复。\n\n{0}').format(path),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -1329,7 +1326,7 @@ class MessageView(QTextBrowser):
             return
         if action in ("open", "reveal"):
             if not os.path.exists(path):
-                self.append_system(f"文件已经不在了：{path}", kind="warn")
+                self.append_system(tr('文件已经不在了：{0}').format(path), kind="warn")
                 return
             if action == "open":
                 QDesktopServices.openUrl(QUrl.fromLocalFile(path))
@@ -1339,21 +1336,21 @@ class MessageView(QTextBrowser):
         if action == "delete":
             ok, why = move_to_trash(path)
             if ok:
-                self._note_and_request_persist(f"已把 {name} 移到回收站。")
+                self._note_and_request_persist(tr('已把 {0} 移到回收站。').format(name))
             else:
-                self.append_system(f"移到回收站失败：{why}", kind="warn")
+                self.append_system(tr('移到回收站失败：{0}').format(why), kind="warn")
             return
         if action == "purge":
             if not os.path.exists(path):
-                self.append_system(f"文件已经不在了：{path}", kind="warn")
+                self.append_system(tr('文件已经不在了：{0}').format(path), kind="warn")
                 return
             if not self._confirm_delete(path):
                 return
             ok, why = delete_forever(path)
             if ok:
-                self._note_and_request_persist(f"已永久删除 {name}。")
+                self._note_and_request_persist(tr('已永久删除 {0}。').format(name))
             else:
-                self.append_system(f"永久删除失败：{why}", kind="warn")
+                self.append_system(tr('永久删除失败：{0}').format(why), kind="warn")
 
     def _note_and_request_persist(self, text: str) -> None:
         """写一行提示，并要求上层落库（§2.79）。

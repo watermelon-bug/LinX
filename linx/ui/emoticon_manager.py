@@ -166,7 +166,7 @@ class EmoticonManagerDialog(QDialog):
             return
         faces = self._store.faces(index)
         name = self._store.group_names()[index]
-        self.title.setText(f"{name} —— {len(faces)} 个图片表情")
+        self.title.setText(tr('{0} —— {1} 个图片表情').format(name, len(faces)))
         for position, path in enumerate(faces):
             button = QToolButton()
             button.setAutoRaise(True)
@@ -175,7 +175,7 @@ class EmoticonManagerDialog(QDialog):
             button.setIconSize(QSize(28, 28))
             if icon.isNull():
                 button.setText("🖼")
-            button.setToolTip(f"{os.path.basename(path)}\n右键：移出本组")
+            button.setToolTip(tr('{0}\n右键：移出本组').format(os.path.basename(path)))
             button.setContextMenuPolicy(Qt.CustomContextMenu)
             button.customContextMenuRequested.connect(
                 lambda point, p=path, b=button: self._face_menu(p, b, point)
@@ -192,7 +192,7 @@ class EmoticonManagerDialog(QDialog):
 
     def _face_menu(self, path: str, button: QToolButton, point) -> None:
         menu = QMenu(self)
-        act = menu.addAction(f"从本组删除（{os.path.basename(path)}）")
+        act = menu.addAction(tr('从本组删除（{0}）').format(os.path.basename(path)))
         # QMenu.addAction(QAction) 对无 parent 的动作不接管所有权 ⇒ 必须给 parent
         act.setParent(menu)
         if menu.exec(button.mapToGlobal(point)) is not act:
@@ -202,14 +202,14 @@ class EmoticonManagerDialog(QDialog):
             self.reload()
 
     def _add_group(self) -> None:
-        name, ok = QInputDialog.getText(self, "新增分组", "分组名称:")
+        name, ok = QInputDialog.getText(self, tr("新增分组"), tr("分组名称:"))
         if not ok:
             return
         error = self._store.add_group(name)
         if error:
             QMessageBox.information(self, tr("新增分组"), error)
             return
-        self.status.setText(f"已新增分组「{name.strip()}」")
+        self.status.setText(tr('已新增分组「{0}」').format(name.strip()))
         self.reload(self._store.index_of(name.strip()))
 
     def _rename_group(self) -> None:
@@ -218,14 +218,14 @@ class EmoticonManagerDialog(QDialog):
             QMessageBox.information(self, tr("重命名组"), tr("您还没有选择要修改的组名称。"))
             return
         current = self._store.group_names()[index]
-        name, ok = QInputDialog.getText(self, "重命名组", "组名称:", text=current)
+        name, ok = QInputDialog.getText(self, tr("重命名组"), tr("组名称:"), text=current)
         if not ok:
             return
         error = self._store.rename_group(index, name)
         if error:
             QMessageBox.information(self, tr("重命名组"), error)
             return
-        self.status.setText(f"已重命名为「{name.strip()}」")
+        self.status.setText(tr('已重命名为「{0}」').format(name.strip()))
         self.reload(index)
 
     def _remove_group(self) -> None:
@@ -235,14 +235,14 @@ class EmoticonManagerDialog(QDialog):
             return
         name = self._store.group_names()[index]
         if QMessageBox.question(
-            self, tr("删除分组"), f"您是否真的要从移除分组 {name} ?"
+            self, tr("删除分组"), tr('您是否真的要从移除分组 {0} ?').format(name)
         ) != QMessageBox.Yes:
             return
         error = self._store.remove_group(index)
         if error:
             QMessageBox.information(self, tr("删除分组"), error)
             return
-        self.status.setText(f"已删除分组「{name}」")
+        self.status.setText(tr('已删除分组「{0}」').format(name))
         self.reload(max(0, index - 1))
 
     def _move_group(self, delta: int) -> None:
@@ -259,7 +259,7 @@ class EmoticonManagerDialog(QDialog):
         if index < 0:
             QMessageBox.information(self, tr("导入目录中的表情库"), tr("请先选择一个表情组。"))
             return
-        folder = QFileDialog.getExistingDirectory(self, "导入目录中的表情库")
+        folder = QFileDialog.getExistingDirectory(self, tr("导入目录中的表情库"))
         if not folder:
             return
         if not emo.folder_faces(folder):
@@ -267,8 +267,8 @@ class EmoticonManagerDialog(QDialog):
             return
         ok, fail = self._store.import_folder(folder, index)
         self.status.setText(
-            f"成功增加了 {ok} 个表情至表情库."
-            + (f" {fail} 个增加失败!" if fail else "")
+            tr('成功增加了 {0} 个表情至表情库.').format(ok)
+            + (tr(' {0} 个增加失败!').format(fail) if fail else "")
         )
         self.reload(index)
 
@@ -276,21 +276,21 @@ class EmoticonManagerDialog(QDialog):
         index = self._current_group()
         if index < 0:
             return
-        folder = QFileDialog.getExistingDirectory(self, "导出表情库")
+        folder = QFileDialog.getExistingDirectory(self, tr("导出表情库"))
         if not folder:
             return
         ok, fail = self._store.export_group(index, folder)
         self.status.setText(
-            f"成功导出 {ok} 个表情!"
-            + (f", {fail} 个表情导出失败!" if fail else "")
+            tr('成功导出 {0} 个表情!').format(ok)
+            + (tr(', {0} 个表情导出失败!').format(fail) if fail else "")
         )
 
     def _export_all(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "导出所有表情库")
+        folder = QFileDialog.getExistingDirectory(self, tr("导出所有表情库"))
         if not folder:
             return
         ok, fail = self._store.export_all(folder)
         self.status.setText(
-            f"成功导出 {ok} 个表情!"
-            + (f", {fail} 个表情导出失败!" if fail else "")
+            tr('成功导出 {0} 个表情!').format(ok)
+            + (tr(', {0} 个表情导出失败!').format(fail) if fail else "")
         )

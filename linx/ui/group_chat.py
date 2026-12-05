@@ -306,9 +306,9 @@ def create_group_via_dialog(app, parent=None, notify=None) -> Optional[dict]:
         elif sent == 0:
             notify("群已建在本机，但加群邀请没发出去（详见 linx.log）")
         elif failed:
-            notify(f"群已建好：已向 {sent} 人发邀请，{len(failed)} 人失败；等对方接受")
+            notify(tr('群已建好：已向 {0} 人发邀请，{1} 人失败；等对方接受').format(sent, len(failed)))
         else:
-            notify(f"群已建好：已向 {sent} 人发出加入邀请，等对方接受")
+            notify(tr('群已建好：已向 {0} 人发出加入邀请，等对方接受').format(sent))
     return group
 
 
@@ -348,8 +348,7 @@ def leave_group_dialog(app, group: Optional[dict], parent=None) -> tuple[bool, b
     if QMessageBox.question(
         parent,
         tr("退出该群"),
-        f"退出「{group['name']}」？\n（本地的聊天记录会保留，"
-        f"群成员里的其他人不受影响）",
+        tr('退出「{0}」？\n（本地的聊天记录会保留，群成员里的其他人不受影响）').format(group['name']),
     ) != QMessageBox.Yes:
         return False, False
     notified = False
@@ -956,7 +955,7 @@ class GroupChatWindow(QDialog):
             return
         rows = group_member_entries(self.app, group)
         online = sum(1 for e in rows if e["online"])
-        self.member_count_label.setText(f"成员列表({online}/{len(rows)})")
+        self.member_count_label.setText(tr('成员列表({0}/{1})').format(online, len(rows)))
         for entry in rows:
             # 行宽按字宽钉住 ⇒ 底部横向滚动条能拖到行尾的 IP。
             item = add_member_row(self.member_list, entry["text"], entry["ip"])
@@ -1066,10 +1065,10 @@ class GroupChatWindow(QDialog):
         online = sum(1 for ip in members if self.app.is_online(ip))
         # ★ 1.8.6：标题照原版 ``ttt - 群(1729995155)``，写在**标题栏**上。
         self.setWindowTitle(
-            f"{group['name']} - 群({group.get('no') or ''})"
+            tr('{0} - 群({1})').format(group['name'], group.get('no') or '')
         )
         self.title_label.setText(
-            f"{group['name']}   {len(members)} 人 · 在线 {online}"
+            tr('{0}   {1} 人 · 在线 {2}').format(group['name'], len(members), online)
         )
         # 原版窗体内没有公告行；公告显示到右栏「群栏目」（refresh_members 里做）。
         self.notice_label.setText(str(group.get("notice") or "").strip())
@@ -1154,7 +1153,7 @@ class GroupChatWindow(QDialog):
             self._need_group()
             return
         if QMessageBox.question(
-            self, tr("删除群"), f"删除「{group['name']}」？\n（聊天记录不会删）"
+            self, tr("删除群"), tr('删除「{0}」？\n（聊天记录不会删）').format(group['name'])
         ) != QMessageBox.Yes:
             return
         groups_mod.remove(self.app.engine.groups(), group["id"])
@@ -1325,14 +1324,14 @@ class GroupChatWindow(QDialog):
             self.status_label.setText(tr("成员都不在线，没发出去"))
         elif offline:
             self.status_label.setText(
-                f"已向 {sent} 人发送 {count} 个文件，{offline} 人离线"
+                tr('已向 {0} 人发送 {1} 个文件，{2} 人离线').format(sent, count, offline)
             )
         else:
-            self.status_label.setText(f"已向 {sent} 人发送 {count} 个文件")
+            self.status_label.setText(tr('已向 {0} 人发送 {1} 个文件').format(sent, count))
 
     def send_files_to_members(self) -> None:
         """「给群组成员发送文件」—— 逐人发，离线的不发（原版也不替它攒）。"""
-        paths, _f = QFileDialog.getOpenFileNames(self, "给群组成员发送文件")
+        paths, _f = QFileDialog.getOpenFileNames(self, tr("给群组成员发送文件"))
         if not paths:
             return
         self._report_send(self._send_paths_to_members(paths), len(paths))
@@ -1541,7 +1540,7 @@ class GroupChatWindow(QDialog):
           两条路别混，也别再写"群协议不支持内嵌图"—— 那句话已经不真。
         """
         paths, _ = QFileDialog.getOpenFileNames(
-            self, "选择要发送的图片", "",
+            self, tr("选择要发送的图片"), "",
             "图片 (*.png *.jpg *.jpeg *.gif *.bmp *.webp)",
         )
         if not paths:
@@ -1569,15 +1568,15 @@ class GroupChatWindow(QDialog):
 
     def _import_faces(self) -> None:
         paths, _ = QFileDialog.getOpenFileNames(
-            self, "选择要添加的表情图片", "",
+            self, tr("选择要添加的表情图片"), "",
             "图片 (*.gif *.png *.jpg *.jpeg *.bmp *.webp)",
         )
         if not paths:
             return
         added, failed = emo.store().add_faces(paths, 0)
-        message = f"已添加 {added} 个表情。"
+        message = tr('已添加 {0} 个表情。').format(added)
         if failed:
-            message += f" {failed} 个失败!"
+            message += tr(' {0} 个失败!').format(failed)
         QMessageBox.information(self, tr("自定义表情"), message)
 
     def _copy_all(self) -> None:
@@ -1803,7 +1802,7 @@ class GroupChatWindow(QDialog):
             if notes:
                 self._show_send_hint(
                     "；".join(notes)
-                    + f"；{len(images)} 张截图正在后台发送（可继续发消息）",
+                    + tr('；{0} 张截图正在后台发送（可继续发消息）').format(len(images)),
                     warn=not text_ok,
                     quiet=text_ok,
                 )
@@ -1837,8 +1836,8 @@ class GroupChatWindow(QDialog):
         self._image_send_busy = True
         waiting = len(self._image_queue)
         self._show_send_hint(
-            f"正在发送 {len(batch)} 张截图…"
-            + (f"（还有 {waiting} 批在排队）" if waiting else "")
+            tr('正在发送 {0} 张截图…').format(len(batch))
+            + (tr('（还有 {0} 批在排队）').format(waiting) if waiting else "")
             + "，可以继续发消息",
             warn=False,
             quiet=True,
@@ -1887,14 +1886,14 @@ class GroupChatWindow(QDialog):
             notes.append(self._text_retry_note)
             self._text_retry_note = ""
         if ok:
-            notes.append(f"截图已发到群（{ok} 张 / 发往 {len(reached)} 个成员）")
+            notes.append(tr('截图已发到群（{0} 张 / 发往 {1} 个成员）').format(ok, len(reached)))
         if failed:
             # ★ 1.9.46：失败的那几张**放回输入区** —— 用户点一下就能重试。
             #   以前失败就没了，只剩一行红字，图得重新截。
             for path in failed:
                 self.add_pending_image(path)
             names = "、".join(os.path.basename(p) for p in failed)
-            notes.append(f"{len(failed)} 张没发出去：{names}（已放回输入框，可重试）")
+            notes.append(tr('{0} 张没发出去：{1}（已放回输入框，可重试）').format(len(failed), names))
         elif not ok:
             notes.append("截图没发出去：群通道不可用或成员表是空的")
         if notes:

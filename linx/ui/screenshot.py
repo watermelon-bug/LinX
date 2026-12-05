@@ -415,9 +415,9 @@ class ScreenshotOverlay(QWidget):
         """「保存」：弹另存为，把选区图像落盘；成功后结束截图。"""
         region = self._region if self._region is not None else self.rect()
         image = self._full.copy(self._to_image_rect(region)).toImage()
-        default = f"截图-{time.strftime('%Y%m%d-%H%M%S')}.png"
+        default = tr('截图-{0}.png').format(time.strftime('%Y%m%d-%H%M%S'))
         target, _ = QFileDialog.getSaveFileName(
-            self, "保存截图", default, "PNG 图片 (*.png)"
+            self, tr("保存截图"), default, "PNG 图片 (*.png)"
         )
         if not target:
             return
@@ -833,7 +833,7 @@ class ScreenshotPreview(QDialog):
         for width, label in ((2, "细"), (5, "中"), (10, "粗")):
             btn = QPushButton(label)
             btn.setFlat(True)
-            btn.setToolTip(f"线宽 {width}px（画笔/刷子/橡皮擦/形状描边通用）")
+            btn.setToolTip(tr('线宽 {0}px（画笔/刷子/橡皮擦/形状描边通用）').format(width))
             btn.clicked.connect(lambda _=False, w=width: self._set_width(w))
             bar.addWidget(btn)
 
@@ -873,7 +873,7 @@ class ScreenshotPreview(QDialog):
                 f"background-color:{color};border:1px solid #999;"
             )
             chip.setToolTip(
-                f"颜色 {color}\n左键点击 = 设为前景色\n右键点击 = 设为背景色"
+                tr('颜色 {0}\n左键点击 = 设为前景色\n右键点击 = 设为背景色').format(color)
             )
             chip.setContextMenuPolicy(Qt.CustomContextMenu)
             # 左键：customContextMenuRequested 不触发，用 mousePress 事件过滤器
@@ -1136,8 +1136,8 @@ class ScreenshotPreview(QDialog):
         self._bg_swatch.setStyleSheet(
             f"background-color:{self._bg.name()};border:1px dashed #666;"
         )
-        self._fg_label.setText(f"前景 {self._fg.name()}")
-        self._bg_label.setText(f"背景 {self._bg.name()}")
+        self._fg_label.setText(tr('前景 {0}').format(self._fg.name()))
+        self._bg_label.setText(tr('背景 {0}').format(self._bg.name()))
 
     def _set_tool(self, key: str) -> None:
         self._tool = key
@@ -1175,8 +1175,8 @@ class ScreenshotPreview(QDialog):
         QGuiApplication.clipboard().setImage(self._image)
 
     def _save(self) -> None:
-        default = f"截图-{time.strftime('%Y%m%d-%H%M%S')}.png"
-        target, _ = QFileDialog.getSaveFileName(self, "保存截图", default, "PNG 图片 (*.png)")
+        default = tr('截图-{0}.png').format(time.strftime('%Y%m%d-%H%M%S'))
+        target, _ = QFileDialog.getSaveFileName(self, tr("保存截图"), default, "PNG 图片 (*.png)")
         if not target:
             return
         if self._image.save(target, "PNG"):

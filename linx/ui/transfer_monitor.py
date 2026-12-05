@@ -86,7 +86,7 @@ class TransferMonitorDialog(QDialog):
         #   省掉"我明明修了"和"我明明更新了"之间的扯皮。
         from .. import __version__
 
-        self.setWindowTitle(f"文件传送监视 - LinX {__version__}")
+        self.setWindowTitle(tr('文件传送监视 - LinX {0}').format(__version__))
         # ★ 尺寸必须**放得下底排**（§2.35 用户实测"限速框没法录入"）：
         #   写死过 760×430，底排溢出到窗口边界之外，限速框有一半画在窗口外。
         #   现在给一个够用的默认值，showEvent 里再按布局 minimum 兜底放大。
@@ -223,7 +223,7 @@ class TransferMonitorDialog(QDialog):
             # §2.64 用户要"能看见**对方**接收情况" ⇒ 发送方向的百分比就是
             # 对端已确认收到的比例，措辞里直接点明"对方"。
             if outgoing:
-                progress = f"对方接收中（{task.percent:.0f}%）"
+                progress = tr('对方接收中（{0::.0f}%）').format(task.percent)
             else:
                 progress = f"{state}（{task.percent:.0f}%）"
         elif outgoing and task.state == TransferState.DONE:

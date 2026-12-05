@@ -548,7 +548,7 @@ class EmoticonPicker(QWidget):
     def _add_group(self) -> None:
         from PySide6.QtWidgets import QInputDialog
 
-        name, ok = QInputDialog.getText(self, "新增分组", "分组名称:")
+        name, ok = QInputDialog.getText(self, tr("新增分组"), tr("分组名称:"))
         if not ok:
             return
         error = self._store.add_group(name)

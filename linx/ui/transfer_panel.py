@@ -852,7 +852,7 @@ class TransferPanel(QWidget):
                 1 for t in self._tasks()
                 if t.state in (TransferState.ACTIVE, TransferState.PENDING)
             )
-            self.hint.setText(f"共 {len(rows)} 个任务（{active} 个进行中）")
+            self.hint.setText(tr('共 {0} 个任务（{1} 个进行中）').format(len(rows), active))
             self.hint.setVisible(True)
         else:
             self.hint.setVisible(False)
@@ -1067,7 +1067,7 @@ class TransferPanel(QWidget):
     def _entry_tooltip(self, kind: str, task: Optional[TransferTask]) -> str:
         if kind == _ROW_OFFER:
             # 原版第二行最后一颗叫「取消」（不是「拒收」），提示跟着改口
-            return f"{_OFFER_STATUS} · 选中后点「接收」开始下载，或点「取消」退回"
+            return tr('{0} · 选中后点「接收」开始下载，或点「取消」退回').format(_OFFER_STATUS)
         if kind == _ROW_PENDING:
             return "点右下「发送(S)」把这些文件发给对方"
         if task is None:
@@ -1087,7 +1087,7 @@ class TransferPanel(QWidget):
                 parts.append(speed)
             eta = task.describe_eta()
             if eta != "-":
-                parts.append(f"剩余 {eta}")
+                parts.append(tr('剩余 {0}').format(eta))
             return " · ".join(parts) or _STATE_LABELS.get(task.state, "")
         return _STATE_LABELS.get(task.state, "")
 

@@ -193,7 +193,7 @@ class PeerRowWidget(QWidget):
         if self.typing:
             sub = "正在输入…"
         elif not online:
-            sub = f"{peer.ip} · 离线"
+            sub = tr('{0} · 离线').format(peer.ip)
         elif peer.absence:
             sub = f"{peer.ip} · {ABSENCE_STATES.get(peer.absence, '离开')}"
         else:
@@ -212,19 +212,19 @@ class PeerRowWidget(QWidget):
         )
 
         tips = [
-            f"用户名：{peer.name or '-'}",
-            f"主机名：{peer.host or '-'}",
-            f"登录名：{peer.login_name or '-'}",
-            f"分组：{peer.group or '我的好友'}",
+            tr('用户名：{0}').format(peer.name or '-'),
+            tr('主机名：{0}').format(peer.host or '-'),
+            tr('登录名：{0}').format(peer.login_name or '-'),
+            tr('分组：{0}').format(peer.group or '我的好友'),
             f"IP：{peer.ip}",
-            f"状态：{ABSENCE_STATES.get(peer.absence, '在线') if online else tr('离线')}",
+            tr('状态：{0}').format(ABSENCE_STATES.get(peer.absence, '在线') if online else tr('离线')),
         ]
         if peer.signature:
-            tips.append(f"签名：{peer.signature}")
+            tips.append(tr('签名：{0}').format(peer.signature))
         if peer.note:
-            tips.append(f"备注：{peer.note}")
+            tips.append(tr('备注：{0}').format(peer.note))
         if peer.version:
-            tips.append(f"版本：{peer.version}")
+            tips.append(tr('版本：{0}').format(peer.version))
         self.setToolTip("\n".join(tips))
 
     def set_unread(self, count: int) -> None:
@@ -405,8 +405,7 @@ class PeerTree(QWidget):
         lines = ["暂时没有发现局域网内的其他用户。"]
         if self._listen_port and self._listen_port != 2425:
             lines.append(
-                f"注意：当前监听端口 {self._listen_port}，而对端默认用 2425 —— "
-                "端口不同就互相看不见。"
+                tr('注意：当前监听端口 {0}，而对端默认用 2425 —— 端口不同就互相看不见。').format(self._listen_port)
             )
             lines.append("要跟对端互通，请把端口改回 2425；本机同时开着原版时才需要换端口。")
         else:
@@ -565,7 +564,7 @@ class PeerTree(QWidget):
         # 原版分组标题是**纯蓝粗体**（取样 #0000f8，§2.15）
         item.setForeground(0, QColor(fg) if fg else self.palette.qcolor("group_fg_c"))
         item.setFlags(Qt.ItemIsEnabled)
-        item.setToolTip(0, f"{name} — {count} 项\n双击可折叠 / 展开")
+        item.setToolTip(0, tr('{0} — {1} 项\n双击可折叠 / 展开').format(name, count))
         # 原版分组行只有 **18px** 高（联系人行 32px）—— 见 §2.18 实测
         item.setSizeHint(0, self._group_size_hint())
         self._style_group_icon(item)

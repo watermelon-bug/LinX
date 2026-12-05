@@ -390,7 +390,7 @@ class HistoryViewer(QDialog):
     def _render(self) -> None:
         p = self.palette
         total_pages = max(1, len(self._days))
-        self.page_label.setText(f"当前第 {self._page}/{total_pages} 页")
+        self.page_label.setText(tr('当前第 {0}/{1} 页').format(self._page, total_pages))
         self.page_spin.blockSignals(True)
         self.page_spin.setRange(1, total_pages)
         self.page_spin.setValue(self._page)
@@ -408,7 +408,7 @@ class HistoryViewer(QDialog):
         doc.setDocumentMargin(6)
         if not self._days:
             self.browser.setHtml(
-                f'<div style="color:{p.text_muted}">（没有聊天记录）</div>'
+                tr('<div style="color:{0}">（没有聊天记录）</div>').format(p.text_muted)
             )
             return
 
@@ -491,7 +491,7 @@ class HistoryViewer(QDialog):
                 else:
                     in_image_row = False
                     cursor.insertBlock(body_block)
-                    cursor.insertText(f"[文件] {att.name}", file_fmt)
+                    cursor.insertText(tr('[文件] {0}').format(att.name), file_fmt)
 
     def _showable_image(self, att) -> bool:
         """这张附件现在能不能真画出来（勾了"不显示图片内容"就不画）。"""
@@ -590,7 +590,7 @@ class HistoryViewer(QDialog):
                     self.browser.moveCursor(QTextCursor.Start)
                     self.browser.find(keyword)
                 return
-        QMessageBox.information(self, tr("查找"), f"没找到「{keyword}」。")
+        QMessageBox.information(self, tr("查找"), tr('没找到「{0}」。').format(keyword))
 
     # ------------------------------------------------------------------
     # 那一排按钮
@@ -605,8 +605,7 @@ class HistoryViewer(QDialog):
         answer = QMessageBox.question(
             self,
             tr("删除日志"),
-            f"确实要删除与「{label}」的全部聊天记录吗？\n"
-            "这一步不可撤销（不会动对方的记录）。",
+            tr('确实要删除与「{0}」的全部聊天记录吗？\n这一步不可撤销（不会动对方的记录）。').format(label),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )
@@ -621,7 +620,7 @@ class HistoryViewer(QDialog):
         """修复日志文件：校验 + 压实数据库（原版修补的是 txt 日志）。"""
         status = self.history.maintain()
         QMessageBox.information(
-            self, tr("修复日志文件"), f"数据库校验：{status}\n已压实记录库。"
+            self, tr("修复日志文件"), tr('数据库校验：{0}\n已压实记录库。').format(status)
         )
         self.reload()
 
@@ -648,7 +647,7 @@ class HistoryViewer(QDialog):
         QMessageBox.information(
             self,
             tr("整理图像文件"),
-            f"共检查 {scanned} 张图片，补回 {fixed} 个丢失的路径。"
+            tr('共检查 {0} 张图片，补回 {1} 个丢失的路径。').format(scanned, fixed)
             + ("" if scanned else tr("\n（当前用户没有图片记录）")),
         )
 
@@ -658,9 +657,9 @@ class HistoryViewer(QDialog):
             QMessageBox.information(self, tr("导出"), tr("当前没有可导出的记录。"))
             return
         label = self._peer_label() or tr("聊天记录")
-        default = f"聊天记录-{label}-{time.strftime('%Y%m%d-%H%M')}.txt"
+        default = tr('聊天记录-{0}-{1}.txt').format(label, time.strftime('%Y%m%d-%H%M'))
         target, _ = QFileDialog.getSaveFileName(
-            self, "导出聊天记录", default, "文本文件 (*.txt)"
+            self, tr("导出聊天记录"), default, "文本文件 (*.txt)"
         )
         if not target:
             return
@@ -671,7 +670,7 @@ class HistoryViewer(QDialog):
         except OSError as exc:
             QMessageBox.warning(self, tr("导出失败"), str(exc))
             return
-        QMessageBox.information(self, tr("导出完成"), f"已保存到：\n{target}")
+        QMessageBox.information(self, tr("导出完成"), tr('已保存到：\n{0}').format(target))
 
     def import_log(self) -> None:
         """导入：读一个本程序导出的 txt，把记录并到左边选中的用户名下。
@@ -682,7 +681,7 @@ class HistoryViewer(QDialog):
             QMessageBox.information(self, tr("导入"), tr("先在左边选一个用户。"))
             return
         target, _ = QFileDialog.getOpenFileName(
-            self, "导入聊天记录", "", "文本文件 (*.txt);;所有文件 (*.*)"
+            self, tr("导入聊天记录"), "", "文本文件 (*.txt);;所有文件 (*.*)"
         )
         if not target:
             return
@@ -712,7 +711,7 @@ class HistoryViewer(QDialog):
             )
             added += 1
         self._load_user()
-        QMessageBox.information(self, tr("导入完成"), f"导入 {added} 条记录。")
+        QMessageBox.information(self, tr("导入完成"), tr('导入 {0} 条记录。').format(added))
 
 
 def _parse_log_line(line: str) -> Optional[tuple[float, str, str]]:

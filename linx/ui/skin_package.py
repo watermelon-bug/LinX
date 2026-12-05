@@ -34,6 +34,7 @@ from PySide6.QtGui import QColor
 
 from . import theme
 from .theme import Palette
+from ..i18n import tr
 
 #: 皮肤包格式标记 —— 导入时必须一字不差，这是"是不是我们的包"的唯一判据
 PACKAGE_FORMAT = "linx-skin"
@@ -128,7 +129,7 @@ def read_skin(path: str) -> dict:
             raw = json.load(fh)
     except OSError as exc:
         raise SkinPackageError(
-            f"皮肤包加载出错！皮肤将采用系统默认皮肤包。\n{exc}"
+            tr('皮肤包加载出错！皮肤将采用系统默认皮肤包。\n{0}').format(exc)
         ) from exc
     except ValueError as exc:
         raise SkinPackageError("不是皮肤包文件(*.fsp)") from exc

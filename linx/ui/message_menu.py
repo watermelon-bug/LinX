@@ -133,7 +133,7 @@ def save_image_as(uid: str, view, parent=None) -> None:
         folder = os.path.expanduser("~")
     target, _ = QFileDialog.getSaveFileName(
         parent,
-        "另存图片",
+        tr("另存图片"),
         os.path.join(folder, stem + ext),
         "图片 (*.png *.jpg *.jpeg *.bmp);;所有文件 (*.*)",
     )
@@ -149,7 +149,7 @@ def save_image_as(uid: str, view, parent=None) -> None:
             shutil.copyfile(path, target)
             ok = True
         except OSError as exc:
-            QMessageBox.warning(parent, tr("另存图片"), f"保存失败：{exc}")
+            QMessageBox.warning(parent, tr("另存图片"), tr('保存失败：{0}').format(exc))
             return
     # 成功不弹框（原版也是静默的）：文件已经在用户选的位置了
 

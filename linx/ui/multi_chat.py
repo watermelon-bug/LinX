@@ -194,7 +194,7 @@ def _file_kind(path: str) -> str:
     if os.path.isdir(path):
         return "文件夹"
     ext = os.path.splitext(path)[1].lstrip(".").upper()
-    return f"{ext} 文件" if ext else tr("文件")
+    return tr('{0} 文件').format(ext) if ext else tr("文件")
 
 
 def _ip_rank(ip: str) -> tuple:
@@ -892,7 +892,7 @@ class MultiChatWindow(QDialog):
         text = _TITLE_FORMAT.format(count=online)
         self.setWindowTitle(text if online else _TITLE_BASE)
         self._sync_native_title()
-        self.online_label.setText(f"在线人数: {online}")
+        self.online_label.setText(tr('在线人数: {0}').format(online))
 
     def _sync_native_title(self) -> None:
         """把 Windows 原生标题里 Qt 自动追加的 ``" - 邻讯"`` 去掉（§2.148）。
@@ -929,8 +929,8 @@ class MultiChatWindow(QDialog):
         发不出去）⇒ 人数只数对端。为免用户看到"选了 1 行却写 0"以为坏了，
         本机在选中集里时给标签挂一句 tooltip 说明。
         """
-        self.file_count_label.setText(f"发送文件: {len(self._files)}")
-        self.people_label.setText(f"发送人数: {len(self._selected_ips())}")
+        self.file_count_label.setText(tr('发送文件: {0}').format(len(self._files)))
+        self.people_label.setText(tr('发送人数: {0}').format(len(self._selected_ips())))
         self.people_label.setToolTip(
             tr("本机不是发送对象：选中它不会计入人数，也不会真的发给自己")
             if self._self_selected()
@@ -1257,12 +1257,12 @@ class MultiChatWindow(QDialog):
             timer.stop()
 
     def _pick_files(self) -> None:
-        paths, _ = QFileDialog.getOpenFileNames(self, "选择要发送的文件")
+        paths, _ = QFileDialog.getOpenFileNames(self, tr("选择要发送的文件"))
         if paths:
             self.add_paths(paths)
 
     def _pick_folder(self) -> None:
-        path = QFileDialog.getExistingDirectory(self, "选择要发送的文件夹")
+        path = QFileDialog.getExistingDirectory(self, tr("选择要发送的文件夹"))
         if path:
             self.add_paths([path])
 
@@ -1347,7 +1347,7 @@ class MultiChatWindow(QDialog):
         if paths:
             added = self.add_paths(paths)
             if added:
-                self._show_hint(f"已加入 {added} 个资料，选好发送人后点「发送」")
+                self._show_hint(tr('已加入 {0} 个资料，选好发送人后点「发送」').format(added))
             event.acceptProposedAction()
 
     # ==================================================================
@@ -1412,10 +1412,10 @@ class MultiChatWindow(QDialog):
         if files:
             self.clear_files()
 
-        tail = f"，{len(failed)} 人失败：{'、'.join(failed)}" if failed else ""
+        tail = tr('，{0} 人失败：{1}').format(len(failed), '、'.join(failed)) if failed else ""
         if skipped_files:
             tail += "（本机不收文件，文字和图片已按「与自己对话」记录）"
-        self._show_hint(f"已发送给 {sent} 人{tail}")
+        self._show_hint(tr('已发送给 {0} 人{1}').format(sent, tail))
         return sent > 0
 
     def _on_send_and_close(self) -> None:
@@ -1512,7 +1512,7 @@ class MultiChatWindow(QDialog):
     def _pick_image(self) -> None:
         """「发送图片」：多选图 → 逐张放进输入区（选完**不**自动发，§2.174 口径）。"""
         paths, _ = QFileDialog.getOpenFileNames(
-            self, "选择要发送的图片", "",
+            self, tr("选择要发送的图片"), "",
             "图片 (*.png *.jpg *.jpeg *.gif *.bmp *.webp);;所有文件 (*.*)",
         )
         for path in paths:
@@ -1581,7 +1581,7 @@ class MultiChatWindow(QDialog):
     def _search(self) -> None:
         """「搜索」：过滤用户表（按名字 / 主机 / 登录名 / 组名）。"""
         text, ok = QInputDialog.getText(
-            self, "搜索", "用户名 / 主机 / 登录名 / 组名含：", text=self._filter
+            self, tr("搜索"), "用户名 / 主机 / 登录名 / 组名含：", text=self._filter
         )
         if not ok:
             return
