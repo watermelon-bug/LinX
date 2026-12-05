@@ -96,7 +96,7 @@ _IMAGE_MAX_W = 160
 _IMAGE_MAX_H = 120
 
 #: 左边那张表的列宽（原版实测：表宽 272，三列 101/99/69）
-_COLUMNS = TrTable((("用户名", 101), ("主机", 99), ("登录名", 70)))
+_COLUMNS = TrTable(((tr("用户名"), 101), (tr("主机"), 99), (tr("登录名"), 70)))
 
 
 class HistoryViewer(QDialog):

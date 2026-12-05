@@ -271,10 +271,10 @@ _COLOR_LINK = "#000080"
 _ACTION_INDENT = 16
 
 _FILE_ACTIONS: tuple[tuple[str, str], ...] = TrTable((
-    ("open", "打开文件"),
-    ("reveal", "打开所在文件夹"),
-    ("delete", "删除"),
-    ("purge", "永久删除"),
+    ("open", tr("打开文件")),
+    ("reveal", tr("打开所在文件夹")),
+    ("delete", tr("删除")),
+    ("purge", tr("永久删除")),
 ))
 
 

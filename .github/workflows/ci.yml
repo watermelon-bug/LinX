@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
 
 jobs:
@@ -24,7 +24,7 @@ jobs:
           pip install -r requirements.txt
 
       # 全量 61 个模块里有几类不能直接上 CI：
-      #   * test_ui_smoke 单进程跑会卡在自绘 tooltip 气泡（已知问题，见 README.dev.md）
+      #   * test_ui_smoke 单进程跑会卡在自绘 tooltip 气泡（已知问题）
       #   * 依赖 _ref/ 抓包样本的模块在仓库里会自动 skip
       # 这里跑"确定可重复"的那批；本地仍按 README 里给的命令全量跑。
       - name: 单元测试（稳定子集）

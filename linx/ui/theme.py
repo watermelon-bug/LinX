@@ -328,7 +328,7 @@ SKINS: dict[str, Palette] = {
     #   (104,226,185)→(179,235,222) 的走势。写成"上浅下深"会立刻不像。
     "steel": Palette(
         key="steel",
-        label="钢蓝 · 原版格局",
+        label="钢蓝",
         primary="#2D5B8E",
         primary_dark="#1E4166",
         primary_light="#E7EEF6",
@@ -360,7 +360,7 @@ SKINS: dict[str, Palette] = {
     ),
     "clay": Palette(
         key="clay",
-        label="陶土 · 原版格局",
+        label="陶土",
         primary="#A85A3C",
         primary_dark="#7E3D26",
         primary_light="#F7EAE4",
@@ -625,8 +625,12 @@ def get_palette(key: Optional[str]) -> Palette:
 
 
 def skin_labels() -> list[tuple[str, str]]:
-    """``[(key, label), ...]``，供设置界面下拉框使用。"""
-    return [(p.key, p.label) for p in SKINS.values()]
+    """``[(key, label), ...]``，供菜单 / 设置界面下拉框使用。
+
+    标签是数据表的字段，必须在**读取时**翻译；在 `SKINS` 定义处写 `tr()`
+    会把语言冻在导入期（§2.238）。
+    """
+    return [(p.key, tr(p.label)) for p in SKINS.values()]
 
 
 # --------------------------------------------------------------------------

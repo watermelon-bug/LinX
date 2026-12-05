@@ -78,7 +78,7 @@ class TestCodeReplacement(unittest.TestCase):
 
     def test_render_full_pipeline(self) -> None:
         out = emo.render("你好 #(微笑) :)")
-        self.assertEqual(face_index(out), 1, out)
+        self.assertIn("🙂", out, out)
         self.assertIn("你好", out)
 
 
@@ -143,10 +143,10 @@ class TestMenu(unittest.TestCase):
                 emo.replace_face_codes(item.token), item.emoji,
                 f"报文码 {item.token} 与表情 {item.emoji} 不匹配",
             )
-            # 渲染管线画出来的必须是**这一张**位图（序号 = 面板第几格）
-            self.assertEqual(
-                face_index(emo.render(item.token)), item.index,
-                f"{item.token} 渲染后不是第 {item.index} 张位图",
+            # 位图已移除：渲染管线必须回退到该码对应的 emoji
+            self.assertIn(
+                item.emoji, emo.render(item.token),
+                f"{item.token} 渲染后没显示 {item.emoji}",
             )
 
 
@@ -182,9 +182,9 @@ class TestWireCodes(unittest.TestCase):
         self.assertEqual(emo.replace_face_codes("/:rose"), "🌹")
 
     def test_code_peer_actually_sent(self) -> None:
-        """原版发来的 ``'/:)'`` 必须画成**第 1 张位图（微笑）**，且不残留斜杠。"""
+        """原版发来的 ``'/:)'`` 必须显示成微笑 emoji，且不残留报文码。"""
         out = emo.render("/:)")
-        self.assertEqual(face_index(out), 1)
+        self.assertIn("🙂", out)
         self.assertNotIn("/:)", out)
 
     def test_ascii_table_does_not_steal_the_code(self) -> None:
@@ -192,9 +192,8 @@ class TestWireCodes(unittest.TestCase):
         for code in ("/:)", "/:D", "/:|"):
             with self.subTest(code=code):
                 out = emo.render(code)
-                self.assertEqual(face_index(out), emo.FACE_INDEX[code], out)
-                # 码本身不能漏在正文里（"只剩一个斜杠"就是这么来的）；
-                # 注意别断言"结果里没有斜杠"—— 位图 URL 里全是斜杠。
+                self.assertIn(emo.FACE_CODE_TO_EMOJI[code], out, out)
+                # 码本身不能漏在正文里（"只剩一个斜杠"就是这么来的）
                 self.assertNotIn(code, out)
 
     def test_codes_with_angle_brackets_survive_escaping(self) -> None:
@@ -202,14 +201,18 @@ class TestWireCodes(unittest.TestCase):
         for code in ("/:<", "/:>", "/<rotate>"):
             with self.subTest(code=code):
                 out = emo.render(code)
-                self.assertEqual(face_index(out), emo.FACE_INDEX[code], out)
+                self.assertIn(emo.FACE_CODE_TO_EMOJI[code], out, out)
                 self.assertNotIn("&lt;", out)
 
     def test_longest_code_wins(self) -> None:
         """``/:'(``（大哭）不能被 ``/:(``（难过）抢先。"""
-        self.assertEqual(face_index(emo.render("/:'(")), emo.FACE_INDEX["/:'("])
-        self.assertEqual(face_index(emo.render("/:(")), emo.FACE_INDEX["/:("])
-        self.assertNotEqual(emo.FACE_INDEX["/:'("], emo.FACE_INDEX["/:("])
+        out_cry = emo.render("/:'(")
+        out_sad = emo.render("/:(")
+        self.assertIn(emo.FACE_CODE_TO_EMOJI["/:'("], out_cry, out_cry)
+        self.assertIn(emo.FACE_CODE_TO_EMOJI["/:("], out_sad, out_sad)
+        self.assertNotEqual(
+            emo.FACE_CODE_TO_EMOJI["/:'("], emo.FACE_CODE_TO_EMOJI["/:("]
+        )
 
     def test_letter_ending_code_needs_a_boundary(self) -> None:
         """``/:g``（饥饿）是字母结尾的码，不能把 ``/:good`` 吃掉两个字符。"""
@@ -222,9 +225,11 @@ class TestWireCodes(unittest.TestCase):
 
     def test_code_inside_a_sentence(self) -> None:
         out = emo.render("收到/:)好的/:rose")
-        self.assertEqual(out.count("<img"), 2)
+        self.assertNotIn("<img", out, "位图已移除，不该再生成 <img>")
         self.assertIn("收到", out)
         self.assertIn("好的", out)
+        self.assertIn("🙂", out)
+        self.assertIn("🌹", out)
         self.assertNotIn("/:)", out)
         self.assertNotIn("/:rose", out)
 
@@ -236,9 +241,10 @@ class TestWireCodes(unittest.TestCase):
         )
 
     def test_legacy_hash_syntax_still_renders(self) -> None:
-        """老消息里存的是 ``#(微笑)``，必须还能显示 —— 而且要和 ``/:)`` 同一张图。"""
-        self.assertEqual(face_index(emo.render("#(微笑)")), emo.FACE_INDEX["/:)"])
-        self.assertNotIn("#(", emo.render("#(微笑)"))
+        """老消息里存的是 ``#(微笑)``，必须还能显示 —— 和 ``/:)`` 同一个 emoji。"""
+        out = emo.render("#(微笑)")
+        self.assertIn("🙂", out)
+        self.assertNotIn("#(", out)
 
     def test_every_code_has_a_distinct_name_mapping(self) -> None:
         for name, code, _e in emo.FEIQ_FACES:

@@ -76,6 +76,7 @@ from .widgets import make_number_spin
 from . import icons
 from .theme import SKINS, skin_labels
 from ..i18n import TrTable, available_languages as _available_languages, tr
+from ..i18n import tr
 
 #: 导航栏宽度（原版实测约 150px，行高 42px）
 NAV_WIDTH = 150
@@ -92,18 +93,18 @@ PATH_PICK_QSS = "QPushButton { padding: 1px 6px; min-height: 18px; }"
 #: 12 页：(key, 页面标题, 导航图标, 构建方法名)
 #: 名称与顺序**照抄原版**，别改 —— 用户是对着原版一页页比的。
 NAV_PAGES: list[tuple[str, str, str, str]] = TrTable([
-    ("profile", "个人资料设置", "person", "_page_profile"),
-    ("system", "系统设置", "settings", "_page_system"),
-    ("sendrecv", "发送接收设置", "transfer", "_page_send_recv"),
-    ("group", "群设置", "users", "_page_group"),
-    ("feature", "功能设置", "bulb", "_page_feature"),
-    ("network", "网络设置", "refresh", "_page_network"),
-    ("display", "显示设置", "image", "_page_display"),
-    ("personal", "个性设置", "face", "_page_personal"),
-    ("subnet", "网段好友IP设置", "search", "_page_subnet"),
-    ("spam", "屏蔽垃圾信息设置", "eraser", "_page_spam"),
-    ("custom", "自定义信息设置", "clip", "_page_custom"),
-    ("plugin", "插件管理及设置", "help", "_page_plugin"),
+    ("profile", tr("个人资料设置"), "person", "_page_profile"),
+    ("system", tr("系统设置"), "settings", "_page_system"),
+    ("sendrecv", tr("发送接收设置"), "transfer", "_page_send_recv"),
+    ("group", tr("群设置"), "users", "_page_group"),
+    ("feature", tr("功能设置"), "bulb", "_page_feature"),
+    ("network", tr("网络设置"), "refresh", "_page_network"),
+    ("display", tr("显示设置"), "image", "_page_display"),
+    ("personal", tr("个性设置"), "face", "_page_personal"),
+    ("subnet", tr("网段好友IP设置"), "search", "_page_subnet"),
+    ("spam", tr("屏蔽垃圾信息设置"), "eraser", "_page_spam"),
+    ("custom", tr("自定义信息设置"), "clip", "_page_custom"),
+    ("plugin", tr("插件管理及设置"), "help", "_page_plugin"),
 ])
 
 
@@ -461,13 +462,13 @@ class SettingsDialog(QDialog):
         self.icon_hide = QLineEdit()
         self.icon_msg = QLineEdit()
         for line, label in (
-            (self.icon_online, "在线图标"),
-            (self.icon_offline, "离线图标"),
-            (self.icon_hide, "隐身图标"),
-            (self.icon_msg, "消息图标"),
+            (self.icon_online, tr("在线图标")),
+            (self.icon_offline, tr("离线图标")),
+            (self.icon_hide, tr("隐身图标")),
+            (self.icon_msg, tr("消息图标")),
         ):
             line.setPlaceholderText(tr("（自绘图标，暂不支持自定义位图）"))
-            form.addRow(tr(label), line)
+            form.addRow(label, line)
 
         return _scrollable(page)
 
@@ -550,8 +551,8 @@ class SettingsDialog(QDialog):
             minimum=0,
             maximum=LIMIT_RANGE,
             step=100,
-            zero_text="不限制",
-            tooltip="0-10000，0 不限制，值越大速度越小",
+            zero_text=tr("不限制"),
+            tooltip=tr("0-10000，0 不限制，值越大速度越小"),
             width=140,
         )
         self.send_speed_limit.valueChanged.connect(self._update_limit_hint)
@@ -786,8 +787,8 @@ class SettingsDialog(QDialog):
         self.extra_subnets.setMaximumHeight(150)
         form.addRow(tr("其他网段好友："), _with_buttons(
             self.extra_subnets,
-            ("添加地址…", self._add_subnet),
-            ("移除选中", self._remove_subnet),
+            (tr("添加地址…"), self._add_subnet),
+            (tr("移除选中"), self._remove_subnet),
         ))
         form.addRow("", _hint(
             tr("UDP 广播出不了路由器，跨网段时收不到对方的上线包。把**对方 IP**"
@@ -889,9 +890,9 @@ class SettingsDialog(QDialog):
         ))
 
         for text, slot in (
-            ("备份聊天数据…", self._backup),
-            ("还原聊天数据…", self._restore),
-            ("清空全部聊天记录", self._clear_history),
+            (tr("备份聊天数据…"), self._backup),
+            (tr("还原聊天数据…"), self._restore),
+            (tr("清空全部聊天记录"), self._clear_history),
         ):
             row = QHBoxLayout()
             btn = QPushButton(text)

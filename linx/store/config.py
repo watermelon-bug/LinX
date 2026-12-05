@@ -12,8 +12,8 @@
    - macOS:   ``~/Library/Application Support/LinX``
    - Linux:   ``$XDG_CONFIG_HOME/linx`` / ``$XDG_DATA_HOME/linx``
 
-从老版本升级到绿色版时，第一次启动会把老目录里的 ``settings.json`` 与
-``linx.db``（**真实聊天记录**）**复制**过来（原件保留，不移动、不删除）。
+2026-12-05 起按用户要求**不再**从老目录复制 ``settings.json`` / ``linx.db``；
+新包第一次启动是干净的，旧聊天记录留在原位置，需要时自行备份/导入。
 
 设计取舍：飞秋把配置写进注册表（因此它有个"配置保存注册表时有效"的备份提示），
 跨平台复写改用 JSON 文件，天然可备份、可迁移、可版本控制。
@@ -247,38 +247,17 @@ def _migrate_db_name(dest: str) -> None:
 
 
 def _migrate_legacy(dest: str) -> None:
-    """把老位置（平台目录）的配置与聊天记录**复制**到绿色版目录。
+    """**不再**从平台目录搬运旧数据（用户 2026-12-05 要求）。
 
-    只在目标文件还不存在时复制一次；源文件一律保留 ——
-    ``linx.db`` 里是用户真实的聊天记录，宁可多留一份也不能搬丢。
-    目标已存在（用户已经在绿色目录里跑过）就什么都不做。
-
-    ★ 1.9.0：除了新目录，**改名前的 ``FeiQ-Py`` 目录也要看一眼** ——
-    老用户升级上来时数据都在那儿，不看就等于"群和记录全没了"。
+    之前会从 ``%APPDATA%\\LinX`` / ``%LOCALAPPDATA%\\LinX`` 复制
+    ``settings.json`` 和 ``linx.db``（含 WAL）到绿色版目录，导致新包明明
+    "不迁移"，一打开聊天记录还是冒出几个月前的旧消息。现在只保留同一个
+    目录内的旧库改名 ``feiq.db`` → ``linx.db``，平台目录一概不碰。
     """
     if dest in _MIGRATED:
         return
     _MIGRATED.add(dest)
-
     _migrate_db_name(dest)
-
-    for config_root in (_platform_config_dir(), _legacy_platform_config_dir()):
-        if config_root:
-            _copy_once(
-                os.path.join(config_root, "settings.json"),
-                os.path.join(dest, "settings.json"),
-            )
-    for data_root in (_platform_data_dir(), _legacy_platform_data_dir()):
-        if not data_root:
-            continue
-        for old_name in ("linx.db", OLD_DB_NAME):
-            legacy_db = os.path.join(data_root, old_name)
-            if _copy_once(legacy_db, os.path.join(dest, "linx.db")):
-                # ★ WAL 里可能还有没 checkpoint 的记录（上次是被强杀/断电退出的）。
-                #   只拷主库会让用户看到"最近的聊天记录没了" —— 反而比不迁移更糟。
-                #   ``-shm`` 是共享内存索引，副本会自己重建，不用带。
-                _copy_once(legacy_db + "-wal", os.path.join(dest, "linx.db-wal"))
-                break
 
 
 def config_dir() -> str:

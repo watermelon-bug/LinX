@@ -28,29 +28,29 @@ from ..i18n import tr, TrTable
 #: 文本区右键菜单（原版 3 项，中间各一条分隔线）。**逐字照抄**现有单聊窗，
 #: 助记符 ``(&C)`` 不能省 —— 界面上它显示成带下划线的字母。
 TEXT_MENU_ENTRIES: tuple = TrTable((
-    ("复制(&C)", "copy"),
+    (tr("复制(&C)"), "copy"),
     None,
-    ("全选(&A)", "select_all"),
+    (tr("全选(&A)"), "select_all"),
     None,
-    ("消空内容(&C)", "clear"),
+    (tr("消空内容(&C)"), "clear"),
 ))
 
 #: 图片右键菜单（原版 7 项）。``另存为...`` 是**三个点在前**、助记字母在后，
 #: 界面上显示成 ``另存为...(S)``；写成 ``另存为(&S)...`` 会变成 ``另存为(S)...``。
 #: 只有前 6 项之间有分隔线，``另存为`` 与 ``添加到表情库`` 之间**没有**。
 IMAGE_MENU_ENTRIES: tuple = TrTable((
-    ("复制(&C)", "copy"),
+    (tr("复制(&C)"), "copy"),
     None,
-    ("复制成图片格式(&B)", "copy_bitmap"),
+    (tr("复制成图片格式(&B)"), "copy_bitmap"),
     None,
-    ("查看和编辑图片内容(&E)", "view"),
+    (tr("查看和编辑图片内容(&E)"), "view"),
     None,
-    ("全选(&A)", "select_all"),
+    (tr("全选(&A)"), "select_all"),
     None,
-    ("消空内容(&C)", "clear"),
+    (tr("消空内容(&C)"), "clear"),
     None,
-    ("另存为...(&S)", "save_as"),
-    ("添加到表情库(&T)", "to_faces"),
+    (tr("另存为...(&S)"), "save_as"),
+    (tr("添加到表情库(&T)"), "to_faces"),
 ))
 
 #: 按位图重编码保存的后缀（其余后缀原样拷字节）

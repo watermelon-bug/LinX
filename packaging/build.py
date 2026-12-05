@@ -35,12 +35,14 @@ PACKAGING = os.path.join(ROOT, "packaging")
 sys.path.insert(0, ROOT)
 
 APP_NAME = "LinX"
-APP_VERSION = "1.9.79"
+APP_VERSION = "1.9.88"
 APP_PUBLISHER = "LinX Contributors"
 #: ★ 1.9.37（§2.185）：**用户可见**文案，不许出现「飞秋」（项目铁律，1.9.7 起）。
 #: 它会被写进 exe 的 VersionInfo（FileDescription），而 Windows 的通知气泡
 #: **标题行显示的就是这个**——用户 2026-11-22 截图：`邻讯 LinX —— 兼容飞秋/IPMSG
 #: 协议的局…`。界面里的字符串早就换了，漏的是打包元数据这一层。
+#: 例外（2026-12-05 用户明确要求）：「关于」窗正文可以写「飞秋」，说明能与
+#: 局域网飞秋用户通讯、互传文件；但系统级文案（exe 描述 / 通知标题）仍不写。
 APP_DESCRIPTION = "邻讯 LinX —— IPMSG 协议的局域网即时通讯"
 
 #: 改名前的程序目录名（``dist_v144/FeiQ-Py``）。**找上一版数据时要看它。**
@@ -217,8 +219,8 @@ def _pyinstaller_cmd() -> list[str] | None:
     return [sys.executable, "-m", "PyInstaller"]
 
 
-def build(onefile: bool, windowed: bool, clean: bool, out_name: str = "dist",
-          no_data: bool = False) -> int:
+def build(onefile: bool, windowed: bool, clean: bool,
+          out_name: str = "dist") -> int:
     launcher = _pyinstaller_cmd()
     if launcher is None:
         print(
@@ -264,8 +266,7 @@ def build(onefile: bool, windowed: bool, clean: bool, out_name: str = "dist",
 
     elapsed = time.time() - started
     print(f"\n[完成] 耗时 {elapsed:.1f}s")
-    if not no_data:
-        _carry_over_data(dist_dir, onefile)
+    _write_default_settings(dist_dir, onefile)
     _report_size(dist_dir, onefile)
     return 0
 
@@ -300,152 +301,6 @@ def _diagnose_failure(dist_dir: str, onefile: bool) -> None:
             "请向上翻 PyInstaller 的输出找第一条 ERROR）",
             file=sys.stderr,
         )
-
-
-def _clear_download_dir(settings_path: str) -> None:
-    """把 ``settings.json`` 里的 ``download_dir`` 清空（原子写）。
-
-    打包每一版都是**全新目录**，上一版记下的绝对路径必然失效。留着它比留空
-    更糟：程序会往一个可能已被删掉的旧 dist 里写文件，而用户以为"下载失败"。
-    写失败不抛 —— 打包不该因为这一步中断。
-    """
-    try:
-        with open(settings_path, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
-        if not isinstance(data, dict) or not data.get("download_dir"):
-            return
-        data["download_dir"] = ""
-        tmp = settings_path + ".tmp"
-        with open(tmp, "w", encoding="utf-8", newline="") as fh:
-            json.dump(data, fh, ensure_ascii=False, indent=2)
-        os.replace(tmp, settings_path)
-    except (OSError, ValueError):
-        pass
-
-
-def _carry_over_data(dist_dir: str, onefile: bool) -> None:
-    """把**上一版产物目录**里的用户数据搬进新目录。
-
-    ★ 2026-11-14 被用户骂了一次才知道有多坑：绿色版的数据目录就在 exe 边上，
-      每打一版都是**全新目录**，所以 ``settings.json``（群列表、共享配置都在里面）
-      和 ``linx.db``（聊天记录）根本不会自己跟过来。
-      更糟的是程序启动时有一条"从旧位置迁移"的规则，会从
-      ``%APPDATA%\\LinX`` 拷一份**几周前**的老配置进来 ——
-      用户打开新版看到的是"群都没了"，而不是"这是个空程序"，无从判断。
-
-      所以由打包脚本负责带过去：在新目录里、程序第一次启动之前把上一版的数据
-      放好，迁移逻辑就没机会用旧数据覆盖。
-
-    :param onefile: 单文件版的数据在 exe 同级的独立目录，规则不同，不处理。
-    """
-    if onefile or not os.path.isdir(dist_dir):
-        return
-    target = os.path.join(dist_dir, APP_NAME)
-    if not os.path.isdir(target):
-        return
-    parent = os.path.dirname(os.path.abspath(dist_dir))
-    current = os.path.abspath(dist_dir)
-    # ★ 1.9.18（§2.158）：**按版本号选上一版，不要按 mtime 选**。
-    #   v164 打包时实测踩到：用户后来又双击过 v162，v162 的 settings.json
-    #   被改写到 22:59，比真正上一版 v163（21:58）新 ⇒ 按 mtime 就把
-    #   v163 真机跑到 23:13 的 linx.db 漏掉了，新版聊天记录退回一小时前。
-    #   copy2 又会把 mtime 一起带过去，时间序本身就不可靠。
-    #   键 = (版本号, mtime)：版本号从目录名尾部数字解析，同号才看时间。
-    best_key: tuple[int, float] = (-1, 0.0)
-    best_dir = ""
-    try:
-        names = sorted(os.listdir(parent))
-    except OSError:
-        return
-    for name in names:
-        path = os.path.join(parent, name)
-        if not os.path.isdir(path) or os.path.abspath(path) == current:
-            continue
-        if not name.startswith("dist"):
-            continue
-        # ★ 1.9.0：产物里的程序目录改名成 LinX 了，但**老版本是 FeiQ-Py** ——
-        #   找数据时必须两个名字都看，否则从 v144 升上来会当成全新安装。
-        settings = None
-        for sub in (APP_NAME, OLD_APP_NAME):
-            candidate = os.path.join(path, sub, "settings.json")
-            if os.path.isfile(candidate):
-                settings = candidate
-                break
-        if settings is None:
-            continue
-        match = re.search(r"(\d+)\s*$", name)
-        version_no = int(match.group(1)) if match else 0
-        key = (version_no, os.path.getmtime(settings))
-        if key > best_key:
-            best_key, best_dir = key, path
-    if not best_dir:
-        print("[数据] 没找到上一版产物目录，新目录按全新安装处理")
-        return
-
-    src = ""
-    for sub in (APP_NAME, OLD_APP_NAME):
-        if os.path.isfile(os.path.join(best_dir, sub, "settings.json")):
-            src = os.path.join(best_dir, sub)
-            break
-    if not src:
-        return
-
-    copied: list[str] = []
-    s = os.path.join(src, "settings.json")
-    d = os.path.join(target, "settings.json")
-    if os.path.isfile(s) and not os.path.isfile(d):
-        shutil.copy2(s, d)
-        copied.append("settings.json")
-        # ★ 1.9.41：`download_dir` 存的是**上一版产物目录里的绝对路径**，
-        #   原样带过来就把接收目录指到一个随时会被删的旧 dist 里（交付前还得
-        #   手工复位，忘一次就是"下载的文件跑到旧版本目录去了"）。
-        #   新目录一律清空，程序会回落到「数据目录/接收文件」。
-        _clear_download_dir(d)
-
-    # ★ 1.9.18（§2.158）：**数据库走 SQLite 在线备份，不裸拷 linx.db**。
-    #   上一版 exe 常常还在跑（本次 v163 的 WAL 有 783 KB、mtime 比主库
-    #   新一小时），主库只是旧快照，最新聊天记录全在 WAL 里：
-    #   * 只拷 linx.db ⇒ 丢掉最近一小时；
-    #   * 连 WAL 一起拷 ⇒ 会把**别的库**的日志盖到新目录上，且 shm 不配套。
-    #   ``backup()`` 会把 WAL 一并 checkpoint 成一个自洽的 linx.db，
-    #   即使源库正被别的进程占用也安全。老版库名 feiq.db 一并兼容。
-    db_dst = os.path.join(target, "linx.db")
-    if not os.path.isfile(db_dst):
-        db_src = ""
-        for old_name in ("linx.db", "feiq.db"):
-            if os.path.isfile(os.path.join(src, old_name)):
-                db_src = os.path.join(src, old_name)
-                break
-        if db_src:
-            try:
-                import sqlite3
-
-                uri = "file:" + os.path.abspath(db_src).replace("\\", "/") + "?mode=ro"
-                ro = sqlite3.connect(uri, uri=True)
-                out = sqlite3.connect(db_dst)
-                try:
-                    ro.backup(out)
-                finally:
-                    out.close()
-                    ro.close()
-                copied.append("linx.db（在线备份，含 WAL）")
-            except Exception as exc:  # noqa: BLE001 - 打包不该因备份失败中断
-                print(f"[数据] 在线备份失败，退回文件拷贝：{exc}", file=sys.stderr)
-                if os.path.isfile(db_src) and not os.path.isfile(db_dst):
-                    shutil.copy2(db_src, db_dst)
-                    copied.append("linx.db")
-    for name in ("qss", "skins", "CustomFace", "接收文件"):
-        s = os.path.join(src, name)
-        if os.path.isdir(s):
-            shutil.copytree(s, os.path.join(target, name), dirs_exist_ok=True)
-            copied.append(name + "/")
-    if copied:
-        print(
-            f"[数据] 已从 {os.path.basename(best_dir)} 带入："
-            f"{'、'.join(copied)}（避免新版「群都没了」）"
-        )
-    else:
-        print(f"[数据] {os.path.basename(best_dir)} 里没有可带的数据")
 
 
 def _report_size(dist_dir: str, onefile: bool) -> None:
@@ -492,67 +347,21 @@ def _report_size(dist_dir: str, onefile: bool) -> None:
     _ = onefile
 
 
-def _ask_migrate(timeout: float = 60.0) -> bool:
-    """打包前问一句：**要不要把上一版的数据迁到新版本**（用户 2026-12-03 要求）。
+def _write_default_settings(dist_dir: str, onefile: bool) -> None:
+    """新包只写一份默认中文配置，**不迁移任何上一版数据**。
 
-    * ``Y`` / 直接回车 / **超过 60 秒不回答** → 迁移（数据连续，默认更安全）；
-    * ``N`` → 不迁移（按全新安装处理，等同 ``--no-data``）。
-
-    **非交互环境**（CI、被别的脚本调用、stdin 不是终端）没有"回答"这回事，
-    直接按默认迁移，绝不在这里卡住 —— 这是打包脚本，卡住比选错更糟。
-    想强制不迁移就显式传 ``--no-data``。
+    目录版配置在 exe 旁；单文件版按绿色版约定放在 exe 同级。旧聊天记录、
+    群、共享设置都不再自动带过来，用户自己备份/还原。
     """
-    if not sys.stdin or not sys.stdin.isatty():
-        print("[数据] 非交互运行 —— 按默认**迁移**（要显式不迁移请传 --no-data）")
-        return True
-
-    print(
-        f"是否把上一版的数据（聊天记录 / 群 / 共享 / 设置）迁移到新版本？"
-        f" [Y/n]（{int(timeout)} 秒不回答 = 迁移）：",
-        end="", flush=True,
-    )
-    buf = ""
-    deadline = time.monotonic() + timeout
-    while True:
-        if time.monotonic() >= deadline:
-            print(f"\n[数据] {int(timeout)} 秒无回答 —— 默认**迁移**")
-            return True
-        ch = _read_key()
-        if ch is None:
-            time.sleep(0.05)
-            continue
-        if ch in ("\r", "\n"):
-            print()
-            break
-        if ch in ("\x08", "\x7f"):                 # 退格
-            if buf:
-                buf = buf[:-1]
-                print("\b \b", end="", flush=True)
-            continue
-        if ch.isprintable():
-            buf += ch
-            print(ch, end="", flush=True)
-    answer = buf.strip().lower()
-    migrate = answer not in ("n", "no", "否", "不", "不迁移")
-    print("[数据] " + ("迁移上一版数据" if migrate else "按全新安装处理（不迁移）"))
-    return migrate
-
-
-def _read_key() -> str | None:
-    """非阻塞读一个键（Windows 用 msvcrt，其它平台用 select+stdin）。"""
-    try:
-        if os.name == "nt":
-            import msvcrt
-
-            if msvcrt.kbhit():
-                return msvcrt.getwch()
-            return None
-        import select
-
-        ready, _, _ = select.select([sys.stdin], [], [], 0)
-        return sys.stdin.read(1) if ready else None
-    except Exception:                                # noqa: BLE001 - 读键失败按"没按"
-        return None
+    target = dist_dir if onefile else os.path.join(dist_dir, APP_NAME)
+    if not os.path.isdir(target):
+        return
+    path = os.path.join(target, "settings.json")
+    if os.path.exists(path):
+        return
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        json.dump({"language": "zh"}, fh, ensure_ascii=False, indent=2)
+    print(f"[配置] 已写入 {path}：language=zh（不迁移旧数据）")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -560,22 +369,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--onefile", action="store_true", help="打成单个可执行文件")
     parser.add_argument("--windowed", action="store_true", help="不显示控制台窗口")
     parser.add_argument("--clean", action="store_true", help="打包前清理 build/ 与 dist/")
-    parser.add_argument(
-        "--migrate",
-        action="store_true",
-        help=(
-            "显式要求把上一版数据（settings.json / linx.db / qss / skins）带进新产物，"
-            "跳过打包前那句询问"
-        ),
-    )
-    parser.add_argument(
-        "--no-data",
-        action="store_true",
-        help=(
-            "不把上一版目录里的用户数据（settings.json / linx.db / qss / skins）"
-            "带进新产物，按全新安装处理"
-        ),
-    )
     parser.add_argument(
         "--out",
         default="dist",
@@ -596,12 +389,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.render_icon:
         return _render_icon_child()
 
-    # ★ 2026-12-03（用户要求）：打包前问"要不要迁移历史数据"，
-    #   60 秒不回答默认迁移；显式 --no-data / --migrate 可跳过询问。
-    no_data = args.no_data
-    if not args.no_data and not args.migrate:
-        no_data = not _ask_migrate(60.0)
-    return build(args.onefile, args.windowed, args.clean, args.out, no_data)
+    return build(args.onefile, args.windowed, args.clean, args.out)
 
 
 if __name__ == "__main__":

@@ -22,6 +22,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -300,21 +301,22 @@ class TestUISmoke(unittest.TestCase):
         # 1) 菜单挂在右上角按钮上，而不是 menuBar
         self.assertIsInstance(win.menu_btn.menu(), QMenu)
 
-        # 2) 气泡菜单 = 原版 5 项 + 复写版补的 3 项
+        # 2) 气泡菜单：原版前三项开关保留；两处错标签都改成「关于…」；
+        #    「新增功能和在线教程」按用户要求删除（协议说明移到 docs/）。
         titles = [a.text() for a in win.menu_btn.menu().actions() if not a.isSeparator()]
         self.assertEqual(
-            titles[:5],
+            titles[:4],
             [
                 "主窗口始终保存在其他窗口前端",
                 "主面板自动停靠隐藏",
                 "开机自动运行此程序",
-                "软件联机帮助和反馈",
-                "新增功能和在线教程",
+                "关于…",
             ],
-            "前三项带勾的开关 + 两项帮助，与虚机原版逐字一致",
         )
+        self.assertNotIn("新增功能和在线教程", titles)
         self.assertEqual(
-            titles[5:], ["查看运行日志", "设置…", "聊天记录", "退出"]
+            titles[4:],
+            ["查看运行日志", "设置…", "聊天记录", "重启应用", "重置应用…", "退出"],
         )
         for act in win.menu_btn.menu().actions()[:3]:
             self.assertTrue(act.isCheckable(), "前三项原版就是勾选开关")
@@ -489,6 +491,33 @@ class TestUISmoke(unittest.TestCase):
         )
         # 大圆钮 = 主菜单（原版 18 项，复写版按能力对齐）
         self.assertIsNotNone(win.me_button.menu())
+
+    def test_main_button_tooltip_and_no_disabled_items(self) -> None:
+        """★ 1.9.81：☰ 悬浮显示“主菜单”，菜单里不许有点不动的项。"""
+        win = self.window
+        self.assertEqual(win.me_button.toolTip(), "主菜单")
+        disabled = [
+            act.text() for act in win.me_button.menu().actions()
+            if not act.isSeparator() and not act.isEnabled()
+        ]
+        self.assertEqual(disabled, [], f"主菜单还留着点不动的项：{disabled}")
+
+    def test_fake_refresh_and_log_menus_are_gone(self) -> None:
+        """★ 1.9.81：两个 5 项菜单每项都跑同一段代码，删掉改成一步到位。"""
+        win = self.window
+        buttons = {name: btn for btn, name, _muted in win._main_icons}  # noqa: SLF001
+
+        refresh = buttons["refresh"]
+        self.assertIsNone(refresh.menu(), "刷新按钮不该再弹假菜单")
+        with patch.object(win.app, "refresh") as mocked:
+            refresh.click()
+            mocked.assert_called_once_with()
+
+        log = buttons["log"]
+        self.assertIsNone(log.menu(), "日志按钮不该再弹假菜单")
+        with patch.object(win, "_open_history") as mocked:
+            log.click()
+            mocked.assert_called_once_with(None)
 
     def test_empty_hint_names_the_port_when_it_is_not_2425(self) -> None:
         """一个用户都没发现时，提示要能点出"端口不对"这个最常见的原因。

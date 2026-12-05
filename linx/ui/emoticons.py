@@ -174,19 +174,15 @@ FACE_CODE_TO_NAME: dict[str, str] = {code: name for name, code, _e in FEIQ_FACES
 FACE_NAME_TO_CODE: dict[str, str] = {name: code for name, code, _e in FEIQ_FACES}
 
 # --------------------------------------------------------------------------
-# 内置表情位图（§2.192）
+# 表情显示：Unicode emoji（原版位图已移除）
 # --------------------------------------------------------------------------
-# ★ 原版表情**不是字符，是位图**：``feiq.exe`` 的 ``RT_GIF`` 资源里有 96 张
-#   24×24 的 GIF（其中 81 张多帧，面板上会动）。1.9.41 及以前我们用 Unicode
-#   emoji 模拟，用户的原话是「小一圈还显得那么丑」—— 字形、笔画、留白、
-#   动态全都对不上，这条路无论怎么调参都不可能一致。
+# 原版表情是 96 张 24×24 GIF（``feiq.exe`` 的 RT_GIF 资源）。2026-11-25 曾按用户
+# 授权抽出这批位图仅供表情显示；2026-12-05 开源清理时用户改选「移除 GIF 改用
+# emoji」，于是 ``linx/assets/faces/`` 整目录不再随仓库和产物分发。
 #
-#   现在改用同一批位图：``linx/assets/faces/face_001.gif`` … ``face_096.gif``，
-#   **下标 == FEIQ_FACES 下标**（资源 ID 451…546 升序就是面板顺序）。
-#   资源由 ``tools/extract_faces.py`` 从原版 exe 抽出，可复现。
-#
-#   授权口径：用户 2026-11-25 明确选择"用原版 GIF，只限表情"，范围仅这 96 张；
-#   界面图标不在此列（README §2.34 其余决定不变）。
+# 报文码、顺序、名字表一个字节都不动 —— 互通能力不受影响，只是本机显示回退到
+# Unicode emoji。``face_dir()`` / ``face_file()`` 保留为兼容接口，恒返回空值，
+# 渲染层据此自动走 emoji 路径。
 
 #: 表情位图边长（原版就是 24×24，别改 —— 改了就和原版错位）
 FACE_PX = 24
@@ -196,25 +192,12 @@ _FACE_DIR_PROBED = False
 
 
 def face_dir() -> Optional[str]:
-    """``linx/assets/faces``；兼容 PyInstaller 打包后的 ``sys._MEIPASS``。
+    """恒为 `None` —— 原版表情位图已按用户决定移除，显示走 Unicode emoji。
 
-    取不到返回 None（资源没带上的情况），调用方回退到 emoji 字形 ——
-    缺资源只该"样子退步"，不该让聊天区画不出来。
+    保留这个函数是为了不破坏 ``chat_window`` 等调用点的兼容接口；返回空值时
+    渲染层自动降级，不会让聊天区画不出来。
     """
-    global _FACE_DIR, _FACE_DIR_PROBED
-    if not _FACE_DIR_PROBED:
-        _FACE_DIR_PROBED = True
-        candidates = []
-        base = getattr(sys, "_MEIPASS", None)
-        if base:
-            candidates.append(os.path.join(base, "linx", "assets", "faces"))
-        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        candidates.append(os.path.join(here, "assets", "faces"))
-        for path in candidates:
-            if os.path.isdir(path):
-                _FACE_DIR = path
-                break
-    return _FACE_DIR
+    return None
 
 
 def reset_face_dir() -> None:  # pragma: no cover - 测试辅助

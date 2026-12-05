@@ -69,22 +69,22 @@ from ..i18n import tr, TrTable
 _LIMIT_TIP = "发送文件网速限制(0-10000,0不限制,值越大速度越小)"
 
 _STATE_LABELS = TrTable({
-    TransferState.PENDING: "排队中",
-    TransferState.ACTIVE: "传输中",
-    TransferState.PAUSED: "已暂停",
-    TransferState.DONE: "已完成",
-    TransferState.FAILED: "失败",
-    TransferState.CANCELLED: "已取消",
+    TransferState.PENDING: tr("排队中"),
+    TransferState.ACTIVE: tr("传输中"),
+    TransferState.PAUSED: tr("已暂停"),
+    TransferState.DONE: tr("已完成"),
+    TransferState.FAILED: tr("失败"),
+    TransferState.CANCELLED: tr("已取消"),
 })
 
-COLUMNS = TrTable(["方向", "对端", "文件名", "大小", "进度", "速率", "剩余", "状态", "用时"])
+COLUMNS = TrTable([tr("方向"), tr("对端"), tr("文件名"), tr("大小"), tr("进度"), tr("速率"), tr("剩余"), tr("状态"), tr("用时")])
 #: 原版「发送文件监视」是**四列网格表**：``名称 / 类型 / 大小 / 路径``（§2.26 ⑧）。
-SEND_COLUMNS = TrTable(["名称", "类型", "大小", "路径"])
+SEND_COLUMNS = TrTable([tr("名称"), tr("类型"), tr("大小"), tr("路径")])
 #: 原版「要接收的文件」是**五列**（§2.64 用户实测：横向拖动滚动条能看到
 #: 后面三列）：``名称 / 类型 / 大小 / 路径 / 时间``。可见区只有 165px，
 #: 正好放下「名称 + 类型」，后三列靠**水平滚动条**看 —— 原版那条
 #: 青绿色 ◀▶ 滚动条就是干这个的。
-RECV_COLUMNS = TrTable(["名称", "类型", "大小", "路径", "时间"])
+RECV_COLUMNS = TrTable([tr("名称"), tr("类型"), tr("大小"), tr("路径"), tr("时间")])
 #: 五列的像素宽。可见区 166px 正好是「名称 115 + 类型 45 + 6px 的大小列」——
 #: 这不是估的：原版截图里 名称/类型 的竖向网格线在 **x=461**（栏左 346 起，
 #: 115 + 1px 边框 = 461），类型列右边界在 x=505（再往右就只剩大小列的头 6px）。
@@ -253,13 +253,13 @@ class TransferPanel(QWidget):
                 # 标题吃**剩余宽度**（左对齐）—— 放 stretch 的话按钮一宽就截字。
                 row.addWidget(self.title_label, 1)
                 row.addWidget(self._small_bordered_button(
-                    "监视", "查看文件发送状态（打开「文件传送监视」窗）",
+                    tr("监视"), tr("查看文件发送状态（打开「文件传送监视」窗）"),
                     self.monitorRequested.emit,
                 ))
                 for text, href, tip in (
-                    ("目录", "#folder", "把文件夹加入待发送队列"),
-                    ("文件", "#file", "把文件加入待发送队列"),
-                    ("取消", "#cancel", "移除选中的待发项 / 取消选中的传输"),
+                    (tr("目录"), "#folder", tr("把文件夹加入待发送队列")),
+                    (tr("文件"), "#file", tr("把文件加入待发送队列")),
+                    (tr("取消"), "#cancel", tr("移除选中的待发项 / 取消选中的传输")),
                 ):
                     row.addWidget(self._small_bordered_button(
                         text, tip,
@@ -692,22 +692,22 @@ class TransferPanel(QWidget):
             row1.addWidget(self.title_label)
         row1.addStretch(1)              # 标题贴左、按钮贴右
         row1.addWidget(self._recv_button(
-            "全部接收", "接收本会话全部待接收文件", self._emit_accept_all))
+            tr("全部接收"), tr("接收本会话全部待接收文件"), self._emit_accept_all))
         row1.addSpacing(2)              # 原版两颗之间空 2px（x479..480）
         row1.addWidget(self._recv_button(
-            "接收", "接收选中的文件", self._emit_accept, single=True))
+            tr("接收"), tr("接收选中的文件"), self._emit_accept, single=True))
 
         row2 = QHBoxLayout()
         row2.setContentsMargins(0, 0, 0, 0)
         row2.setSpacing(0)              # 四颗紧挨着：398|399、451|452、481|482
         row2.addWidget(self._recv_button(
-            "全部另存", "把全部待接收文件另存到指定目录", self._emit_save_all_as))
+            tr("全部另存"), tr("把全部待接收文件另存到指定目录"), self._emit_save_all_as))
         row2.addWidget(self._recv_button(
-            "全部拒收", "拒收本会话全部待接收文件", self._emit_reject_all))
+            tr("全部拒收"), tr("拒收本会话全部待接收文件"), self._emit_reject_all))
         row2.addWidget(self._recv_button(
-            "另存", "把选中的文件另存到指定目录", self._emit_save_as, single=True))
+            tr("另存"), tr("把选中的文件另存到指定目录"), self._emit_save_as, single=True))
         row2.addWidget(self._recv_button(
-            "取消", "取消选中的接收", self._emit_reject, single=True))
+            tr("取消"), tr("取消选中的接收"), self._emit_reject, single=True))
         # 这一行**不放 stretch**：让 Qt 把剩下的几个像素均分给四颗按钮，
         # 铺满整行（原版四颗从栏左一直排到栏右，一颗不空）。
 

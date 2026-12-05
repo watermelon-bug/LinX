@@ -66,6 +66,14 @@ class TestCliParsing(unittest.TestCase):
         self.assertTrue(cli.is_command_token("msg:x.xml"))
         self.assertFalse(cli.is_command_token("--port"))
 
+    def test_wait_port_option_is_accepted(self) -> None:
+        """1.9.80：重启时新进程带 --wait-port，argparse 必须先认得它。"""
+        from main import build_parser
+
+        args = build_parser().parse_args(["--port", "2425", "--wait-port", "7.5"])
+        self.assertEqual(args.port, 2425)
+        self.assertEqual(args.wait_port, 7.5)
+
 
 class TestCliXml(unittest.TestCase):
     def setUp(self) -> None:

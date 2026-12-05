@@ -100,6 +100,7 @@ class TestDictionaryHygiene(unittest.TestCase):
             self._face_names(here)
             | self._absence_labels(here)
             | self._table_keys(here)
+            | self._skin_labels(here)
         )
         dead = [
             k for k in table
@@ -153,6 +154,24 @@ class TestDictionaryHygiene(unittest.TestCase):
         return out
 
     @staticmethod
+    def _skin_labels(root: str) -> set[str]:
+        """皮肤名是 `Palette(label="…")` 数据表驱动，`skin_labels()` 运行时才 tr。"""
+        path = os.path.join(root, "linx", "ui", "theme.py")
+        try:
+            tree = ast.parse(open(path, encoding="utf-8").read())
+        except (OSError, SyntaxError):                    # pragma: no cover
+            return set()
+        out: set[str] = set()
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            for kw in node.keywords:
+                if kw.arg == "label" and isinstance(kw.value, ast.Constant):
+                    if isinstance(kw.value.value, str):
+                        out.add(kw.value.value)
+        return out
+
+    @staticmethod
     def _face_names(root: str) -> set[str]:
         """从 emoticons 源文件里取出 96 个表情显示名（避免 import Qt）。"""
         path = os.path.join(root, "linx", "ui", "emoticons.py")
@@ -180,6 +199,46 @@ class TestDictionaryHygiene(unittest.TestCase):
                     if isinstance(first, ast.Constant) and isinstance(first.value, str):
                         out.add(first.value)
         return out
+
+
+    def test_about_dialog_has_no_vendor_wording(self) -> None:
+        """★ 1.9.83：关于窗去掉「原版客户端/复写」，保留用户要求的飞秋互通说明。"""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        path = os.path.join(root, "linx", "i18n", "en.json")
+        with open(path, encoding="utf-8") as fh:
+            table = json.load(fh)
+        keys = [key for key in table if "<h3>{0} {1}</h3>" in key]
+        self.assertEqual(len(keys), 1, f"关于窗文案没找到：{keys}")
+        key = keys[0]
+        for word in ("原版客户端", "原程序", "复写"):
+            self.assertNotIn(word, key, f"关于窗还留着「{word}」")
+        self.assertIn("可与局域网飞秋用户通讯、互传文件", key)
+        self.assertIn("feiq users", table[key].lower())
+        self.assertIn("independent implementation", table[key].lower())
+
+
+class TestDictionaryPackaging(unittest.TestCase):
+    """★ 1.9.81：源码翻译再全，没打进产物也等于没做。"""
+
+    def test_spec_includes_i18n_json(self) -> None:
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        spec = os.path.join(root, "packaging", "linx.spec")
+        text = open(spec, encoding="utf-8").read()
+        self.assertIn("_I18N_DIR", text, "打包配置没引用 i18n 目录")
+        self.assertIn('endswith(".json")', text, "打包配置没收集 JSON 词典")
+        self.assertIn(
+            'os.path.join("linx", "i18n")',
+            text,
+            "词典没被放进产物的 linx/i18n/ 目录",
+        )
+
+    def test_lookup_also_checks_frozen_paths(self) -> None:
+        from linx.i18n import _table_paths
+
+        paths = _table_paths("en")
+        self.assertTrue(any(p.endswith(os.path.join("linx", "i18n", "en.json"))
+                            for p in paths))
+        self.assertTrue(any("linx" in p and "i18n" in p for p in paths))
 
 
 if __name__ == "__main__":

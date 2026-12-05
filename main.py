@@ -23,6 +23,7 @@ import faulthandler
 import logging
 import os
 import signal
+import socket
 import sys
 import time
 import traceback
@@ -166,6 +167,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--headless", action="store_true",
                         help="不启动界面，只运行协议引擎（适合在服务器上收文件）")
     parser.add_argument("--port", type=int, default=None, help="覆盖监听端口（默认取配置）")
+    parser.add_argument("--wait-port", type=float, default=0.0,
+                        help="启动前等待端口释放的最长秒数（重启时由程序自己传入）")
     parser.add_argument("--name", default=None, help="覆盖用户名")
     parser.add_argument("--no-tray", action="store_true", help="不创建系统托盘图标")
     parser.add_argument("--minimized", action="store_true", help="启动后直接最小化")
@@ -177,6 +180,66 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--linger", type=float, default=None,
                         help="命令行接口：发完后等待的秒数，给文件传输留时间（默认 6）")
     return parser
+
+
+def _port_probe(port: int) -> tuple[bool, str, OSError | None]:
+    """探测 UDP / TCP 端口是否都能重新占用。
+
+    UDP 用真实 ``bind()``（与 ``UdpTransport`` 的 Windows 行为一致，不开
+    ``SO_REUSEADDR``）；TCP 用 ``connect()`` 看有没有活着的监听器，而不是
+    再 ``bind()`` —— 否则 TIME_WAIT 会造成误判，反而白等 20 秒。
+    """
+    if port <= 0:
+        return True, "端口 0（无需等待）", None
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.bind(("", port))
+    except OSError as exc:
+        return False, f"UDP 绑定端口 {port} 失败：{exc}", exc
+    finally:
+        sock.close()
+
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+            return False, f"TCP 端口 {port} 仍有监听", None
+    except OSError as exc:
+        # 连接被拒 / 超时都说明没有活监听；其他 OSError 也按"可启动"处理，
+        # 真正的绑定结果稍后由 LinxEngine.start() 给出权威判定。
+        return True, "", exc
+
+
+def wait_for_port_free(port: int, seconds: float) -> bool:
+    """等待端口释放。超时或系统保留段都返回 False，但**不阻止**后续启动。
+
+    重启链路里老进程会先 ``app.stop()`` 主动放端口，这个等待只是给 OS
+    一个收尾窗口；真有别的程序占着端口时，仍然要让引擎按正常路径报错，
+    用户才能在设置里改端口。
+    """
+    if seconds <= 0:
+        return True
+    log = logging.getLogger("linx")
+    deadline = time.monotonic() + seconds
+    waited = False
+    while True:
+        free, reason, exc = _port_probe(port)
+        if free:
+            if waited:
+                log.info("端口 %s 已释放，继续启动", port)
+            return True
+        # Windows 10013 = 以禁止访问的方式 attempted to bind；端口落在系统
+        # 保留段时等再久也没用，别让用户白等 20 秒。
+        if getattr(exc, "winerror", None) == 10013:
+            log.error("端口 %s 属于系统保留段，等待不会解决：%s", port, reason)
+            return False
+        left = deadline - time.monotonic()
+        if left <= 0:
+            log.warning("等待端口 %s 释放超时（%.1f 秒）：%s", port, seconds, reason)
+            return False
+        if not waited:
+            log.info("端口 %s 暂不可用，等待旧实例释放（最多 %.1f 秒）", port, seconds)
+        waited = True
+        time.sleep(min(0.25, left))
 
 
 # --------------------------------------------------------------------------
@@ -200,6 +263,8 @@ def run_headless(args: argparse.Namespace) -> int:
     if args.name:
         settings.user_name = args.name
     settings.auto_accept_files = True  # 无头模式下没法弹窗确认
+    if args.wait_port:
+        wait_for_port_free(int(settings.port), args.wait_port)
 
     log = logging.getLogger("linx.headless")
 
@@ -337,6 +402,11 @@ def run_gui(args: argparse.Namespace) -> int:
     if args.no_tray:
         # 让主窗口自己知道不该依赖托盘（closeEvent 里有判断）
         app.settings.double_click_to_tray = False
+
+    # ★ 1.9.80（§2.239）：重启时新进程可能比 OS 释放端口稍快；等一小会儿，
+    # 避免又出现"新进程起来了但引擎降级、界面还是旧语言"的假重启。
+    if args.wait_port:
+        wait_for_port_free(int(app.settings.port), args.wait_port)
 
     started = app.start()
     if not started:

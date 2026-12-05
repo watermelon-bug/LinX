@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
@@ -138,15 +139,15 @@ class TestPortableResolution(_Base):
         )
 
 
-class TestLegacyMigration(_Base):
-    """从老版本（数据在 %APPDATA%/%LOCALAPPDATA%）升级到绿色版。"""
+class TestNoLegacyMigration(_Base):
+    """2026-12-05 起：平台目录里的旧配置/聊天记录**一概不搬**。"""
 
     def _write(self, path: str, content: str) -> None:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(content)
 
-    def test_copies_settings_and_db(self) -> None:
+    def test_legacy_settings_and_db_are_not_copied(self) -> None:
         legacy_settings = os.path.join(self.roaming, "LinX", "settings.json")
         legacy_db = os.path.join(self.local, "LinX", "linx.db")
         self._write(legacy_settings, '{"user_name": "haha"}')
@@ -155,19 +156,19 @@ class TestLegacyMigration(_Base):
         self.as_frozen()
         with mock.patch.object(sys, "platform", "win32"):
             self.cfg.config_dir()
+            self.cfg.data_dir()
 
-            self.assertTrue(os.path.exists(os.path.join(self.app, "settings.json")))
-            self.assertTrue(os.path.exists(os.path.join(self.app, "linx.db")))
-            # **原件必须保留** —— 那里面是用户真实的聊天记录
-            self.assertTrue(os.path.exists(legacy_settings))
-            self.assertTrue(os.path.exists(legacy_db))
-            self.assertEqual(len(self.cfg.MIGRATED_FILES), 2)
+        self.assertFalse(os.path.exists(os.path.join(self.app, "settings.json")))
+        self.assertFalse(os.path.exists(os.path.join(self.app, "linx.db")))
+        self.assertEqual(self.cfg.MIGRATED_FILES, [])
+        self.assertTrue(os.path.exists(legacy_settings))
+        self.assertTrue(os.path.exists(legacy_db))
 
-    def test_does_not_overwrite_existing(self) -> None:
-        """已经在新目录里跑过（新文件存在）就不许被老文件盖掉。"""
+    def test_existing_new_settings_are_untouched(self) -> None:
         self._write(os.path.join(self.app, "settings.json"), '{"user_name": "new"}')
         self._write(
-            os.path.join(self.roaming, "LinX", "settings.json"), '{"user_name": "old"}'
+            os.path.join(self.roaming, "LinX", "settings.json"),
+            '{"user_name": "old"}',
         )
 
         self.as_frozen()
@@ -177,21 +178,18 @@ class TestLegacyMigration(_Base):
         with open(os.path.join(self.app, "settings.json"), encoding="utf-8") as fh:
             self.assertIn("new", fh.read())
 
-    def test_copies_wal_sidecar(self) -> None:
-        """WAL 里可能还有没 checkpoint 的记录（上次被强杀退出）⇒ 必须一起带走。"""
+    def test_wal_sidecar_is_not_copied(self) -> None:
         legacy_db = os.path.join(self.local, "LinX", "linx.db")
         self._write(legacy_db, "SQLite format 3\x00main")
-        self._write(legacy_db + "-wal", "最近的几条消息")
+        self._write(legacy_db + "-wal", "几个月前的旧消息")
 
         self.as_frozen()
         with mock.patch.object(sys, "platform", "win32"):
             self.cfg.data_dir()
 
-        with open(os.path.join(self.app, "linx.db-wal"), encoding="utf-8") as fh:
-            self.assertIn("最近的几条消息", fh.read())
+        self.assertFalse(os.path.exists(os.path.join(self.app, "linx.db-wal")))
 
     def test_no_legacy_files_is_silent(self) -> None:
-        """全新安装（老位置什么都没有）⇒ 不报错、不造空文件。"""
         self.as_frozen()
         with mock.patch.object(sys, "platform", "win32"):
             self.cfg.config_dir()
@@ -245,16 +243,8 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class TestBuildCarriesData(unittest.TestCase):
-    """打包脚本必须把**上一版产物目录**的数据带进新目录。
-
-    ★ 真实事故（1.8.29）：新目录 ``dist_v130`` 空无一物 ⇒ 程序启动时走
-      "从旧位置迁移"的规则，从 ``%APPDATA%\\LinX`` 拷了一份**几周前**的
-      配置进来 ⇒ 用户打开新版看到"群都没了"（老配置里只有几个早就不用的空群），
-      还以为是我把群功能改坏了。
-
-    绿色版每版一个新目录，数据不会自己跟过来 —— 那就由打包脚本负责带。
-    """
+class TestBuildWritesDefaults(unittest.TestCase):
+    """打包不再迁移旧数据，只写一份默认中文配置。"""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -271,55 +261,31 @@ class TestBuildCarriesData(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("feiq_build_under_test", path)
         mod = importlib.util.module_from_spec(spec)
         assert spec.loader is not None
-        spec.loader.exec_module(mod)          # 只执行定义，不触发渲染/打包
+        spec.loader.exec_module(mod)
         return mod
 
-    def _make_dist(self, name: str, settings: str, *, db: bool = False,
-                   stamp: float = 1_700_000_000.0) -> str:
-        app = os.path.join(self.root, name, "LinX")
-        os.makedirs(app, exist_ok=True)
-        path = os.path.join(app, "settings.json")
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(settings)
-        if db:
-            with open(os.path.join(app, "linx.db"), "wb") as fh:
-                fh.write(b"SQLite format 3\x00")
-        os.makedirs(os.path.join(app, "qss"), exist_ok=True)
-        with open(os.path.join(app, "qss", "a.png"), "wb") as fh:
-            fh.write(b"png")
-        os.utime(path, (stamp, stamp))
-        return os.path.join(self.root, name)
+    def test_new_build_has_only_chinese_settings(self) -> None:
+        # 旧产物里有聊天记录、群、皮肤 —— 新版一个都不许带过去。
+        old = os.path.join(self.root, "dist_v1", "LinX")
+        os.makedirs(os.path.join(old, "qss"), exist_ok=True)
+        with open(os.path.join(old, "settings.json"), "w", encoding="utf-8") as fh:
+            fh.write('{"chat_groups": [{"name": "ttt"}], "language": "zh"}')
+        with open(os.path.join(old, "linx.db"), "wb") as fh:
+            fh.write(b"SQLite format 3\x00")
 
-    def test_copies_data_from_the_newest_previous_build(self) -> None:
-        self._make_dist("dist_v1", '{"chat_groups": []}', stamp=1_600_000_000.0)
-        newer = self._make_dist(
-            "dist_v2", '{"chat_groups": [{"name": "ttt"}]}', db=True,
-            stamp=1_700_000_000.0,
-        )
-        target = os.path.join(self.root, "dist_v3")
-        os.makedirs(os.path.join(target, "LinX"), exist_ok=True)
-
-        self.mod._carry_over_data(target, False)      # noqa: SLF001
-
-        app = os.path.join(target, "LinX")
-        self.assertTrue(os.path.isfile(os.path.join(app, "settings.json")))
-        with open(os.path.join(app, "settings.json"), encoding="utf-8") as fh:
-            self.assertIn("ttt", fh.read(), "要带**最新那一版**，不是字母序第一个")
-        self.assertTrue(os.path.isfile(os.path.join(app, "linx.db")),
-                        "聊天记录（linx.db）也必须带")
-        self.assertTrue(os.path.isfile(os.path.join(app, "qss", "a.png")))
-        self.assertTrue(os.path.isdir(newer))
-
-    def test_onefile_build_is_left_alone(self) -> None:
-        self._make_dist("dist_v1", "{}")
         target = os.path.join(self.root, "dist_v2")
         os.makedirs(os.path.join(target, "LinX"), exist_ok=True)
-        self.mod._carry_over_data(target, True)       # noqa: SLF001
-        self.assertEqual(os.listdir(os.path.join(target, "LinX")), [],
-                         "单文件版数据在别处，不去动它")
+        self.mod._write_default_settings(target, False)  # noqa: SLF001
 
-    def test_no_previous_build_does_not_explode(self) -> None:
-        target = os.path.join(self.root, "dist_new")
-        os.makedirs(os.path.join(target, "LinX"), exist_ok=True)
-        self.mod._carry_over_data(target, False)      # noqa: SLF001
-        self.assertEqual(os.listdir(os.path.join(target, "LinX")), [])
+        app = os.path.join(target, "LinX")
+        with open(os.path.join(app, "settings.json"), encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh), {"language": "zh"})
+        self.assertFalse(os.path.exists(os.path.join(app, "linx.db")))
+        self.assertFalse(os.path.exists(os.path.join(app, "qss")))
+
+    def test_onefile_writes_settings_next_to_exe(self) -> None:
+        target = os.path.join(self.root, "dist_v2")
+        os.makedirs(target, exist_ok=True)
+        self.mod._write_default_settings(target, True)  # noqa: SLF001
+        with open(os.path.join(target, "settings.json"), encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["language"], "zh")

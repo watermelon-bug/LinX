@@ -123,5 +123,94 @@ class TestResetAllData(unittest.TestCase):
             self.assertTrue(args, "源码版必须带脚本路径")
 
 
+class TestRestartOrder(unittest.TestCase):
+    """★★ 1.9.80（§2.239）：重启顺序必须是"停旧 → 起新 → 退旧"。
+
+    日志实锤的 bug 是：抛出异常导致 ``QTimer.singleShot(0, ...)`` 没跑到，
+    于是只起了新进程、老进程还占着 2425。这里用假对象把三步都记下来，
+    不真的开 Qt 窗口、不真的起进程。
+    """
+
+    class _FakeApp:
+        def __init__(self, events: list[str]) -> None:
+            self.events = events
+
+        def stop(self, *, persist_settings: bool = True) -> None:
+            self.events.append(f"stop:{persist_settings}")
+
+        def start(self) -> None:
+            self.events.append("restore_old")
+
+    class _FakeWindow:
+        def __init__(self, events: list[str]) -> None:
+            self.events = events
+            self.app = TestRestartOrder._FakeApp(events)
+            self._restarting = False
+
+        def _quit_for_restart(self) -> None:
+            self.events.append("quit")
+
+    def test_restart_stops_old_instance_before_starting_new(self) -> None:
+        from linx.ui import main_window as mw
+
+        events: list[str] = []
+        win = TestRestartOrder._FakeWindow(events)
+        captured: dict[str, object] = {}
+
+        class _FakeProcess:
+            @staticmethod
+            def startDetached(program, args, workdir) -> bool:
+                events.append("start_new")
+                captured["program"] = program
+                captured["args"] = list(args)
+                return True
+
+        class _FakeTimer:
+            @staticmethod
+            def singleShot(delay, callback) -> None:
+                events.append("quit_scheduled")
+                captured["callback"] = callback
+
+        with patch.object(mw, "_restart_command", return_value=("LinX.exe", [])), \
+             patch.object(mw, "QProcess", _FakeProcess), \
+             patch.object(mw, "QTimer", _FakeTimer):
+            self.assertTrue(mw.MainWindow.restart_app(win))  # type: ignore[arg-type]
+
+        self.assertEqual(events[:2], ["stop:True", "start_new"])
+        self.assertEqual(events[-1], "quit_scheduled")
+        self.assertEqual(captured["args"][-2:], ["--wait-port", "20"])
+        # 退出是下一轮事件循环做的，不能和拉起新进程挤在一起
+        captured["callback"]()  # type: ignore[operator]
+        self.assertEqual(events[-1], "quit")
+
+    def test_restart_failure_restores_old_engine(self) -> None:
+        from linx.ui import main_window as mw
+
+        events: list[str] = []
+        win = TestRestartOrder._FakeWindow(events)
+
+        class _FailProcess:
+            @staticmethod
+            def startDetached(program, args, workdir) -> bool:
+                events.append("start_new")
+                return False
+
+        class _NoTimer:
+            @staticmethod
+            def singleShot(delay, callback) -> None:
+                events.append("quit_scheduled")
+
+        with patch.object(mw, "_restart_command", return_value=("LinX.exe", [])), \
+             patch.object(mw, "QProcess", _FailProcess), \
+             patch.object(mw, "QTimer", _NoTimer), \
+             patch.object(mw, "QMessageBox") as message_box:
+            self.assertFalse(mw.MainWindow.restart_app(win))  # type: ignore[arg-type]
+
+        # 新进程拉不起来：旧引擎必须恢复，且绝不能安排退出
+        self.assertEqual(events, ["stop:True", "start_new", "restore_old"])
+        self.assertFalse(win._restarting)
+        message_box.warning.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()

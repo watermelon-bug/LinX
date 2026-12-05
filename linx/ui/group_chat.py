@@ -136,23 +136,23 @@ _SCROLLBAR_HEIGHT = 12
 #: ⚠️ 这 6 项在原版截图里**都不带省略号**（和群聊窗左栏那张旧菜单不同，
 #: 那张带 ````…````）。抄文案要连标点一起抄，别自己补。
 GROUP_NODE_MENU_ENTRIES = TrTable((
-    "发群组消息",
-    "给群组成员发送文件",
-    "修改群组资料",
-    "成员管理",
-    "群消息设置",
+    tr("发群组消息"),
+    tr("给群组成员发送文件"),
+    tr("修改群组资料"),
+    tr("成员管理"),
+    tr("群消息设置"),
     None,
-    "退出该群",
+    tr("退出该群"),
 ))
 
 #: 「群消息设置」子菜单的 5 个开关：``(配置键, 文案, 默认值)``。
 #: 勾选态来自群配置的 ``msg_options``（真实配置，不是摆设）。
 GROUP_MSG_OPTIONS = TrTable((
-    ("notify", "接收并提示消息", True),
-    ("autopopup", "自动弹出消息", False),
-    ("count_only", "消息来时只显示消息数目", False),
-    ("show_content", "消息框提示信息内容", True),
-    ("block_all", "阻止一切该群的消息", False),
+    ("notify", tr("接收并提示消息"), True),
+    ("autopopup", tr("自动弹出消息"), False),
+    ("count_only", tr("消息来时只显示消息数目"), False),
+    ("show_content", tr("消息框提示信息内容"), True),
+    ("block_all", tr("阻止一切该群的消息"), False),
 ))
 
 

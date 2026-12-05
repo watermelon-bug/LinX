@@ -1199,7 +1199,7 @@ class ChatWindow(QMainWindow):
         else:
             host = peer.host or "-"
             login = peer.login_name or "-"
-            group = peer.group or "我的好友"
+            group = peer.group or tr("我的好友")
             # ★ 标题里是 **MAC**（§2.26 对照原版截图定案），不是主机名。
             #   早先写成了 host，而且长主机名会把标题截成"对方资料(DESKTOP-SG7API"。
             #   MAC 取不到（对端不是飞秋系客户端）时退回主机名。
@@ -1273,7 +1273,7 @@ class ChatWindow(QMainWindow):
         self.recv_panel = TransferPanel(
             self.app,
             palette=self.palette,
-            title="要接收的文件",
+            title=tr("要接收的文件"),
             peer_ip=self.peer_ip,
             direction=Direction.IN,
             compact=True,
@@ -1285,7 +1285,7 @@ class ChatWindow(QMainWindow):
             palette=self.palette,
             # §2.29：「发送文件」是 label，「监视」是按钮 —— 标题只写
             # 「发送文件」，监视入口在面板自己发的 monitorRequested 信号里。
-            title="发送文件",
+            title=tr("发送文件"),
             peer_ip=self.peer_ip,
             direction=Direction.OUT,
             compact=True,
@@ -1625,12 +1625,12 @@ class ChatWindow(QMainWindow):
                 self.lock_btn.setIcon(
                     icons.icon("unlock", "#2e9e4f", hover_color="#1f7a3a")
                 )
-            tip = "回车发送：已开启（Enter 直接发送，Shift+Enter 换行）。点击改为：Enter 只换行，用「发送」按钮或 Alt+S"
+            tip = tr("回车发送：已开启（Enter 直接发送，Shift+Enter 换行）。点击改为：Enter 只换行，用「发送」按钮或 Alt+S")
         else:
             self.lock_btn.setIcon(
                 icons.icon("lock", "#c0392b", hover_color="#8e2a20")
             )
-            tip = "回车发送：已关闭（Enter 只换行；发送请点「发送」按钮或按 Alt+S）。点击改为 Enter 直接发送"
+            tip = tr("回车发送：已关闭（Enter 只换行；发送请点「发送」按钮或按 Alt+S）。点击改为 Enter 直接发送")
         self.lock_btn.setToolTip(tip)
 
     def _build_button_bar(self) -> QHBoxLayout:

@@ -57,20 +57,20 @@ _SELF_ROLE = Qt.UserRole + 5
 """那一行是"你自己"（双击改资料，不开自聊）"""
 
 #: 原版三个固定顶层节点的名字（§2.17 从虚机原版实测）
-_FRIENDS_ROOT = "我的好友"
-_UNGROUPED_LABEL = "对方未分组好友"
-_SELF_LABEL = "自己"
-_BLOCKED_LABEL = "黑名单"
+_FRIENDS_ROOT = tr("我的好友")
+_UNGROUPED_LABEL = tr("对方未分组好友")
+_SELF_LABEL = tr("自己")
+_BLOCKED_LABEL = tr("黑名单")
 #: 「对方未分组好友」的文字色 —— 原版实测是**青色 #007aa2**，
 #: 和其余分组的纯蓝 #0000ff 明确不同（§2.18 逐像素取样）。
 _UNGROUPED_FG = "#007aa2"
 
 SORT_OPTIONS = TrTable([
-    ("name", "用户名"),
-    ("host", "主机名"),
-    ("login", "登录名"),
-    ("group", "组名"),
-    ("ip", "IP 地址"),
+    ("name", tr("用户名")),
+    ("host", tr("主机名")),
+    ("login", tr("登录名")),
+    ("group", tr("组名")),
+    ("ip", tr("IP 地址")),
 ])
 
 #: 好友树底色的横向渐变停靠点（§2.18 从**本机原版**逐像素采样空白行：

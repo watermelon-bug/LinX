@@ -36,7 +36,9 @@ label.setText(tr("发送"))
 from __future__ import annotations
 
 import json
+import logging
 import os
+import sys
 from typing import Callable
 
 __all__ = [
@@ -72,20 +74,48 @@ def current_language() -> str:
     return _lang
 
 
+def _table_paths(code: str) -> list[str]:
+    """词典可能出现的路径（源码 / PyInstaller onefile / onedir）。
+
+    ★ 1.9.81（§2.241）：以前只查 ``__file__`` 旁边。PyInstaller 把纯 Python
+    模块收进 PYZ，但 **JSON 不会自动跟进去** —— 源码里英文全对，打包版
+    ``_load_table()`` 永远读不到文件，于是 ``tr()`` 全部回退中文。
+    现在同时查 ``_MEIPASS`` 和 exe 同级目录，哪处有就用哪处。
+    """
+    name = f"{code}.json"
+    paths = [os.path.join(_HERE, name)]
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        paths.append(os.path.join(meipass, "linx", "i18n", name))
+    paths.append(
+        os.path.join(
+            os.path.dirname(os.path.abspath(sys.executable)), "linx", "i18n", name
+        )
+    )
+    unique: list[str] = []
+    for path in paths:
+        if path not in unique:
+            unique.append(path)
+    return unique
+
+
 def _load_table(code: str) -> dict[str, str]:
-    """读 ``linx/i18n/<code>.json``；读不到就当没有（回退原文）。"""
+    """读 ``linx/i18n/<code>.json``；读不到就明说，再回退中文原文。"""
     if code == DEFAULT_LANGUAGE:
         return {}
-    path = os.path.join(_HERE, f"{code}.json")
-    try:
-        with open(path, encoding="utf-8") as fh:
-            data = json.load(fh)
-    except (OSError, ValueError):
-        return {}
-    if not isinstance(data, dict):
-        return {}
-    # 允许带一个 "_meta" 之类说明键，只要值是字符串就收
-    return {str(k): str(v) for k, v in data.items() if isinstance(v, str)}
+    for path in _table_paths(code):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict):
+            # 允许带一个 "_meta" 之类说明键，只要值是字符串就收
+            return {str(k): str(v) for k, v in data.items() if isinstance(v, str)}
+    logging.getLogger("linx.i18n").warning(
+        "找不到语言词典 %s.json（已试：%s）", code, " | ".join(_table_paths(code))
+    )
+    return {}
 
 
 def set_language(code: str, *, notify: bool = True) -> str:
@@ -182,12 +212,3 @@ class TrTable(list):
 
     def __repr__(self) -> str:
         return f"TrTable({list.__repr__(self)})"
-
-
-def _bootstrap() -> str:
-    """模块导入时按环境变量初始化（配置里的值由 App 启动时再覆盖）。"""
-    env = os.environ.get(_ENV, "").strip().lower()
-    return set_language(env or DEFAULT_LANGUAGE, notify=False)
-
-
-_bootstrap()

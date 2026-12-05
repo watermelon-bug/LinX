@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import html
 import logging
+
+log = logging.getLogger("linx.ui")
 import os
 import socket
 import sys
@@ -145,7 +147,7 @@ class LinxTitleBar(QFrame):
         row.addWidget(self.menu_btn, 0, Qt.AlignVCenter)
 
         row.addSpacing(4)
-        self.skin_btn = self._title_button("title-shirt", "更换皮肤")
+        self.skin_btn = self._title_button("title-shirt", tr("更换皮肤"))
         self.skin_btn.clicked.connect(window._pick_skin)
         row.addWidget(self.skin_btn, 0, Qt.AlignVCenter)
 
@@ -154,7 +156,7 @@ class LinxTitleBar(QFrame):
         row.addWidget(self._sep1, 0, Qt.AlignVCenter)
 
         row.addSpacing(3)
-        self.min_btn = self._title_button("title-min", "最小化")
+        self.min_btn = self._title_button("title-min", tr("最小化"))
         self.min_btn.clicked.connect(window.showMinimized)
         row.addWidget(self.min_btn, 0, Qt.AlignVCenter)
 
@@ -163,7 +165,7 @@ class LinxTitleBar(QFrame):
         row.addWidget(self._sep2, 0, Qt.AlignVCenter)
 
         row.addSpacing(11)
-        self.close_btn = self._title_button("title-close", "关闭")
+        self.close_btn = self._title_button("title-close", tr("关闭"))
         self.close_btn.clicked.connect(window.close)
         row.addWidget(self.close_btn, 0, Qt.AlignVCenter)
 
@@ -756,7 +758,7 @@ class MainWindow(QMainWindow):
         return bar
 
     def _show_changelog(self) -> None:
-        """提示条上那条红链接 —— 原版是打开"新增功能和在线教程"。"""
+        """提示条上那条红链接 —— 现在只收起提示条，不再打开应用内教程。"""
         self.notice_bar.hide()
 
     # ---- 搜索行 ----
@@ -1551,7 +1553,7 @@ class MainWindow(QMainWindow):
         _add(menu, tr("还原聊天数据…"), None, self._restore_data)
         menu.addSeparator()
         _add(menu, tr("个人及系统设置…"), "Ctrl+,", self._open_settings)
-        _add(menu, tr("关于 / 协议与逆向说明"), None, self._about)
+        _add(menu, tr("关于…"), None, self._about)
         return menu
 
     @staticmethod
@@ -1638,12 +1640,16 @@ class MainWindow(QMainWindow):
             # 「查看用户Windows共享文件」（`ShellExecute("\\\\ip")` 走 SMB），
             # 这一颗是协议内的文件共享，跨平台、能和原版互通（§2.84）。
             ("share", "bar1-2", tr("文件共享"), lambda: self.open_share_window()),
-            ("log", "bar1-3", tr("查看日志"), self._show_all_logs_menu),
+            # ★ 1.9.81（§2.242）：原「查看日志」弹 5 项菜单，5 项都调用同一个
+            #   _open_history(None) —— 纯假菜单。现在按钮直接打开聊天记录。
+            ("log", "bar1-3", tr("查看日志"), lambda: self._open_history(None)),
             ("globe", "bar1-4", tr("我的空间"), self._open_space),
             ("apps", "bar1-5", tr("应用管理器"), self._open_app_manager),
         ]
         bottom_entries = [
-            ("refresh", "bar2-1", tr("刷新在线列表"), self._show_refresh_menu),
+            # ★ 1.9.81（§2.242）：原「刷新在线列表」弹 5 项菜单，5 项都只是
+            #   app.refresh()，标签再花哨也没有第二种行为。改成点一下直接刷新。
+            ("refresh", "bar2-1", tr("刷新在线列表"), lambda: self.app.refresh()),
             ("users", "bar2-2", tr("与多人对话"), self._open_multi_chat),
             # ★ 1.9.37（§2.186）用户：`主界面上设置的图标改成扳手图标`
             ("wrench", "bar2-3", tr("设置（Ctrl+,）"), self._open_settings),
@@ -1711,46 +1717,32 @@ class MainWindow(QMainWindow):
     # ---- 底排按钮的动作 ----
 
     def _build_main_menu(self) -> QMenu:
-        """底排大圆钮的主菜单 —— §2.18 从原版逐项抄下来的 18 项。
+        """底排大圆钮的主菜单 —— 只保留**真能点**的项。
 
-        复写版没有能力做的（插件机制、用户等级、今日记事、空间日志…）
-        **置灰并写清原因**，不留空白、也不假装能用。
+        ★ 1.9.81（§2.242）：用户：「去掉点击这个按钮弹出菜单中所有点不动的菜单项」。
+        原版那批「用户等级设置 / 应用管理器 / 今日安排记事 / 插件设置及管理 /
+        查看空间日志 / 发布新日志」复写版没有后端能力，以前用 disabled 动作
+        占位置并写一句原因 —— 看着像菜单，其实点不动。现在整条删掉。
         """
         menu = QMenu(self)
 
-        def A(text, slot, *, enabled=True, tip=""):
+        def A(text, slot):
             act = QAction(text, menu)
-            act.setEnabled(enabled)
-            if tip:
-                act.setToolTip(tip)
-            if enabled:
-                act.triggered.connect(lambda _=False, s=slot: s())
+            act.triggered.connect(lambda _=False, s=slot: s())
             menu.addAction(act)
             return act
-
-        def X(text, why):
-            act = QAction(text, menu)
-            act.setEnabled(False)
-            act.setToolTip(why)
-            menu.addAction(act)
 
         A(tr("系统设置…"), self._open_settings)
         A(tr("外观设置…"), self._pick_skin)
         A(tr("信息查看管理…"), self._show_notes_overview)
         A(tr("查看所有备注用户信息资料"), self._show_notes_overview)
         A(tr("创建快捷方式…"), self._create_shortcut)
-        X("用户等级设置", "原版依赖官方服务器，复写版无此概念")
         A(tr("打开工作目录"), self._open_data_dir)
-        X("应用管理器", "原版是插件宿主，复写版暂未实现插件机制")
         A(tr("多人群发(M)…"), self._open_multi_chat)
         A(tr("群聊…"), lambda: self.open_group_chat())
         A(tr("文件共享…"), lambda: self.open_share_window())
         A(tr("文件传送监视(&F)…"), self._open_transfer_monitor)
-        X("今日安排记事", "原版挂在日历面板里，复写版暂未实现")
-        X("插件设置及管理", "复写版暂未实现插件机制")
         A(tr("导入导出设置及数据…"), self._export_settings)
-        X("查看空间日志", "空间需要服务器，复写版暂不支持")
-        X("发布新日志", "空间需要服务器，复写版暂不支持")
         menu.addSeparator()
         A(tr("对方在线时自动发送信息"), self._toggle_offline_queue_hint)
         A(tr("最近联系人"), self._switch_view_recent)
@@ -1781,29 +1773,6 @@ class MainWindow(QMainWindow):
 
     def _create_shortcut(self) -> None:
         self._toast("创建快捷方式", "复写版暂未实现。")
-
-    def _show_all_logs_menu(self) -> None:
-        """原版底排第 1 行第 3 颗：一个 5 项的日志菜单。"""
-        menu = QMenu(self)
-        for text in ("查看所有成员日志", "查看所有群聊日志",
-                     "查看最近三天所有成员日志", "查看最近三天所有群聊日志",
-                     "查看自己的所有日志"):
-            act = QAction(text, menu)
-            act.triggered.connect(lambda _=False: self._open_history(None))
-            menu.addAction(act)
-        menu.exec(self.cursor().pos())
-
-    def _show_refresh_menu(self) -> None:
-        """原版底排第 2 行第 1 颗：一个 5 项的刷新菜单。"""
-        menu = QMenu(self)
-        labels = (tr("清空用户列表刷新"), tr("不清空用户列表刷新"),
-                  tr("先清空刷新再不清空刷新"), tr("试试手气刷新出更多好友"),
-                  tr("刷新时,快速显示刷新出的好友"))
-        for i, text in enumerate(labels):
-            act = QAction(text, menu)
-            act.triggered.connect(lambda _=False: self.app.refresh())
-            menu.addAction(act)
-        menu.exec(self.cursor().pos())
 
     def _open_multi_chat(self) -> None:
         """底排「与多人对话」→ **群发窗**（§2.143）。
@@ -2123,16 +2092,18 @@ class MainWindow(QMainWindow):
     def _build_menus(self) -> None:
         """自绘标题栏那个**气泡图标**上的菜单 —— 照原版（§2.17 实测）。
 
-        原版实测只有 5 项，前三项是带勾的开关::
+        原版实测 5 项，前三项是带勾的开关；第四项按用户要求从「软件联机帮助和反馈」
+        改名「关于…」，第五项「新增功能和在线教程」已删除（§2.245）::
 
             ✓ 主窗口始终保存在其他窗口前端
             ✓ 主面板自动停靠隐藏
             ✓ 开机自动运行此程序
-            软件联机帮助和反馈
-            新增功能和在线教程
+            关于…
 
-        复写版在后面补一条分隔线 + 3 项（设置 / 聊天记录 / 退出）——
-        原版这三处分散在托盘菜单和资料区，这里不补一份用户会找不到北。
+        协议与逆向说明不再做应用内入口，正文移到 ``docs/protocol-notes.md``
+        作为本地知识留存，默认随仓库开源。
+
+        复写版在后面补一条分隔线 + 设置 / 聊天记录 / 重启 / 重置 / 退出。
         其余功能入口全部收在图标行第 3 颗的「设置 / 工具菜单」里
         （原版就是这么放的，见 :meth:`_build_tool_menu`）。
 
@@ -2154,8 +2125,7 @@ class MainWindow(QMainWindow):
             menu, tr("开机自动运行此程序"), None, self._toggle_auto_start,
             checkable=True, checked=bool(self.app.settings.auto_start),
         )
-        _add(menu, tr("软件联机帮助和反馈"), None, self._about)
-        _add(menu, tr("新增功能和在线教程"), None, self._about_protocol)
+        _add(menu, tr("关于…"), None, self._about)
         _add(menu, tr("查看运行日志"), None, self.open_log_viewer)
 
         # ---- 复写版补充（原版这三处不在这个菜单里）----
@@ -2345,10 +2315,13 @@ class MainWindow(QMainWindow):
             self.signature_edit.setText(sig)
             self._signature_shown = sig
         self.status_dot.set_state(True, int(s.absence), tr(ABSENCE_STATES.get(int(s.absence), "在线")))
-        self.me_name.setToolTip(f"{name}\n{s.signature or '（未设置个性签名）'}")
-        self.me_button.setToolTip(
-            f"{name}　{tr(ABSENCE_STATES.get(int(s.absence), '在线'))}"
+        self.me_name.setToolTip(
+            f"{name}\n{s.signature or tr('（未设置个性签名）')}"
         )
+        # ★ 1.9.81（§2.242）：这颗是**主菜单按钮**，不是用户资料区。
+        #   以前这里把它改成 "名字　在线"，悬浮出来像是个人信息，用户实测
+        #   反馈「鼠标悬浮在这里不要显示 用户名 在线，要显示主菜单」。
+        self.me_button.setToolTip(tr("主菜单"))
         self._update_online_count()
 
     def _update_online_count(self) -> None:
@@ -3413,12 +3386,38 @@ class MainWindow(QMainWindow):
             self.quit_app()
 
     def restart_app(self) -> bool:
-        """重启应用：**先拉起新进程，再退自己**（避免"退了没起来"）。
+        """重启应用：**旧进程先释放端口 → 再拉新进程 → 旧进程退出**。
 
-        无控制台的打包版里，重启失败是"点了没反应"的典型来源，所以失败时
-        必须弹框说清楚，而不是静默return。
+        ★★ 1.9.80（§2.239）：用户实测抓到两处硬伤 ——
+        1. 老代码里 ``log`` 没定义，``QProcess.startDetached()`` 之后立刻
+           ``NameError``，导致 ``QTimer.singleShot(0, self._quit_for_restart)``
+           根本没执行：新进程起来了，老进程还活着；
+        2. 新进程一上来就抢 2425，必然 ``WinError 10048``，界面虽开但引擎降级。
+
+        现在严格按三步走：先 ``app.stop()`` 关掉 UDP/TCP 监听并落盘，再拉起
+        带 ``--wait-port`` 的新进程（即使 OS 还没完全释放也有兜底等待），
+        最后在下一轮事件循环里真退老进程。任何一步失败都不许留下"两个进程"。
         """
+        if getattr(self, "_restarting", False):
+            log.info("重启已经在进行中，忽略重复请求")
+            return True
+        self._restarting = True
+
         program, args = _restart_command()
+        if "--wait-port" not in args:
+            args = list(args) + ["--wait-port", "20"]
+
+        # ① 旧进程先停引擎、释放 UDP 2425 / TCP 2425，并把设置落盘。
+        #    这里只 stop 不 shutdown：数据库要等退出信号再关，避免新进程
+        #    启动时撞上尚未完全关闭的 SQLite 句柄。
+        try:
+            self.app.stop(persist_settings=True)
+            log.info("重启应用：旧实例已释放端口并保存设置")
+        except Exception:                                    # noqa: BLE001
+            log.exception("重启前停止引擎失败，仍将继续拉起新实例")
+
+        # ② 拉起新进程。失败就把老实例的引擎重新拉起来，绝不让用户卡在
+        #    "端口已释放、程序还在、但收不到消息"的半死状态。
         started = False
         try:
             started = bool(QProcess.startDetached(program, args, os.getcwd()))
@@ -3429,8 +3428,14 @@ class MainWindow(QMainWindow):
                 self, tr("重启应用"),
                 tr("没能启动新进程，请手动退出后重新打开程序。"),
             )
+            try:
+                self.app.start()
+            except Exception:                                # noqa: BLE001
+                log.exception("恢复旧实例引擎失败")
+            self._restarting = False
             return False
         log.info("重启应用：已拉起 %s %s", program, args)
+
         # ★★ 1.9.65（§2.219）：**不能在菜单回调里直接 quit**。
         #   菜单项的动作跑在 QMenu 的**嵌套事件循环**里，这时 `QApplication.quit()`
         #   只退得掉菜单那个循环，主循环照跑 —— 用户看到的现象正是
@@ -3533,27 +3538,8 @@ class MainWindow(QMainWindow):
         QMessageBox.about(
             self,
             tr('关于 {0}').format(APP_DISPLAY_NAME),
-            tr("<h3>{0} {1}</h3><p>局域网即时通讯工具，兼容 IP Messenger (IPMSG) 协议。</p><p>本项目是对原版客户端的<b>协议行为复写</b>，使用 Python + PySide6 编写，可运行于 Windows / Linux / macOS。</p><p style='color:#888'>不包含原程序的任何二进制代码或资源文件。MIT 许可证。</p>").format(APP_DISPLAY_NAME, __version__),
+            tr("<h3>{0} {1}</h3><p>局域网即时通讯工具，兼容 IP Messenger (IPMSG) 协议，可与局域网飞秋用户通讯、互传文件。</p><p>使用 Python + PySide6 编写，可运行于 Windows / Linux。</p><p style='color:#888'>本项目为独立实现，MIT 许可证。</p>").format(APP_DISPLAY_NAME, __version__),
         )
-
-    def _about_protocol(self) -> None:
-        from PySide6.QtWidgets import QDialog, QPlainTextEdit, QDialogButtonBox
-
-        dialog = QDialog(self)
-        dialog.setWindowTitle(tr("协议与逆向说明"))
-        dialog.resize(720, 560)
-        layout = QVBoxLayout(dialog)
-
-        view = QPlainTextEdit()
-        view.setReadOnly(True)
-        view.setPlainText(_PROTOCOL_NOTES)
-        layout.addWidget(view, 1)
-
-        buttons = QDialogButtonBox(QDialogButtonBox.Close)
-        buttons.button(QDialogButtonBox.Close).setText(tr("关闭"))
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
-        dialog.exec()
 
     # ==================================================================
     # §2.17 照原版主窗口补上的动作
@@ -3865,73 +3851,3 @@ def _add(menu: QMenu, text: str, shortcut: Optional[str], slot, *,
     return act
 
 
-_PROTOCOL_NOTES = """\
-邻讯 —— 协议与逆向说明
-================================================================
-
-一、逆向依据
-
-目标：原版客户端 3.0.0.1（2013-04-12 构建）
-SHA256：fae38c93386126f703116d9f1db1b0df67c69d6417467acb8d5c4d6ed0e3fcfc
-体积：18,263,040 字节，32 位 PE (i386)，Delphi 编写，无壳
-
-静态分析手段：
-  * PE 结构 / 导入表 / 资源目录解析
-  * Delphi 命名资源类型（窗体类名）提取
-  * 字符串语料（UTF-16 + GBK）全文检索
-  * 菜单资源解析（提取出全部菜单项，作为功能清单的交叉验证）
-  * Ghidra headless 反编译（关键函数级证据）
-
-二、协议
-
-基础协议：IP Messenger Draft-9，UDP 2425（消息与成员发现）+ TCP（文件传输）。
-
-报文格式：
-    Ver : PacketNo : SenderName : SenderHost : CommandNo : AdditionalSection
-
-  前 5 个冒号是硬分隔符 —— 所以用户名/主机名里的冒号必须替换掉（本项目替换为空格）。
-  第 5 个冒号之后的全部内容都是附加段，内部可以自由包含冒号。
-
-  附加段内部再用 \\0 分成若干段：
-    [0] 消息正文
-    [1] 附件清单（置了 FILEATTACHOPT 时存在）
-    [2] 扩展信息（个性签名 / 登录名 / 分组）
-
-命令字段是 32 位：低 8 位是命令号，高 24 位是选项位。
-注意 0x100 在"模式"命令里是 ABSENCEOPT，在"发送"命令里是 SENDCHECKOPT ——
-这是规范的历史设计，解析时要按命令类型区分。
-
-三、必须实现的互通要点
-
-  1. 收到 BR_ENTRY 必须回 ANSENTRY，否则对方看不到你。
-  2. 带 SENDCHECKOPT 的消息必须回 RECVMSG，否则发送方界面会一直显示未送达。
-  3. 附件文件名里的冒号用 :: 转义；体积/时间/属性都是十六进制。
-  4. 回复报文发回数据报的源端口（标准端口时等价于 2425），
-     这样配置了非标准端口的客户端也能互通。
-
-四、私有扩展（本项目已实现）
-
-  * 命令 0x79 / 0x7A —— 正在输入 / 结束输入
-  * 命令 0xD1        —— 窗口抖动
-  * 扩展段携带登录名、分组名、个性签名
-  * 10 种用户状态（在线/暂离/用餐/开会/来客/出去/回家/很困/工作/隐身）
-
-五、与原版的差异（有意为之）
-
-  1. 配置存 JSON 文件而非注册表 —— 跨平台、可导出、可版本控制。
-  2. 数据放工作目录（可执行文件所在目录）而不是 linx\\db\\winfo.db —— 绿色版，
-     整包拷走即迁移；升级时自动复制老位置的配置与聊天库。
-  3. 皮肤用配色方案实时生成，不是位图 —— 体积几乎为零，自动适配高 DPI。
-  4. 增加离线超时清理 —— 原版对崩溃/断网的客户端会长期残留"幽灵好友"。
-  5. 按主机名去重 —— 原版多网卡机器会重复显示同一个用户。
-  6. 文件先写 .part 再原子改名 —— 中断不会留下半个文件冒充完整文件。
-  7. 关闭主窗口默认最小化到托盘 —— 现代 IM 习惯，且退出意味着收不到消息。
-
-六、未复刻的部分（能力上等价，形式上不同）
-
-  * 原版的位图皮肤与内置表情图片：受版权限制未复用，改用配色方案 + Unicode emoji。
-  * 远程协助 / 语音对话 / 空间 / 应用管理器 / 脚本引擎：属于原版捆绑的独立子系统，
-    依赖服务端或系统级能力，本次复写聚焦"局域网即时通讯"这一核心。
-  * 表情代号与图片的对应关系：代号表是编译进代码的常量，未逐条运行时验证，
-    未命中的代号会原样显示（不会损坏消息）。
-"""

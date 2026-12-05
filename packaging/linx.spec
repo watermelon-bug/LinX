@@ -74,11 +74,21 @@ excludes = [
 #
 # §2.178：例外是**用户自己提供的**全彩小图（`linx/assets/icons/*.png`，
 # 比如"窗口抖动"那张表情）。这些必须打进产物，否则打包版里只能退回自绘图标。
+# §2.246：原版表情 GIF 已整体移除，表情显示回退 Unicode emoji，不再随包分发。
 _ASSETS_DIR = os.path.join(ROOT, "linx", "assets")
-DATAS = (
-    [(_ASSETS_DIR, os.path.join("linx", "assets"))]
-    if os.path.isdir(_ASSETS_DIR) else []
-)
+_I18N_DIR = os.path.join(ROOT, "linx", "i18n")
+DATAS = []
+if os.path.isdir(_ASSETS_DIR):
+    DATAS.append((_ASSETS_DIR, os.path.join("linx", "assets")))
+# ★ 1.9.81（§2.241）：**JSON 词典必须显式列为 datas**。
+# PyInstaller 只把 .py 收进 PYZ，en.json 不会自动跟进去 —— 1.9.80 源码英文全对，
+# 打包版却因读不到词典而全量回退中文（用户实测："哪里变成英文了"）。
+if os.path.isdir(_I18N_DIR):
+    for _name in sorted(os.listdir(_I18N_DIR)):
+        if _name.endswith(".json"):
+            DATAS.append(
+                (os.path.join(_I18N_DIR, _name), os.path.join("linx", "i18n"))
+            )
 
 a = Analysis(  # noqa: F821 - PyInstaller 注入
     [os.path.join(ROOT, "main.py")],
