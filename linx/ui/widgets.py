@@ -590,8 +590,8 @@ def reveal_in_file_manager(path: str) -> None:
 
 #: 截图按钮下拉菜单的两项 —— **原版文案逐字照抄**（用户 2026-11-21 给的原版
 #: 群聊窗截图，红框里就是这两项，第一项前面打勾）。
-SCREENSHOT_HIDE_TEXT = tr("截图时隐藏当前窗口")
-SCREENSHOT_SHOW_TEXT = tr("截图时显示当前窗口")
+SCREENSHOT_HIDE_TEXT = "截图时隐藏当前窗口"
+SCREENSHOT_SHOW_TEXT = "截图时显示当前窗口"
 
 
 def build_screenshot_menu(parent, hide_now: bool, on_change) -> QMenu:
@@ -609,8 +609,8 @@ def build_screenshot_menu(parent, hide_now: bool, on_change) -> QMenu:
     menu = QMenu(parent)
     group = QActionGroup(menu)
     group.setExclusive(True)
-    hide_action = menu.addAction(SCREENSHOT_HIDE_TEXT)
-    show_action = menu.addAction(SCREENSHOT_SHOW_TEXT)
+    hide_action = menu.addAction(tr(SCREENSHOT_HIDE_TEXT))
+    show_action = menu.addAction(tr(SCREENSHOT_SHOW_TEXT))
     for action, hide in ((hide_action, True), (show_action, False)):
         action.setCheckable(True)
         action.setChecked(hide_now is hide)

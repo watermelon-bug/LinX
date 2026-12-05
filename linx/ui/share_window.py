@@ -70,7 +70,7 @@ from PySide6.QtWidgets import (
 from ..model import share_proto
 from ..model import share as share_io
 from .theme import Palette, get_palette
-from ..i18n import tr
+from ..i18n import tr, TrTable
 
 #: 本机条目在表里的 ``ip``：空串（本机没有对端地址）。
 #: 用它区分"这一行是我自己共享的"和"这一行是从别人那儿要来的"。
@@ -86,14 +86,14 @@ UP_NAME = ".."
 LOCAL_TTL_S = 5.0
 
 #: 表头 —— **原文照抄**（含第一列括号里的提示，原版就有）。
-COLUMNS = (
-    tr("名称(可双击打开目录)"),
-    tr("类型"),
-    tr("大小"),
-    tr("修改时间"),
-    tr("下载次数"),
-    tr("来自于"),
-)
+COLUMNS = TrTable((
+    "名称(可双击打开目录)",
+    "类型",
+    "大小",
+    "修改时间",
+    "下载次数",
+    "来自于",
+))
 
 #: 窗口标题 —— 原版 `feiq.exe` 偏移 `0x1145602` 的原文。
 TITLE = (

@@ -159,9 +159,10 @@ _FACES_AS_STORED: tuple[tuple[str, str, str], ...] = (
 # ★ 1.9.77（§2.235）：**显示名走 tr()，报文码与 emoji 一个字节都不动**。
 #   表情在报文里是 ASCII 码（`/:)`），名字纯属界面 —— 翻了不影响互操作。
 #   放在这一层统一映射，比逐行改 96 条元组稳（也不会碰到码和 emoji）。
-FEIQ_FACES: tuple[tuple[str, str, str], ...] = tuple(
-    (tr(name), code, emoji) for name, code, emoji in reversed(_FACES_AS_STORED)
-)
+# ★★ 1.9.79（§2.238）：**不能在这里调 tr()** —— 模块级求值发生在
+#   `set_language()` 之前（语言来自 settings.json，要等 LinxApp 构造才设置），
+#   表会被永久冻结成中文。这里保留中文原文，**显示时**再 `tr()`（见 emoticon_menu）。
+FEIQ_FACES: tuple[tuple[str, str, str], ...] = tuple(reversed(_FACES_AS_STORED))
 
 #: 报文码 -> 显示用 emoji
 FACE_CODE_TO_EMOJI: dict[str, str] = {code: emoji for _n, code, emoji in FEIQ_FACES}
@@ -390,7 +391,7 @@ def builtin_emoticons(limit: Optional[int] = None) -> list[Emoticon]:
         Emoticon(
             token=code,
             emoji=emoji,
-            label=name,
+            label=tr(name),
             gif=face_file(position),
             index=position,
         )

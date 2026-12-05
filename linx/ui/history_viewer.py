@@ -77,7 +77,7 @@ from ..protocol.richtext import strip_markup
 from ..store.history import export_messages_to_text
 from .theme import Palette
 from .widgets import _hide_spin_buttons
-from ..i18n import tr
+from ..i18n import tr, TrTable
 
 #: 一个对端最多读进来多少条（再大就不是局域网聊天记录了）
 MAX_MESSAGES = 20_000
@@ -96,7 +96,7 @@ _IMAGE_MAX_W = 160
 _IMAGE_MAX_H = 120
 
 #: 左边那张表的列宽（原版实测：表宽 272，三列 101/99/69）
-_COLUMNS = ((tr("用户名"), 101), (tr("主机"), 99), (tr("登录名"), 70))
+_COLUMNS = TrTable((("用户名", 101), ("主机", 99), ("登录名", 70)))
 
 
 class HistoryViewer(QDialog):

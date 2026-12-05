@@ -5714,7 +5714,9 @@ class TestGroupNodeMenu1818(unittest.TestCase):
         self.addCleanup(menu.deleteLater)
 
         got = [None if a.isSeparator() else a.text() for a in menu.actions()]
-        self.assertEqual(tuple(got), GROUP_NODE_MENU_ENTRIES,
+        # ★ 1.9.79：GROUP_NODE_MENU_ENTRIES 现在是惰性翻译表（TrTable），
+        #   直接比对象会永不相等 —— 先展开成 tuple 再比。
+        self.assertEqual(tuple(got), tuple(GROUP_NODE_MENU_ENTRIES),
                          "项名/顺序/分隔线要和原版截图一致")
 
         sub = next(a for a in menu.actions() if a.text() == "群消息设置").menu()

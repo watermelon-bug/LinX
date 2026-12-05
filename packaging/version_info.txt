@@ -1,7 +1,7 @@
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(1, 9, 78, 0),
-    prodvers=(1, 9, 78, 0),
+    filevers=(1, 9, 79, 0),
+    prodvers=(1, 9, 79, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -15,12 +15,12 @@ VSVersionInfo(
         '080404B0',
         [StringStruct('CompanyName', 'LinX Contributors'),
          StringStruct('FileDescription', '邻讯 LinX —— IPMSG 协议的局域网即时通讯'),
-         StringStruct('FileVersion', '1.9.78'),
+         StringStruct('FileVersion', '1.9.79'),
          StringStruct('InternalName', 'LinX'),
          StringStruct('LegalCopyright', 'MIT License'),
          StringStruct('OriginalFilename', 'LinX.exe'),
          StringStruct('ProductName', 'LinX'),
-         StringStruct('ProductVersion', '1.9.78')])
+         StringStruct('ProductVersion', '1.9.79')])
     ]),
     VarFileInfo([VarStruct('Translation', [2052, 1200])])
   ]

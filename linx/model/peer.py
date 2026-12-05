@@ -53,7 +53,11 @@ class Peer:
 
     @property
     def absence_label(self) -> str:
-        return ABSENCE_STATES.get(self.absence, f"未知({self.absence})")
+        # ★ 1.9.79（§2.238）：**调用时才翻译**。absent 文案来自协议常量表，
+        #   在导入期 tr() 会被冻成中文（语言要等 settings.json 才定）。
+        from ..i18n import tr
+
+        return tr(ABSENCE_STATES.get(self.absence, f"未知({self.absence})"))
 
     @property
     def display_name(self) -> str:

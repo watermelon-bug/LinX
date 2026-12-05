@@ -629,7 +629,7 @@ class MainWindow(QMainWindow):
 
         self.status_combo = QComboBox()
         for code, label in ABSENCE_STATES.items():
-            self.status_combo.addItem(label, code)
+            self.status_combo.addItem(tr(label), code)
         # ★ 只留"在线"两个字本身的位置：原版的 ▾ 是**独立的**一个符号
         #   （客户区 x105..111），不是 QComboBox 自带的那个箭头 ——
         #   Qt 那句 `::drop-down` 样式表会把默认箭头吃掉（§2.19 实测：
@@ -723,7 +723,7 @@ class MainWindow(QMainWindow):
         self.notice_label.setObjectName("noticeText")
         self.notice_label.setTextFormat(Qt.RichText)
         self.notice_label.setText(
-            '提示:<a href="#notice" style="color:%s;">点击查看此版本的更新内容!</a>'
+            tr('提示:<a href="#notice" style="color:%s;">点击查看此版本的更新内容!</a>')
             % self.theme.palette.notice_link_c
         )
         # 原版这一行是**单行**的（字号只有 ~9px）。不换行 + 小字号，
@@ -2272,7 +2272,7 @@ class MainWindow(QMainWindow):
         # §2.113：状态栏左侧也是"用户名→登录名"，留空时不能显示成空白
         self.status_left.setText(
             f"{self.app.settings.display_name}　"
-            f"{ABSENCE_STATES.get(int(self.app.settings.absence), '在线')}"
+            f"{tr(ABSENCE_STATES.get(int(self.app.settings.absence), '在线'))}"
         )
         self._update_me_header()
         self._refresh_unread_badges()
@@ -2344,9 +2344,11 @@ class MainWindow(QMainWindow):
         if self.signature_edit.text() == self._signature_shown and self.signature_edit.text() != sig:
             self.signature_edit.setText(sig)
             self._signature_shown = sig
-        self.status_dot.set_state(True, int(s.absence), ABSENCE_STATES.get(int(s.absence), "在线"))
+        self.status_dot.set_state(True, int(s.absence), tr(ABSENCE_STATES.get(int(s.absence), "在线")))
         self.me_name.setToolTip(f"{name}\n{s.signature or '（未设置个性签名）'}")
-        self.me_button.setToolTip(f"{name}　{ABSENCE_STATES.get(int(s.absence), '在线')}")
+        self.me_button.setToolTip(
+            f"{name}　{tr(ABSENCE_STATES.get(int(s.absence), '在线'))}"
+        )
         self._update_online_count()
 
     def _update_online_count(self) -> None:
@@ -2395,7 +2397,7 @@ class MainWindow(QMainWindow):
         )
 
         rows = [
-            ("状态", ABSENCE_STATES.get(peer.absence, "在线") if online else tr("离线")),
+            ("状态", tr(ABSENCE_STATES.get(peer.absence, "在线")) if online else tr("离线")),
             ("主机名", peer.host or "-"),
             ("登录名", peer.login_name or "-"),
             ("分组", peer.group or "我的好友"),
@@ -2773,7 +2775,7 @@ class MainWindow(QMainWindow):
             self.tray.set_absence(absence)
         self._update_me_header()
         self.status_left.setText(
-            f"{self.app.settings.display_name}　{ABSENCE_STATES.get(absence, '在线')}"
+            f"{self.app.settings.display_name}　{tr(ABSENCE_STATES.get(absence, '在线'))}"
         )
 
     def _restore_absence(self) -> None:
@@ -3343,7 +3345,7 @@ class MainWindow(QMainWindow):
         )
         self._notice_close.setIconSize(QSize(9, 9))
         self.notice_label.setText(
-            '提示:<a href="#notice" style="color:%s;">点击查看此版本的更新内容!</a>'
+            tr('提示:<a href="#notice" style="color:%s;">点击查看此版本的更新内容!</a>')
             % self.theme.palette.notice_link_c
         )
         # ★ 有原版位图就**保持位图不动**（§2.19）：原版那颗放大镜是深蓝彩色位图，
@@ -3863,7 +3865,7 @@ def _add(menu: QMenu, text: str, shortcut: Optional[str], slot, *,
     return act
 
 
-_PROTOCOL_NOTES = tr("""\
+_PROTOCOL_NOTES = """\
 邻讯 —— 协议与逆向说明
 ================================================================
 
@@ -3932,4 +3934,4 @@ SHA256：fae38c93386126f703116d9f1db1b0df67c69d6417467acb8d5c4d6ed0e3fcfc
     依赖服务端或系统级能力，本次复写聚焦"局域网即时通讯"这一核心。
   * 表情代号与图片的对应关系：代号表是编译进代码的常量，未逐条运行时验证，
     未命中的代号会原样显示（不会损坏消息）。
-""")
+"""

@@ -45,22 +45,22 @@ from ..net.transfer import (
 )
 from .theme import Palette
 from .widgets import make_number_spin
-from ..i18n import tr
+from ..i18n import tr, TrTable
 
 #: 表格列（原版截图逐列照抄）
-MONITOR_COLUMNS = [tr("序号"), tr("文件"), tr("大小"), tr("进度状态"), tr("发送用户"), tr("发送时间")]
+MONITOR_COLUMNS = TrTable(["序号", "文件", "大小", "进度状态", "发送用户", "发送时间"])
 
 #: 底排那行说明 —— **照抄原版**（``feiq_intel/strings_utf16.txt`` 8821 行）。
-LIMIT_LABEL = tr("发送文件网速限制(0-10000,0不限制,值越大速度越小)")
+LIMIT_LABEL = "发送文件网速限制(0-10000,0不限制,值越大速度越小)"
 
-_STATE_TEXT = {
-    TransferState.PENDING: tr("排队中"),
-    TransferState.ACTIVE: tr("正在发送"),
-    TransferState.PAUSED: tr("已暂停"),
-    TransferState.DONE: tr("已完成"),
-    TransferState.FAILED: tr("失败"),
-    TransferState.CANCELLED: tr("已取消"),
-}
+_STATE_TEXT = TrTable({
+    TransferState.PENDING: "排队中",
+    TransferState.ACTIVE: "正在发送",
+    TransferState.PAUSED: "已暂停",
+    TransferState.DONE: "已完成",
+    TransferState.FAILED: "失败",
+    TransferState.CANCELLED: "已取消",
+})
 
 
 class TransferMonitorDialog(QDialog):

@@ -65,7 +65,7 @@ from ..protocol.inline_image import split_marker
 from . import rich_text as rich
 from .theme import Palette, _shade, content_font
 from .widgets import reveal_in_file_manager
-from ..i18n import tr
+from ..i18n import tr, TrTable
 
 log = logging.getLogger("linx.ui.message_view")
 
@@ -270,12 +270,12 @@ _COLOR_LINK = "#000080"
 #: 四个操作链接的缩进（与正文同宽，原版链接行也缩进一个字宽）
 _ACTION_INDENT = 16
 
-_FILE_ACTIONS: tuple[tuple[str, str], ...] = (
-    ("open", tr("打开文件")),
-    ("reveal", tr("打开所在文件夹")),
-    ("delete", tr("删除")),
-    ("purge", tr("永久删除")),
-)
+_FILE_ACTIONS: tuple[tuple[str, str], ...] = TrTable((
+    ("open", "打开文件"),
+    ("reveal", "打开所在文件夹"),
+    ("delete", "删除"),
+    ("purge", "永久删除"),
+))
 
 
 def action_href(action: str, path: str) -> str:

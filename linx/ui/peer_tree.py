@@ -46,7 +46,7 @@ from . import icons
 from . import theme
 from .theme import Palette, absence_color
 from .widgets import InitialsAvatar, StatusDot, paths_from_mime
-from ..i18n import tr
+from ..i18n import tr, TrTable
 
 _PEER_ROLE = Qt.UserRole + 1
 _IS_GROUP_ROLE = Qt.UserRole + 2
@@ -57,21 +57,21 @@ _SELF_ROLE = Qt.UserRole + 5
 """那一行是"你自己"（双击改资料，不开自聊）"""
 
 #: 原版三个固定顶层节点的名字（§2.17 从虚机原版实测）
-_FRIENDS_ROOT = tr("我的好友")
-_UNGROUPED_LABEL = tr("对方未分组好友")
-_SELF_LABEL = tr("自己")
-_BLOCKED_LABEL = tr("黑名单")
+_FRIENDS_ROOT = "我的好友"
+_UNGROUPED_LABEL = "对方未分组好友"
+_SELF_LABEL = "自己"
+_BLOCKED_LABEL = "黑名单"
 #: 「对方未分组好友」的文字色 —— 原版实测是**青色 #007aa2**，
 #: 和其余分组的纯蓝 #0000ff 明确不同（§2.18 逐像素取样）。
 _UNGROUPED_FG = "#007aa2"
 
-SORT_OPTIONS = [
-    ("name", tr("用户名")),
-    ("host", tr("主机名")),
-    ("login", tr("登录名")),
-    ("group", tr("组名")),
-    ("ip", tr("IP 地址")),
-]
+SORT_OPTIONS = TrTable([
+    ("name", "用户名"),
+    ("host", "主机名"),
+    ("login", "登录名"),
+    ("group", "组名"),
+    ("ip", "IP 地址"),
+])
 
 #: 好友树底色的横向渐变停靠点（§2.18 从**本机原版**逐像素采样空白行：
 #: 客户区 x3 = `#ffffff`、x110 = `#edf8fd`、x205 = `#daf3fa`，纵向完全不变）。
@@ -208,7 +208,7 @@ class PeerRowWidget(QWidget):
         self.dot.set_state(
             online,
             peer.absence,
-            ABSENCE_STATES.get(peer.absence, "在线") if online else tr("离线"),
+            tr(ABSENCE_STATES.get(peer.absence, "在线")) if online else tr("离线"),
         )
 
         tips = [
@@ -402,14 +402,14 @@ class PeerTree(QWidget):
         self._update_empty_hint()
 
     def _update_empty_hint(self) -> None:
-        lines = ["暂时没有发现局域网内的其他用户。"]
+        lines = [tr("暂时没有发现局域网内的其他用户。")]
         if self._listen_port and self._listen_port != 2425:
             lines.append(
                 tr('注意：当前监听端口 {0}，而对端默认用 2425 —— 端口不同就互相看不见。').format(self._listen_port)
             )
-            lines.append("要跟对端互通，请把端口改回 2425；本机同时开着原版时才需要换端口。")
+            lines.append(tr("要跟对端互通，请把端口改回 2425；本机同时开着原版时才需要换端口。"))
         else:
-            lines.append("点「刷新」重新广播上线，或检查防火墙是否放行 UDP 2425。")
+            lines.append(tr("点「刷新」重新广播上线，或检查防火墙是否放行 UDP 2425。"))
         self.empty_hint.setText("\n".join(lines))
 
     # ------------------------------------------------------------------
@@ -484,10 +484,10 @@ class PeerTree(QWidget):
         #       ├ 对方未分组好友 (m)  ← 青色 #007aa2，与纯蓝分组区分开
         #       └ <对端声明的组名> (m)
         subgroup_count = len(subgroups) + (1 if direct else 0)
-        root = self._group_item(_FRIENDS_ROOT, subgroup_count, top=True)
+        root = self._group_item(tr(_FRIENDS_ROOT), subgroup_count, top=True)
         if direct:
             ungrouped = self._group_item(
-                _UNGROUPED_LABEL, len(direct), parent=root, fg=_UNGROUPED_FG
+                tr(_UNGROUPED_LABEL), len(direct), parent=root, fg=_UNGROUPED_FG
             )
             for peer in direct:
                 self._peer_item(ungrouped, peer, online_ips)
@@ -508,7 +508,9 @@ class PeerTree(QWidget):
         self._style_group_icon(root)
 
         # 自己 —— 原版有独立的一个固定节点，展开就是你自己那一行
-        self_node = self._group_item(_SELF_LABEL, 1 if self_peer is not None else 0, top=True)
+        self_node = self._group_item(
+            tr(_SELF_LABEL), 1 if self_peer is not None else 0, top=True
+        )
         if self_peer is not None:
             self._peer_item(self_node, self_peer, {self_peer.ip}, is_self=True)
         self_node.setExpanded(_SELF_LABEL not in collapsed)
@@ -516,7 +518,7 @@ class PeerTree(QWidget):
 
         # 黑名单 —— 复写版目前没有屏蔽功能，永远显示 (0)
         blocked = list(blocked_peers)
-        blocked_node = self._group_item(_BLOCKED_LABEL, len(blocked), top=True)
+        blocked_node = self._group_item(tr(_BLOCKED_LABEL), len(blocked), top=True)
         for peer in blocked:
             self._peer_item(blocked_node, peer, online_ips)
         blocked_node.setExpanded(_BLOCKED_LABEL not in collapsed)
@@ -1044,6 +1046,7 @@ class PeerTree(QWidget):
           tip="" if (group_name and not is_fixed) else tr("选中一个分组行后才能改名"))
         sort_menu = menu.addMenu(tr("排序"))
         for key, label in SORT_OPTIONS:
+            label = tr(label)
             act = QAction(label, sort_menu)
             act.setCheckable(True)
             act.setChecked(self.sort_by == key)

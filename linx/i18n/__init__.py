@@ -40,6 +40,7 @@ import os
 from typing import Callable
 
 __all__ = [
+    "TrTable",
     "LANGUAGES",
     "available_languages",
     "current_language",
@@ -118,6 +119,69 @@ def tr(text: str) -> str:
     if not _table or not isinstance(text, str):
         return text
     return _table.get(text, text)
+
+
+def _bootstrap() -> str:
+    """模块导入时按环境变量初始化（配置里的值由 App 启动时再覆盖）。"""
+    env = os.environ.get(_ENV, "").strip().lower()
+    return set_language(env or DEFAULT_LANGUAGE, notify=False)
+
+
+_bootstrap()
+
+class TrTable(list):
+    """**惰性翻译表**（§2.238）。
+
+    界面里那些 `("key", "中文", …)` 常量表是在**模块导入时**创建的 —— 那时
+    `set_language()` 还没跑（语言来自 settings.json，要等 LinxApp 构造），
+    在定义处直接 `tr()` 会把中文永久冻在表里。这就是"切 English 还是满屏中文"
+    的根因。
+
+    包一层：**迭代/取值时才翻译**，消费方一行都不用改（`for k, title in NAV_PAGES`、
+    `[""] + MEMBER_COLUMNS`、`len(COLUMNS)` 全都照旧）。ASCII 元素（`"profile"`、
+    图标名）查不到 key，`tr()` 恒等返回。
+
+    继承 ``list`` 是为了兼容 `list + TrTable` 这类写法（Qt 的表头
+    `[""] + COLUMNS`）；``__add__``/``__radd__`` 先展开成翻译后的普通 list。
+    """
+
+    def __init__(self, rows=()):
+        #: 若传入 dict（状态码 → 文案），保留成映射，`get()` 时才翻译
+        self._mapping = dict(rows) if isinstance(rows, dict) else None
+        super().__init__(list(self._mapping) if self._mapping is not None else rows)
+
+    def get(self, key, default=None):
+        if self._mapping is None:
+            return default
+        return tr(self._mapping.get(key, default))
+
+    def items(self):
+        if self._mapping is None:
+            return []
+        return [(k, tr(v)) for k, v in self._mapping.items()]
+
+    def _wrap(self, row):
+        if isinstance(row, (tuple, list)):
+            return type(row)(tr(x) if isinstance(x, str) else x for x in row)
+        return tr(row) if isinstance(row, str) else row
+
+    def __iter__(self):
+        for row in list.__iter__(self):
+            yield self._wrap(row)
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return [self._wrap(r) for r in list.__getitem__(self, index)]
+        return self._wrap(list.__getitem__(self, index))
+
+    def __add__(self, other):
+        return list(self) + list(other)
+
+    def __radd__(self, other):
+        return list(other) + list(self)
+
+    def __repr__(self) -> str:
+        return f"TrTable({list.__repr__(self)})"
 
 
 def _bootstrap() -> str:

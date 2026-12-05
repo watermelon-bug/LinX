@@ -96,13 +96,61 @@ class TestDictionaryHygiene(unittest.TestCase):
                     used.add(node.args[0].value)
         # ★ 1.9.77（§2.235）：表情名是**数据表驱动**的（`FEIQ_FACES` 统一映射），
         #   源码里没有 `tr("微笑")` 字面量 ⇒ 这类 key 要从表本身取，不能算死 key。
-        data_keys = self._face_names(here)
+        data_keys = (
+            self._face_names(here)
+            | self._absence_labels(here)
+            | self._table_keys(here)
+        )
         dead = [
             k for k in table
             if not k.startswith("_") and k not in used and k not in data_keys
         ]
         self.assertEqual(dead, [], f"en.json 里有源码中已不存在的 key：{dead[:5]}")
 
+
+    @staticmethod
+    def _table_keys(root: str) -> set[str]:
+        """`TrTable(...)` 里的字符串也是数据 key（页签名、列名、菜单项）。
+
+        这些表是**运行期**才翻译的，源码里没有 `tr("…")` 字面量 —— 判据不看它们
+        就会把整批译文误删（这次真栽了：12 个设置页签全被清掉）。
+        """
+        out: set[str] = set()
+        for p in glob.glob(os.path.join(root, "linx", "**", "*.py"), recursive=True):
+            try:
+                tree = ast.parse(open(p, encoding="utf-8").read())
+            except (OSError, SyntaxError):              # pragma: no cover
+                continue
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "TrTable":
+                    for c in ast.walk(node):
+                        if isinstance(c, ast.Constant) and isinstance(c.value, str):
+                            out.add(c.value)
+        return out
+
+    @staticmethod
+    def _absence_labels(root: str) -> set[str]:
+        """`ABSENCE_STATES` 的 10 条状态文案也是数据表驱动（`tr(ABSENCE_STATES…)`）。"""
+        path = os.path.join(root, "linx", "protocol", "constants.py")
+        try:
+            tree = ast.parse(open(path, encoding="utf-8").read())
+        except (OSError, SyntaxError):                    # pragma: no cover
+            return set()
+        out: set[str] = set()
+        for node in ast.walk(tree):
+            targets = []
+            if isinstance(node, ast.Assign):
+                targets = [getattr(t, "id", "") for t in node.targets]
+            elif isinstance(node, ast.AnnAssign):
+                targets = [getattr(node.target, "id", "")]
+            if "ABSENCE_STATES" not in targets:
+                continue
+            value = getattr(node, "value", None)
+            if isinstance(value, ast.Dict):
+                for v in value.values:
+                    if isinstance(v, ast.Constant) and isinstance(v.value, str):
+                        out.add(v.value)
+        return out
 
     @staticmethod
     def _face_names(root: str) -> set[str]:
