@@ -641,8 +641,12 @@ class TestInviteIdentity1822(unittest.TestCase):
         info = parts[5][gi.HEAD_SHORT:]
         self.assertIn(b"(" + real.encode() + b")", info,
                       "群资料里的群主 MAC 也得是真网卡 MAC")
-        # 群身份串只在"加密密钥"这一层用；一旦它出现在 Ver 段，原版就查无此人
-        self.assertNotEqual(wire_mac, group_identity_mac())
+        # 群身份串只在"加密密钥"这一层用；一旦它出现在 Ver 段，原版就查无此人。
+        # 有些机器（比如 GitHub 的 Ubuntu runner）身份串就等于主网卡 MAC，
+        # 这时两者本来就分不开，跳过这条才可移植。
+        identity = group_identity_mac()
+        if identity != real:
+            self.assertNotEqual(wire_mac, identity)
 
     def test_c9_uses_its_own_seq(self) -> None:
         """``C5`` 与 ``C9`` 必须是**两条不同 seq**（原版自己实测 57727121 / 57727163）。
