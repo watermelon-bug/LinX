@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 安装依赖
+        run: |
+          python -m pip install -U pip
+          pip install -r requirements.txt
+
+      # 全量 61 个模块里有几类不能直接上 CI：
+      #   * test_ui_smoke 单进程跑会卡在自绘 tooltip 气泡（已知问题，见 README.dev.md）
+      #   * 依赖 _ref/ 抓包样本的模块在仓库里会自动 skip
+      # 这里跑"确定可重复"的那批；本地仍按 README 里给的命令全量跑。
+      - name: 单元测试（稳定子集）
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -m unittest \
+            tests.test_protocol \
+            tests.test_group_invite \
+            tests.test_group_message \
+            tests.test_groups_share \
+            tests.test_engine \
+            tests.test_store \
+            tests.test_transfer \
+            tests.test_share_proto \
+            tests.test_kick_members \
+            tests.test_app_reset \
+            tests.test_known_ignored_cmd \
+            -q
+
+      - name: 冒烟（引擎能起来）
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python main.py --port 32999 --linger 3
