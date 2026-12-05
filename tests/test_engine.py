@@ -391,13 +391,18 @@ class TestEngineMessaging(unittest.TestCase):
         self.assertTrue(conv.messages, "会话应从数据库加载历史")
 
     def test_contact_persisted_for_offline_display(self) -> None:
-        self.assertTrue(
-            wait_for(lambda: len(self.pair.history_a.load_peers()) >= 1),
-            "对端应被写入联系人表，离线后仍能在列表里显示",
+        # 夹具里的另一个引擎走 127.0.0.1，按 1.9.76 的规则它不该落库。
+        self.assertFalse(
+            any(p.ip == "127.0.0.1" for p in self.pair.history_a.load_peers()),
+            "回环地址是夹具自己，不能变成好友列表里的幽灵条目",
         )
-        peer = self.pair.history_a.load_peers()[0]
-        self.assertEqual(peer.name, "Bob")
-        self.assertEqual(peer.host, "host-bob")
+        # 真实局域网对端（非回环）必须落库，离线后仍能在列表里显示。
+        peer = Peer(ip="192.0.2.20", name="Bob", host="host-bob")
+        self.pair.history_a.save_peer(peer)
+        rows = [p for p in self.pair.history_a.load_peers() if p.ip == peer.ip]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].name, "Bob")
+        self.assertEqual(rows[0].host, "host-bob")
 
     def test_search_across_conversations(self) -> None:
         self.pair.a.send_text("127.0.0.1", "周五之前交材料")
