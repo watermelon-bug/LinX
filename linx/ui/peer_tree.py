@@ -57,7 +57,7 @@ _SELF_ROLE = Qt.UserRole + 5
 """那一行是"你自己"（双击改资料，不开自聊）"""
 
 #: 原版三个固定顶层节点的名字（§2.17 从虚机原版实测）
-_FRIENDS_ROOT = "我的好友"
+_FRIENDS_ROOT = tr("我的好友")
 _UNGROUPED_LABEL = tr("对方未分组好友")
 _SELF_LABEL = tr("自己")
 _BLOCKED_LABEL = tr("黑名单")
@@ -66,11 +66,11 @@ _BLOCKED_LABEL = tr("黑名单")
 _UNGROUPED_FG = "#007aa2"
 
 SORT_OPTIONS = [
-    ("name", "用户名"),
-    ("host", "主机名"),
-    ("login", "登录名"),
-    ("group", "组名"),
-    ("ip", "IP 地址"),
+    ("name", tr("用户名")),
+    ("host", tr("主机名")),
+    ("login", tr("登录名")),
+    ("group", tr("组名")),
+    ("ip", tr("IP 地址")),
 ]
 
 #: 好友树底色的横向渐变停靠点（§2.18 从**本机原版**逐像素采样空白行：
@@ -897,8 +897,8 @@ class PeerTree(QWidget):
             target.addAction(act)
             return act
 
-        A(menu, "新建组…", lambda: self.newGroupRequested.emit(""))
-        U(menu, "管理组…", "复写版只有一层本地视图分组，重命名请用「修改组名…」")
+        A(menu, tr("新建组…"), lambda: self.newGroupRequested.emit(""))
+        U(menu, tr("管理组…"), tr("复写版只有一层本地视图分组，重命名请用「修改组名…」"))
 
         # 风格设置 ▸ —— 内置皮肤列表（勾选当前；选择即换肤）
         from .theme import skin_labels
@@ -913,8 +913,8 @@ class PeerTree(QWidget):
 
         # 皮肤颜色设置 ▸ —— 皮肤包导入/导出（官网："把皮肤颜色…做成皮肤包"）
         skin_menu = menu.addMenu(tr("皮肤颜色设置"))
-        A(skin_menu, "导入皮肤包…", lambda: self.skinPackageImportRequested.emit())
-        A(skin_menu, "导出皮肤包…", lambda: self.skinPackageExportRequested.emit())
+        A(skin_menu, tr("导入皮肤包…"), lambda: self.skinPackageImportRequested.emit())
+        A(skin_menu, tr("导出皮肤包…"), lambda: self.skinPackageExportRequested.emit())
 
         # 界面设置 ▸ —— 复写版可切的就是清爽资料
         ui_menu = menu.addMenu(tr("界面设置"))
@@ -930,22 +930,22 @@ class PeerTree(QWidget):
         ui_menu.addAction(compact)
         self._compact_actions.append(compact)
 
-        U(menu, "图标显示设置…", "复写版图标 = 原版位图 + 皮肤配色自绘，没有可调项")
-        U(menu, "显示清爽资料…", "见上面「界面设置 ▸」")
+        U(menu, tr("图标显示设置…"), tr("复写版图标 = 原版位图 + 皮肤配色自绘，没有可调项"))
+        U(menu, tr("显示清爽资料…"), tr("见上面「界面设置 ▸」"))
 
-        A(menu, "收拢全部组成员", lambda: self.tree.collapseAll())
-        A(menu, "打开全部组成员", lambda: self.tree.expandAll())
-        U(menu, "查看所有备注用户信息资料", "备注请右键单个好友 →「其它功能 ▸ → 修改备注…」")
-        U(menu, "发送消息/文件(自动检测对方在线时发送)",
-          "与原版实测一致：对方离线直接判失败，不排队补发（用户明确要求不做）")
-        U(menu, "对方在线发送信息查看管理", "同上 —— 没有离线队列，也就没有队列管理")
-        A(menu, "增加其他网络好友…", lambda: self.addSubnetRequested.emit())
+        A(menu, tr("收拢全部组成员"), lambda: self.tree.collapseAll())
+        A(menu, tr("打开全部组成员"), lambda: self.tree.expandAll())
+        U(menu, tr("查看所有备注用户信息资料"), tr("备注请右键单个好友 →「其它功能 ▸ → 修改备注…」"))
+        U(menu, tr("发送消息/文件(自动检测对方在线时发送)"),
+          tr("与原版实测一致：对方离线直接判失败，不排队补发（用户明确要求不做）"))
+        U(menu, tr("对方在线发送信息查看管理"), tr("同上 —— 没有离线队列，也就没有队列管理"))
+        A(menu, tr("增加其他网络好友…"), lambda: self.addSubnetRequested.emit())
         show_ver = QAction(tr("好友列表中暂时显示对方版本号"), menu)
         show_ver.setCheckable(True)
         show_ver.setChecked(bool(self._show_version))
         show_ver.toggled.connect(lambda v: self.showVersionToggled.emit(bool(v)))
         menu.addAction(show_ver)
-        A(menu, "刷新", lambda: self.refreshRequested.emit())
+        A(menu, tr("刷新"), lambda: self.refreshRequested.emit())
         return menu
 
     def _build_peer_menu(self, item: QTreeWidgetItem) -> QMenu:
@@ -994,52 +994,52 @@ class PeerTree(QWidget):
             return act
 
         # ---- 1. 发送（截图前 3 行，无省略号）----
-        A(menu, "发送消息", lambda: self.chatRequested.emit(ip),
+        A(menu, tr("发送消息"), lambda: self.chatRequested.emit(ip),
           enabled=can_send, tip="" if can_send else tr("选中一个好友后才能发送"))
-        A(menu, "发送文件", lambda: self.sendFileRequested.emit(ip), enabled=can_send)
-        A(menu, "发送文件夹", lambda: self.sendFolderRequested.emit(ip), enabled=can_send)
-        A(menu, "查看他的共享文件…", lambda: self.shareRequested.emit(ip),
+        A(menu, tr("发送文件"), lambda: self.sendFileRequested.emit(ip), enabled=can_send)
+        A(menu, tr("发送文件夹"), lambda: self.sendFolderRequested.emit(ip), enabled=can_send)
+        A(menu, tr("查看他的共享文件…"), lambda: self.shareRequested.emit(ip),
           enabled=can_send,
-          tip="看他共享出来的文件（需要对方也是邻讯，§2.83）")
+          tip=tr("看他共享出来的文件（需要对方也是邻讯，§2.83）"))
 
         # ---- 2. 资料 / 诊断 / 分组归属 ----
-        A(menu, "查看更改用户名及用户资料", lambda: self.profileRequested.emit(ip),
-          enabled=can_send, tip="在聊天窗右侧「对方资料」里查看")
-        U(menu, "查看空间日志", "空间日志是官方服务器功能，复写版纯局域网，没有对应实现")
+        A(menu, tr("查看更改用户名及用户资料"), lambda: self.profileRequested.emit(ip),
+          enabled=can_send, tip=tr("在聊天窗右侧「对方资料」里查看"))
+        U(menu, tr("查看空间日志"), tr("空间日志是官方服务器功能，复写版纯局域网，没有对应实现"))
         # 截图里「诊断对方在线状态」没有 ▸ —— 是普通动作，不是子菜单（§2.32）
-        A(menu, "诊断对方在线状态", lambda: self.diagnoseRequested.emit(ip),
-          enabled=can_send, tip="向对方重发一次上线探测并刷新列表")
+        A(menu, tr("诊断对方在线状态"), lambda: self.diagnoseRequested.emit(ip),
+          enabled=can_send, tip=tr("向对方重发一次上线探测并刷新列表"))
 
         move = menu.addMenu("把好友移动到组…")
         move.setEnabled(can_send)
         if can_send:
-            A(move, "我的好友（不分组）", lambda: self.moveToGroupRequested.emit(ip, ""))
+            A(move, tr("我的好友（不分组）"), lambda: self.moveToGroupRequested.emit(ip, ""))
             for name in self.group_names():
                 A(move, name, lambda _n=name: self.moveToGroupRequested.emit(ip, _n))
             if move.isEmpty():
-                U(move, "（还没有其他分组）", "先用下面的「新建组…」建一个")
+                U(move, tr("（还没有其他分组）"), tr("先用下面的「新建组…」建一个"))
         else:
-            U(move, "（先选中一个好友）", "分组操作针对好友行")
+            U(move, tr("（先选中一个好友）"), tr("分组操作针对好友行"))
 
         auto_group = QAction(tr("我的好友分组下成员自动分组"), menu)
         auto_group.setCheckable(True)
         auto_group.setChecked(bool(self._auto_group))
         auto_group.toggled.connect(lambda v: self.autoGroupToggled.emit(bool(v)))
         menu.addAction(auto_group)
-        U(menu, "隐身对该组成员可见", "原版的组权限是它自己的扩展字段，实测对端不回执，复写版不做")
+        U(menu, tr("隐身对该组成员可见"), tr("原版的组权限是它自己的扩展字段，实测对端不回执，复写版不做"))
 
         # ---- 3. 离线补发 / 快捷方式（原版这两项复写版都刻意不做）----
         later = menu.addMenu("对方在线时自动发送信息")
-        U(later, "不排队（当前行为）",
-          "与原版实测行为一致：对方离线时直接判发送失败，不攒消息（用户明确要求）")
-        U(menu, "生成桌面快捷方式",
-          "跨平台实现成本高（Windows 要 COM，Linux 要 .desktop），暂不做")
+        U(later, tr("不排队（当前行为）"),
+          tr("与原版实测行为一致：对方离线时直接判发送失败，不攒消息（用户明确要求）"))
+        U(menu, tr("生成桌面快捷方式"),
+          tr("跨平台实现成本高（Windows 要 COM，Linux 要 .desktop），暂不做"))
 
         # ---- 4. 分组管理（截图顺序：新建组 / 管理组 / 组织权限设置 / 修改组名）----
-        A(menu, "新建组", lambda: self.newGroupRequested.emit(ip))
-        U(menu, "管理组", "复写版只有一层本地视图分组，重命名请用「修改组名」")
-        U(menu, "组织权限设置", "见上面的「隐身对该组成员可见」")
-        A(menu, "修改组名", lambda: self.renameGroupRequested.emit(group_name),
+        A(menu, tr("新建组"), lambda: self.newGroupRequested.emit(ip))
+        U(menu, tr("管理组"), tr("复写版只有一层本地视图分组，重命名请用「修改组名」"))
+        U(menu, tr("组织权限设置"), tr("见上面的「隐身对该组成员可见」"))
+        A(menu, tr("修改组名"), lambda: self.renameGroupRequested.emit(group_name),
           enabled=bool(group_name) and not is_fixed,
           tip="" if (group_name and not is_fixed) else tr("选中一个分组行后才能改名"))
         sort_menu = menu.addMenu(tr("排序"))
@@ -1050,15 +1050,15 @@ class PeerTree(QWidget):
             act.triggered.connect(lambda _=False, k=key: self._change_sort(k))
             sort_menu.addAction(act)
         # ---- 5. 杂项（截图 17-19 行）----
-        A(menu, "增加其他网络好友…", lambda: self.addSubnetRequested.emit())
+        A(menu, tr("增加其他网络好友…"), lambda: self.addSubnetRequested.emit())
         show_ver = QAction(tr("好友列表中暂时显示对方版本号"), menu)
         show_ver.setCheckable(True)
         show_ver.setChecked(bool(self._show_version))
         show_ver.toggled.connect(lambda v: self.showVersionToggled.emit(bool(v)))
         menu.addAction(show_ver)
-        A(menu, "个人及系统设置…", lambda: self.settingsRequested.emit())
-        A(menu, "外观设置…", lambda: self.settingsRequested.emit(),
-          tip="在设置窗「外观」页换皮肤/字体")
+        A(menu, tr("个人及系统设置…"), lambda: self.settingsRequested.emit())
+        A(menu, tr("外观设置…"), lambda: self.settingsRequested.emit(),
+          tip=tr("在设置窗「外观」页换皮肤/字体"))
 
         # ---- 6. 外观 / 最近联系人 / 其它功能（截图 20-23 行）----
         appearance = menu.addMenu("显示清爽资料")
@@ -1077,20 +1077,20 @@ class PeerTree(QWidget):
             for peer_ip, label in recents:
                 A(recent, label, lambda _ip=peer_ip: self.chatRequested.emit(_ip))
             recent.addSeparator()
-            A(recent, "打开最近联系人列表",
+            A(recent, tr("打开最近联系人列表"),
               lambda: self.recentContactsRequested.emit())
         else:
-            U(recent, "（还没有聊天记录）", "发一条消息后这里就会列出对方")
+            U(recent, tr("（还没有聊天记录）"), tr("发一条消息后这里就会列出对方"))
 
         extra = menu.addMenu("其它功能")
         if has_peer:
-            A(extra, "窗口抖动", lambda: self.knockRequested.emit(ip))
-            A(extra, "查看聊天记录", lambda: self.historyRequested.emit(ip))
-            A(extra, "修改备注…", lambda: self.noteEditRequested.emit(ip))
-            A(extra, "从列表移除", lambda: self.removeRequested.emit(ip))
-        A(extra, "移出所有离线用户", lambda: self.removeAllOfflineRequested.emit())
+            A(extra, tr("窗口抖动"), lambda: self.knockRequested.emit(ip))
+            A(extra, tr("查看聊天记录"), lambda: self.historyRequested.emit(ip))
+            A(extra, tr("修改备注…"), lambda: self.noteEditRequested.emit(ip))
+            A(extra, tr("从列表移除"), lambda: self.removeRequested.emit(ip))
+        A(extra, tr("移出所有离线用户"), lambda: self.removeAllOfflineRequested.emit())
 
-        A(menu, "刷新", lambda: self.refreshRequested.emit())
+        A(menu, tr("刷新"), lambda: self.refreshRequested.emit())
 
         return menu
 

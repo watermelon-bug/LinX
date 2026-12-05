@@ -94,8 +94,44 @@ class TestDictionaryHygiene(unittest.TestCase):
                         and node.args and isinstance(node.args[0], ast.Constant)
                         and isinstance(node.args[0].value, str)):
                     used.add(node.args[0].value)
-        dead = [k for k in table if not k.startswith("_") and k not in used]
+        # ★ 1.9.77（§2.235）：表情名是**数据表驱动**的（`FEIQ_FACES` 统一映射），
+        #   源码里没有 `tr("微笑")` 字面量 ⇒ 这类 key 要从表本身取，不能算死 key。
+        data_keys = self._face_names(here)
+        dead = [
+            k for k in table
+            if not k.startswith("_") and k not in used and k not in data_keys
+        ]
         self.assertEqual(dead, [], f"en.json 里有源码中已不存在的 key：{dead[:5]}")
+
+
+    @staticmethod
+    def _face_names(root: str) -> set[str]:
+        """从 emoticons 源文件里取出 96 个表情显示名（避免 import Qt）。"""
+        path = os.path.join(root, "linx", "ui", "emoticons.py")
+        try:
+            tree = ast.parse(open(path, encoding="utf-8").read())
+        except (OSError, SyntaxError):                    # pragma: no cover
+            return set()
+        out: set[str] = set()
+        for node in ast.walk(tree):
+            # 表可能是 `X = (...)`，也可能是带类型注解的 `X: tuple[...] = (...)`
+            if isinstance(node, ast.Assign):
+                names = [getattr(t, "id", "") for t in node.targets]
+            elif isinstance(node, ast.AnnAssign):
+                names = [getattr(node.target, "id", "")]
+            else:
+                continue
+            if "_FACES_AS_STORED" not in names:
+                continue
+            value = getattr(node, "value", None)
+            if not isinstance(value, (ast.Tuple, ast.List)):
+                continue
+            for el in value.elts:
+                if isinstance(el, ast.Tuple) and el.elts:
+                    first = el.elts[0]
+                    if isinstance(first, ast.Constant) and isinstance(first.value, str):
+                        out.add(first.value)
+        return out
 
 
 if __name__ == "__main__":

@@ -148,11 +148,11 @@ GROUP_NODE_MENU_ENTRIES = (
 #: 「群消息设置」子菜单的 5 个开关：``(配置键, 文案, 默认值)``。
 #: 勾选态来自群配置的 ``msg_options``（真实配置，不是摆设）。
 GROUP_MSG_OPTIONS = (
-    ("notify", "接收并提示消息", True),
-    ("autopopup", "自动弹出消息", False),
-    ("count_only", "消息来时只显示消息数目", False),
-    ("show_content", "消息框提示信息内容", True),
-    ("block_all", "阻止一切该群的消息", False),
+    ("notify", tr("接收并提示消息"), True),
+    ("autopopup", tr("自动弹出消息"), False),
+    ("count_only", tr("消息来时只显示消息数目"), False),
+    ("show_content", tr("消息框提示信息内容"), True),
+    ("block_all", tr("阻止一切该群的消息"), False),
 )
 
 
