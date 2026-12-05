@@ -40,11 +40,12 @@ import logging
 import os
 import re
 import socket
+import sys
 import time
 from typing import Optional
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QFontMetrics
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QButtonGroup,
@@ -191,6 +192,25 @@ def _fit_buttons(buttons, left: int, y: int, gap: int = 20,
             y2 = y
         btn.setGeometry(x, y2, w, h)
         x += w + gap
+
+
+def _use_pixel_font(dialog: QDialog) -> None:
+    """非 Windows 上把本对话框统一降到 9pt，匹配写死的像素布局。
+
+    Linux 缺省字号是 10pt（`_default_font_size()`），而这一批对话框的控件
+    坐标/列宽是照原版宋体 9pt 逐像素量的。10pt 的汉字宽 13px（9pt 是 12px），
+    于是「设置我的群共享文件」「向选择的/用户发送/加群邀请」等按钮文字被
+    挤出框外，表格也出现多余省略号。只在这几个对话框内部降字号，主界面仍用
+    平台默认字号，不影响可读性。
+    """
+    if sys.platform == "win32":
+        return
+    font = QFont(dialog.font())
+    if font.pointSize() > 9:
+        font.setPointSize(9)
+        dialog.setFont(font)
+    # 应用级 QSS 的 `* { font-size: 10pt }` 会压过继承字体，控件级样式更优先。
+    dialog.setStyleSheet("* { font-size: 9pt; }")
 
 
 class MemberTable(QTableWidget):
@@ -614,6 +634,7 @@ class IdentityDialog(QDialog):
 
     def __init__(self, group: dict, parent: Optional[QWidget] = None):
         super().__init__(parent)
+        _use_pixel_font(self)
         self.group = group
         self.setWindowTitle(tr("请输入群主密码或管理员密码"))
         self.setFixedSize(285, 167)
@@ -683,6 +704,7 @@ class NewGroupDialog(QDialog):
 
     def __init__(self, app, parent: Optional[QWidget] = None):
         super().__init__(parent)
+        _use_pixel_font(self)
         self.app = app
         self.setWindowTitle(tr("新建群"))
         self.setFixedSize(774, 550)
@@ -810,6 +832,7 @@ class EditGroupDialog(QDialog):
 
     def __init__(self, group: dict, parent: Optional[QWidget] = None):
         super().__init__(parent)
+        _use_pixel_font(self)
         self.group = group
         self.setWindowTitle(tr("修改群资料"))
         self.setFixedSize(514, 373)
@@ -921,6 +944,7 @@ class ManageMembersDialog(QDialog):
 
     def __init__(self, app, group: dict, parent: Optional[QWidget] = None):
         super().__init__(parent)
+        _use_pixel_font(self)
         self.app = app
         self.group = group
         self.setWindowTitle(tr("管理群成员"))
@@ -953,7 +977,7 @@ class ManageMembersDialog(QDialog):
         self.kick_btn.clicked.connect(self._kick)
         # 多行按钮同样按最长那行放宽（§2.86）
         for btn in (self.invite_btn, self.kick_btn):
-            btn.setFixedSize(min(78, max(62, btn.sizeHint().width())), 59)
+            btn.setFixedSize(min(88, max(62, btn.sizeHint().width())), 59)
 
         # ★ 1.9.69（§2.223）：给右侧两颗多行按钮加一行**操作提示** ——
         #   用户反馈"选了群主还是没反应"，日志显示成员管理开出来了、
@@ -1300,6 +1324,7 @@ class GroupShareSettingsDialog(QDialog):
 
     def __init__(self, parent: Optional[QWidget], group: dict):
         super().__init__(parent)
+        _use_pixel_font(self)
         self.group = group
         self.paths: list[str] = [
             str(p) for p in (group.get("share_paths") or []) if str(p).strip()
@@ -1436,6 +1461,7 @@ class GroupShareDialog(QDialog):
 
     def __init__(self, parent: Optional[QWidget], group: dict, app=None):
         super().__init__(parent)
+        _use_pixel_font(self)
         self.group = group
         self.app = app
         self.setWindowTitle(
@@ -1477,6 +1503,10 @@ class GroupShareDialog(QDialog):
         self.hint.setVisible(False)
 
         self.setting_btn = _button(self, tr("设置我的群共享文件"), 11, 450, 128, 23)
+        # 9pt 下这行字约 122px；留一点余量，别让末尾「件」被切掉。
+        self.setting_btn.setFixedWidth(
+            max(128, self.setting_btn.sizeHint().width())
+        )
         self.setting_btn.clicked.connect(self._settings)
         self.all_btn = _button(self, tr("全选"), 159, 451, 63)
         self.all_btn.clicked.connect(lambda: self.check_all(True))

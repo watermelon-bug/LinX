@@ -5822,3 +5822,20 @@ class TestLeaveGroupWiring(_EngineCase):
         self.assertFalse(self.engine.leave_group(group["id"]),
                          "没有群标识就发不出去，要如实返回 False")
         self.assertIsNone(groups_mod.find(self.engine.groups(), group["id"]))
+
+
+class TestDialogFontMetrics(unittest.TestCase):
+    def test_pixel_layout_dialogs_use_9pt_off_windows(self) -> None:
+        """Linux 缺省 10pt 会把 9pt 像素布局里的按钮文字挤出框外。"""
+        from PySide6.QtGui import QFont
+        from PySide6.QtWidgets import QDialog
+
+        from linx.ui.group_dialogs import _use_pixel_font
+
+        _qapp()
+        dlg = QDialog()
+        font = QFont()
+        font.setPointSize(10)
+        dlg.setFont(font)
+        _use_pixel_font(dlg)
+        self.assertEqual(dlg.font().pointSize(), 10 if sys.platform == "win32" else 9)
