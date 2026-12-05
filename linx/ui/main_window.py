@@ -2865,11 +2865,17 @@ class MainWindow(QMainWindow):
         if dialog.exec():
             after = (self.app.settings.skin, self.app.settings.font_family,
                      self.app.settings.font_size, self.app.settings.language)
-            # ★ 1.9.77（§2.232）：换了语言要把**已经建出来的窗口**重挂一遍文案 ——
-            #   窗口是在构造时求值 `tr()` 的，不重开会一直显示旧语言。
+            # ★★ 1.9.78（§2.237）：语言变了就**重启一次**把全部界面按新语言重建。
+            #   上一版只重挂了主窗菜单（气泡菜单 + 标题 + 状态栏），设置窗自己、
+            #   单聊窗、群聊窗全都不动 —— 用户看到的仍然是满屏中文，结论就是
+            #   "切 English 没反应"。逐窗写 retranslate 是几十个窗口的活，
+            #   而重启只需要一次进程启动（1 秒左右），且**必然**全生效。
             if after[3] != before[3]:
-                self._on_log("语言已切换，正在刷新界面…")
-                self.retranslate()
+                self._on_log(tr("界面语言已切换，正在重启以应用…"))
+                from PySide6.QtCore import QTimer
+
+                QTimer.singleShot(200, self.restart_app)
+                return
             if after != before:
                 self.apply_theme()
             for win in self.chat_windows.values():

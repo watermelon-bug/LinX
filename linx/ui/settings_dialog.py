@@ -330,6 +330,7 @@ class SettingsDialog(QDialog):
 
         # ★ 1.9.77（§2.232）：**界面语言**。中文是默认，且中文模式与改造前
         #   逐字一致（原版没有英文）；英文是附加语言，未翻译的句子回退中文。
+        self._language_changed = False
         self.language = QComboBox()
         for code, label in _available_languages():
             self.language.addItem(label, code)
@@ -1031,6 +1032,14 @@ class SettingsDialog(QDialog):
     def _apply(self) -> None:
         s = self.app.settings
         port_changed = int(self.port.value()) != int(s.port)
+        # ★★ 1.9.78（§2.237）：**语言变了要能看出来**。
+        #   窗口的文案是构造时求值 `tr()` 的，光改配置不会重画任何一个控件 ——
+        #   用户实测「切 English 没反应」就是这么来的（我上一版只重挂了主窗菜单，
+        #   设置窗自己和其它已开窗全都没动，看起来就是"没反应"）。
+        #   这里记下变化，由主窗决定"重启一次把全部界面按新语言重建"。
+        self._language_changed = (self.language.currentData() or "zh") != (
+            getattr(s, "language", "zh") or "zh"
+        )
         # ★ 1.8.24（§2.113）：用户名**不在这里写**，交给 `set_user_name()`
         #   统一处理（它负责同步协议层 + 发刷新信号）。以前这里写
         #   `user_name=… or s.user_name`，两个副作用：① 只落盘不生效，
