@@ -59,6 +59,9 @@ jobs:
             -q
 
       - name: 冒烟（引擎能起来）
+        shell: bash
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python main.py --port 32999 --linger 3
+        # 没有命令 token 时 main.py 会进图形模式，offscreen 下永远不退出。
+        # userxml: 是短命 CLI：起引擎 → 导出好友 XML → 自动 shutdown。
+        run: python main.py "userxml:peers.xml" --port 32999
