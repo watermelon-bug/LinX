@@ -271,10 +271,10 @@ _COLOR_LINK = "#000080"
 _ACTION_INDENT = 16
 
 _FILE_ACTIONS: tuple[tuple[str, str], ...] = (
-    ("open", "打开文件"),
-    ("reveal", "打开所在文件夹"),
-    ("delete", "删除"),
-    ("purge", "永久删除"),
+    ("open", tr("打开文件")),
+    ("reveal", tr("打开所在文件夹")),
+    ("delete", tr("删除")),
+    ("purge", tr("永久删除")),
 )
 
 
@@ -1322,7 +1322,7 @@ class MessageView(QTextBrowser):
         path = path or ""
         name = os.path.basename(path) or path
         if not path:
-            self.append_system("这个文件没有保存路径。", kind="warn")
+            self.append_system(tr("这个文件没有保存路径。"), kind="warn")
             return
         if action in ("open", "reveal"):
             if not os.path.exists(path):

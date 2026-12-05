@@ -810,7 +810,7 @@ class ChatWindow(QMainWindow):
         原版是「标题栏 → 工具条 → 正文」。所以这里建好之后由 :meth:`_build_body`
         手动塞进纵向布局，工具条对象本身仍然叫 ``self.toolbar``（测试要用）。
         """
-        self.toolbar = QToolBar("聊天工具")
+        self.toolbar = QToolBar(tr("聊天工具"))
         self.toolbar.setObjectName("chatToolbar")
         self.toolbar.setMovable(False)
         self.toolbar.setFloatable(False)
@@ -1722,7 +1722,7 @@ class ChatWindow(QMainWindow):
 
     def _pick_font(self) -> None:
         """原版那个 "A" 按钮：弹字体对话框，字体与字号一起改。"""
-        font, ok = QFontDialog.getFont(self.input.currentFont(), self, "选择字体")
+        font, ok = QFontDialog.getFont(self.input.currentFont(), self, tr("选择字体"))
         if not ok:
             return
         fmt = QTextCharFormat()
@@ -1732,7 +1732,7 @@ class ChatWindow(QMainWindow):
         self._merge_format(fmt)
 
     def _pick_color(self) -> None:
-        color = QColorDialog.getColor(self._text_color, self, "选择文字颜色")
+        color = QColorDialog.getColor(self._text_color, self, tr("选择文字颜色"))
         if color.isValid():
             self._text_color = color
             self._refresh_color_button()
@@ -1983,7 +1983,7 @@ class ChatWindow(QMainWindow):
                 recent = msg
                 break
         if recent is None:
-            self.append_system("还没有收到过消息，没有可转发的内容。", kind="warn")
+            self.append_system(tr("还没有收到过消息，没有可转发的内容。"), kind="warn")
             return
 
         text = (recent.text or "").strip()
@@ -2000,7 +2000,7 @@ class ChatWindow(QMainWindow):
             except (OSError, ValueError) as exc:
                 self.append_system(tr('转发图片失败：{0}').format(exc), kind="warn")
                 return
-            self.append_system("已转发最近收到的图片。")
+            self.append_system(tr("已转发最近收到的图片。"))
             return
 
         if not text and not paths:
@@ -2126,7 +2126,7 @@ class ChatWindow(QMainWindow):
         )
         if len(messages) <= current:
             self._loaded_all = True  # 别再为同一个事反复查库
-            self.append_system("没有更早的消息了")
+            self.append_system(tr("没有更早的消息了"))
             return
 
         old_height = self.message_view.content_height()

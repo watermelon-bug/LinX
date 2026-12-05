@@ -1434,7 +1434,7 @@ class MultiChatWindow(QDialog):
     # ==================================================================
 
     def _pick_font(self) -> None:
-        font, ok = QFontDialog.getFont(self.input.currentFont(), self, "选择字体")
+        font, ok = QFontDialog.getFont(self.input.currentFont(), self, tr("选择字体"))
         if not ok:
             return
         fmt = QTextCharFormat()
@@ -1444,7 +1444,7 @@ class MultiChatWindow(QDialog):
         self._merge_format(fmt)
 
     def _pick_color(self) -> None:
-        color = QColorDialog.getColor(QColor(self.palette.text), self, "选择文字颜色")
+        color = QColorDialog.getColor(QColor(self.palette.text), self, tr("选择文字颜色"))
         if not color.isValid():
             return
         fmt = QTextCharFormat()

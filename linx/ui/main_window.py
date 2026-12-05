@@ -140,7 +140,7 @@ class LinxTitleBar(QFrame):
         # 最小化 x149..160 / 关闭 x181..191 —— 逐块量出来的，不是估的）。
         # 因此按钮之间用**固定间距**摆位，不能靠布局自动排：自动排会把它们挤到
         # 最右边，右边距和间隔全都不对（第一版就错在这里）。
-        self.menu_btn = self._title_button("title-bubble", "系统菜单")
+        self.menu_btn = self._title_button("title-bubble", tr("系统菜单"))
         self.menu_btn.setPopupMode(QToolButton.InstantPopup)
         row.addWidget(self.menu_btn, 0, Qt.AlignVCenter)
 

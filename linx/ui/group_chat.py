@@ -1418,7 +1418,7 @@ class GroupChatWindow(QDialog):
         （乱改标记会被原版忽略），所以 tooltip 写明「只影响本机输入框显示」，
         不做没效果的承诺。
         """
-        font, ok = QFontDialog.getFont(self.input_edit.font(), self, "选择字体")
+        font, ok = QFontDialog.getFont(self.input_edit.font(), self, tr("选择字体"))
         if ok:
             self.input_edit.setFont(font)
 
@@ -1797,7 +1797,7 @@ class GroupChatWindow(QDialog):
             self._image_queue.append(images)
             if text and not text_ok:
                 # 文字没发出去：把它记下来，图发完后一起提示（不许被"截图已发到群"盖掉）
-                self._text_retry_note = "；".join(notes) + "；未发出的文字已保留在输入框，可重试"
+                self._text_retry_note = "；".join(notes) + tr("；未发出的文字已保留在输入框，可重试")
             self._pump_image_queue()
             if notes:
                 self._show_send_hint(
