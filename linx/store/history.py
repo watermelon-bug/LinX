@@ -201,6 +201,12 @@ class History:
     # ------------------------------------------------------------------
 
     def save_peer(self, peer: Peer) -> None:
+        # ★ 1.9.76（§2.230）：**回环地址不落库**。
+        #   `127.0.0.1` 只可能是本机自己（含测试夹具 / 单机联调实例）。
+        #   以前会存下来，于是测试夹具的身份（`A` / `ha`）永久留在用户好友列表里，
+        #   用户看到的就是"凭空多出一个 A 用户"。
+        if (peer.ip or "").strip().lower() in ("127.0.0.1", "localhost"):
+            return
         with self._lock:
             self._conn.execute(
                 """
@@ -224,6 +230,10 @@ class History:
 
     def load_peers(self) -> list[Peer]:
         with self._lock:
+            # 顺手清掉历史版本存进来的回环条目（§2.230）
+            self._conn.execute(
+                "DELETE FROM peers WHERE ip IN ('127.0.0.1','localhost')"
+            )
             cur = self._conn.execute("SELECT * FROM peers ORDER BY name")
             return [_peer_from_row(r) for r in cur.fetchall()]
 

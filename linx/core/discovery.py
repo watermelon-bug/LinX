@@ -138,8 +138,21 @@ class PresenceTracker:
         self.sweep_count += 1
 
         gone: list[Peer] = []
-        for peer in self._get_online():
+        online = list(self._get_online())
+        for peer in online:
             if peer.is_stale(self.stale_timeout):
+                # ★★ 1.9.76（§2.231）：**同一个人换网络会留下多个 IP 条目**
+                #   （虚机实测同时有 172.29.7.53 / 172.17.215.217 / 192.168.69.136）。
+                #   老 IP 超时就被判"下线"，可人还在（新 IP 一直在发报文）——
+                #   用户看到的就是"虚机明明在线，却收到它下线的提示"。
+                #   只要同名同主机（或同 MAC）还有**活着**的 IP，就只静默摘掉这个
+                #   过期条目，不报离线。
+                if self._same_person_still_alive(peer, online):
+                    try:
+                        self._evict(peer)
+                    except Exception:                        # noqa: BLE001
+                        log.debug("移除过期 IP 失败", exc_info=True)
+                    continue
                 with self._lock:
                     if peer.ip in self._declared_offline:
                         continue
@@ -162,12 +175,34 @@ class PresenceTracker:
 
         return gone
 
+    def _same_person_still_alive(self, peer: Peer, online: list[Peer]) -> bool:
+        """同一个人是否还有**别的、没超时**的 IP 在线（§2.231）。"""
+        name = (peer.name or "").strip().lower()
+        host = (peer.host or "").strip().lower()
+        if not name and not host:
+            return False
+        for other in online:
+            if other.ip == peer.ip or other.is_stale(self.stale_timeout):
+                continue
+            if (name and (other.name or "").strip().lower() == name) or (
+                host and (other.host or "").strip().lower() == host
+            ):
+                return True
+        return False
+
     def _evict(self, peer: Peer) -> None:
         """把对端从协议服务的在线表里移除。"""
+        # ★ 1.9.76（§2.231）：`get_online_peers` 传进来的是 `engine.online_peers`
+        #   —— **方法在 engine 上，peers 表在 engine.service 上**。原来只查
+        #   `getter.peers`，engine 没有这个属性 ⇒ 这条分支从来没生效，超时条目
+        #   一直留在表里（只被塞进 `_declared_offline` 挡回调）。这里把
+        #   `owner` / `owner.service` 都试一遍。
         getter = getattr(self._get_online, "__self__", None)
-        if getter is not None and hasattr(getter, "peers"):
-            getter.peers.pop(peer.ip, None)
-            return
+        for holder in (getter, getattr(getter, "service", None)):
+            peers = getattr(holder, "peers", None)
+            if isinstance(peers, dict):
+                peers.pop(peer.ip, None)
+                return
         # 兜底：直接调用引擎/服务提供的移除入口
         remover = getattr(self._get_online, "evict", None)
         if callable(remover):

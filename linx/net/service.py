@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import socket
 import threading
 import time
@@ -299,8 +300,20 @@ class LinxService:
         feiq_compat_ver: bool = True,
         group_port: Optional[int] = None,
         bind_ip: str = "",
+        quiet_discovery: Optional[bool] = None,
     ) -> None:
         self.user_name = user_name
+
+        #: ★ 1.9.76（§2.230）：True = 不广播上线/下线（测试与单机联调用）。
+        #: 默认判定：**跑在 unittest 进程里**就默认关，或用环境变量
+        #: ``LINX_NO_ANNOUNCE=1`` 强制关。真实应用不受影响。
+        if quiet_discovery is None:
+            quiet_discovery = (
+                os.environ.get("LINX_NO_ANNOUNCE", "").strip().lower()
+                not in ("", "0", "false", "no", "off")
+                or "unittest" in sys.modules
+            )
+        self._quiet_discovery = bool(quiet_discovery)
         self.host_name = host_name or _default_host_name()
         self.login_name = login_name
         self.group = group
@@ -765,14 +778,21 @@ class LinxService:
         self._local_ips.add("127.0.0.1")
         self._running = True
         self.log(f"服务已启动，端口 {self._port}，本机地址 {sorted(self._local_ips)}")
-        self.entry()
+        # ★★ 1.9.76（§2.230）：测试里起的服务**不许向真实局域网广播**。
+        #   以前每跑一次 `tests.test_loopback` / `test_engine`，这台机器就会以
+        #   夹具身份（`A` / `ha`）往 255.255.255.255 喊一次上线，退出再喊下线 ——
+        #   用户正在用的客户端就会凭空多出一个"A 用户"，随后又收到"A 下线"。
+        #   用户实测反馈："A 用户哪来的？"
+        if not self._quiet_discovery:
+            self.entry()
 
     def stop(self) -> None:
         """广播下线并关闭。"""
         if not self._running:
             return
         try:
-            self.exit_broadcast()
+            if not self._quiet_discovery:
+                self.exit_broadcast()
         except Exception:
             pass
         self._running = False
