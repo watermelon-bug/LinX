@@ -38,6 +38,7 @@ jobs:
       #   * 依赖 _ref/ 抓包样本的模块在仓库里会自动 skip
       # 这里跑"确定可重复"的那批；本地仍按 README 里给的命令全量跑。
       - name: 单元测试（稳定子集）
+        shell: bash
         env:
           QT_QPA_PLATFORM: offscreen
         run: |

@@ -4737,6 +4737,14 @@ class TestGroupShareWire187(_EngineCase):
 
     def test_engine_resolves_download_key_to_local_entry(self) -> None:
         """收到 0x9C 要能按「序号」回查到本地那一条（否则无从发送）。"""
+        # 引擎会真实检查文件是否存在；用临时真文件，别写死 Windows 路径，
+        # 否则 Linux CI 上整条都被当成"缓存失效"过滤掉。
+        tmp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp_dir.cleanup)
+        local_path = os.path.join(tmp_dir.name, "本机网络.txt")
+        with open(local_path, "w", encoding="utf-8") as fh:
+            fh.write("x" * 93)
+
         group = self._group()
         group["share_entries"] = [
             {"name": "第一个.txt", "kind": "文件", "size": "1",
@@ -4747,7 +4755,7 @@ class TestGroupShareWire187(_EngineCase):
              "path": "C:/tmp/第二个.txt"},
             {"name": "本机网络.txt", "kind": "文件", "size": "93",
              "mtime": "2014-07-09 10:24:04", "downs": "0", "from": "我",
-             "path": "D:/soft/本机网络.txt"},
+             "path": local_path},
         ]
         self.settings.chat_groups = [group]
         self.logs.clear()
@@ -4769,7 +4777,7 @@ class TestGroupShareWire187(_EngineCase):
             f"应该按序号 2 定位到第三条，实际日志：{self.logs}",
         )
         self.assertEqual(
-            calls, [(ALICE, ("D:/soft/本机网络.txt",))],
+            calls, [(ALICE, (local_path,))],
             "定位到条目后必须把**那一条的路径**交给 send_files",
         )
 
