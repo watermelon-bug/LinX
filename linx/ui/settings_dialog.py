@@ -92,18 +92,18 @@ PATH_PICK_QSS = "QPushButton { padding: 1px 6px; min-height: 18px; }"
 #: 12 页：(key, 页面标题, 导航图标, 构建方法名)
 #: 名称与顺序**照抄原版**，别改 —— 用户是对着原版一页页比的。
 NAV_PAGES: list[tuple[str, str, str, str]] = [
-    ("profile", "个人资料设置", "person", "_page_profile"),
-    ("system", "系统设置", "settings", "_page_system"),
-    ("sendrecv", "发送接收设置", "transfer", "_page_send_recv"),
-    ("group", "群设置", "users", "_page_group"),
-    ("feature", "功能设置", "bulb", "_page_feature"),
-    ("network", "网络设置", "refresh", "_page_network"),
-    ("display", "显示设置", "image", "_page_display"),
-    ("personal", "个性设置", "face", "_page_personal"),
-    ("subnet", "网段好友IP设置", "search", "_page_subnet"),
-    ("spam", "屏蔽垃圾信息设置", "eraser", "_page_spam"),
-    ("custom", "自定义信息设置", "clip", "_page_custom"),
-    ("plugin", "插件管理及设置", "help", "_page_plugin"),
+    ("profile", tr("个人资料设置"), "person", "_page_profile"),
+    ("system", tr("系统设置"), "settings", "_page_system"),
+    ("sendrecv", tr("发送接收设置"), "transfer", "_page_send_recv"),
+    ("group", tr("群设置"), "users", "_page_group"),
+    ("feature", tr("功能设置"), "bulb", "_page_feature"),
+    ("network", tr("网络设置"), "refresh", "_page_network"),
+    ("display", tr("显示设置"), "image", "_page_display"),
+    ("personal", tr("个性设置"), "face", "_page_personal"),
+    ("subnet", tr("网段好友IP设置"), "search", "_page_subnet"),
+    ("spam", tr("屏蔽垃圾信息设置"), "eraser", "_page_spam"),
+    ("custom", tr("自定义信息设置"), "clip", "_page_custom"),
+    ("plugin", tr("插件管理及设置"), "help", "_page_plugin"),
 ]
 
 
@@ -281,27 +281,27 @@ class SettingsDialog(QDialog):
         self.user_name.setPlaceholderText(
             f"留空则使用系统登录名：{self.app.settings.login_name}"
         )
-        form.addRow("用户名：", self.user_name)
-        form.addRow("", _hint("局域网里其他人看到的名字。留空会用系统登录名。"))
+        form.addRow(tr("用户名："), self.user_name)
+        form.addRow("", _hint(tr("局域网里其他人看到的名字。留空会用系统登录名。")))
 
         self.group_name = QLineEdit()
-        form.addRow("组名：", self.group_name)
-        form.addRow("", _hint("上线广播里带的分组名，对方的列表按它分组。"))
+        form.addRow(tr("组名："), self.group_name)
+        form.addRow("", _hint(tr("上线广播里带的分组名，对方的列表按它分组。")))
 
         self.signature = QLineEdit()
-        form.addRow("个性签名：", self.signature)
-        form.addRow("", _hint("显示在对方好友列表的第二行。"))
+        form.addRow(tr("个性签名："), self.signature)
+        form.addRow("", _hint(tr("显示在对方好友列表的第二行。")))
 
         self.absence = QComboBox()
         for code, label in ABSENCE_STATES.items():
             self.absence.addItem(label, code)
-        form.addRow("当前状态：", self.absence)
-        form.addRow("", _hint("状态一改就立刻广播出去。"))
+        form.addRow(tr("当前状态："), self.absence)
+        form.addRow("", _hint(tr("状态一改就立刻广播出去。")))
 
         form.addRow("", _hint(
-            "原版这一页还有「头像 / 个人形象照片 / 以下个人信息共享」（办公电话、"
+            tr("原版这一页还有「头像 / 个人形象照片 / 以下个人信息共享」（办公电话、"
             "手机、邮箱、地址、其他）。复写版目前**不发送**这类附加资料，"
-            "头像也固定为画出来的橙色小人，所以这里没有对应控件。"
+            "头像也固定为画出来的橙色小人，所以这里没有对应控件。")
         ))
         return _scrollable(page)
 
@@ -339,11 +339,11 @@ class SettingsDialog(QDialog):
 
         self.minimize_on_idle = QCheckBox(tr("程序运行过程中，占用内存自动最小化"))
         form.addRow("", self.minimize_on_idle)
-        form.addRow("", _hint("复写版暂不做内存监测，勾选仅保存。"))
+        form.addRow("", _hint(tr("复写版暂不做内存监测，勾选仅保存。")))
 
         self.auto_check_update = QCheckBox(tr("自动检查最新版本"))
         form.addRow("", self.auto_check_update)
-        form.addRow("", _hint("复写版纯局域网运行，暂不联网检查更新，勾选仅保存。"))
+        form.addRow("", _hint(tr("复写版纯局域网运行，暂不联网检查更新，勾选仅保存。")))
 
         self.auto_hide_dock = QCheckBox(tr("主面板自动停靠隐藏"))
         form.addRow("", self.auto_hide_dock)
@@ -390,7 +390,7 @@ class SettingsDialog(QDialog):
         wr.setContentsMargins(0, 0, 0, 0)
         wr.addWidget(self.work_dir, 1)
         wr.addWidget(open_dir)
-        form.addRow("设置系统工作目录：", work_row)
+        form.addRow(tr("设置系统工作目录："), work_row)
 
         # ---- 配置保存位置（注册表 / XML，复写版恒用文件）----
         cfg_row = QWidget()
@@ -401,42 +401,42 @@ class SettingsDialog(QDialog):
         cr.addWidget(self.cfg_registry)
         cr.addWidget(self.cfg_xml)
         cr.addStretch(1)
-        form.addRow("配置设置信息保存位置：", cfg_row)
-        form.addRow("", _hint("复写版统一用 JSON 配置文件保存，此处选择仅作记录。"))
+        form.addRow(tr("配置设置信息保存位置："), cfg_row)
+        form.addRow("", _hint(tr("复写版统一用 JSON 配置文件保存，此处选择仅作记录。")))
 
         self.cfg_xml_path = QLineEdit(self._settings_json_path())
         self.cfg_xml_path.setReadOnly(True)
-        form.addRow("XML配置文件保存路径：", self.cfg_xml_path)
+        form.addRow(tr("XML配置文件保存路径："), self.cfg_xml_path)
 
         # ---- 热键（截图 4 框；截图热键框与个性设置页共用同一字段）----
         self.hotkey_show_window = QLineEdit()
         self.hotkey_show_window.setToolTip(
             tr("全局热键，如 Ctrl+Alt+X；清空 = 不启用。保存后立即生效。")
         )
-        form.addRow("提取消息、打开窗口热键：", self.hotkey_show_window)
+        form.addRow(tr("提取消息、打开窗口热键："), self.hotkey_show_window)
 
         self.hotkey_boss_key = QLineEdit()
         self.hotkey_boss_key.setToolTip(
             tr("老板键：一键隐藏/显示本程序所有窗口。如 Ctrl+Alt+B；清空 = 不启用。")
         )
-        form.addRow("老板键(隐藏显示所有窗口)：", self.hotkey_boss_key)
+        form.addRow(tr("老板键(隐藏显示所有窗口)："), self.hotkey_boss_key)
 
         self.hotkey_recent = QLineEdit()
         self.hotkey_recent.setToolTip(tr("按下切换到「最近联系人」列表；清空 = 不启用。"))
-        form.addRow("最近联系人热键：", self.hotkey_recent)
+        form.addRow(tr("最近联系人热键："), self.hotkey_recent)
 
         self.system_screenshot_hotkey = QLineEdit()
         self.system_screenshot_hotkey.setReadOnly(True)
         self.system_screenshot_hotkey.setToolTip(
             tr("与「个性设置」页的截图热键是同一项，请到那一页修改。")
         )
-        form.addRow("截图热键：", self.system_screenshot_hotkey)
+        form.addRow(tr("截图热键："), self.system_screenshot_hotkey)
 
         # 非 Windows 没有 RegisterHotKey（§2.45）：这几框留着（配置还能看，
         # 换平台时不用重填），但**禁用**并说明原因 —— 否则用户改完保存、
         # 按了没反应，只会以为是软件的锅。
         if not _hotkey.supported():
-            hint = "全局热键仅 Windows 支持，当前平台不生效（配置会保留）。"
+            hint = tr("全局热键仅 Windows 支持，当前平台不生效（配置会保留）。")
             for _box in (
                 self.hotkey_show_window,
                 self.hotkey_boss_key,
@@ -479,7 +479,7 @@ class SettingsDialog(QDialog):
         self.send_with_enter = QComboBox()
         self.send_with_enter.addItem(tr("Enter 只换行，「发送」按钮或 Alt+S 发送"), False)
         self.send_with_enter.addItem(tr("Enter 直接发送，Shift+Enter 换行"), True)
-        form.addRow("发送快捷键：", self.send_with_enter)
+        form.addRow(tr("发送快捷键："), self.send_with_enter)
 
         self.close_after_send = QCheckBox(tr("发送后关闭聊天窗口"))
         form.addRow("", self.close_after_send)
@@ -492,7 +492,7 @@ class SettingsDialog(QDialog):
 
         self.notify_on_open = QCheckBox(tr("对方打开消息时通知我（已读回执）"))
         form.addRow("", self.notify_on_open)
-        form.addRow("", _hint("置 READCHECKOPT，对方读完回一条回执。部分老客户端不支持。"))
+        form.addRow("", _hint(tr("置 READCHECKOPT，对方读完回一条回执。部分老客户端不支持。")))
 
         self.download_dir = QLineEdit()
         pick = QPushButton(tr("浏览…"))
@@ -502,7 +502,7 @@ class SettingsDialog(QDialog):
         pick_layout.setContentsMargins(0, 0, 0, 0)
         pick_layout.addWidget(self.download_dir, 1)
         pick_layout.addWidget(pick)
-        form.addRow("接收目录：", pick_row)
+        form.addRow(tr("接收目录："), pick_row)
 
         # ★ 1.9.6（§2.146）：目录**存在**不等于**能写**。重装系统后这里常指着
         #   上一个用户的桌面 —— 目录还在，但 ACL 不让写，于是收图/收文件全部
@@ -516,11 +516,11 @@ class SettingsDialog(QDialog):
 
         self.auto_accept_files = QCheckBox(tr("自动接收所有文件（不弹确认框）"))
         form.addRow("", self.auto_accept_files)
-        form.addRow("", _hint("⚠ 开启后任何人都能往你机器上写文件，仅在完全可信的内网使用。"))
+        form.addRow("", _hint(tr("⚠ 开启后任何人都能往你机器上写文件，仅在完全可信的内网使用。")))
 
         self.max_concurrent = QSpinBox()
         self.max_concurrent.setRange(1, 16)
-        form.addRow("最大并发传输数：", self.max_concurrent)
+        form.addRow(tr("最大并发传输数："), self.max_concurrent)
 
         # ---- 断点续传阈值（官网:"默认文件大于 1M 时才开启，也可自定义设置"）----
         self.resume_threshold = QSpinBox()
@@ -528,11 +528,11 @@ class SettingsDialog(QDialog):
         self.resume_threshold.setSingleStep(256)
         self.resume_threshold.setSuffix(" KB")
         self.resume_threshold.setSpecialValueText("不限大小")
-        form.addRow("断点续传阈值：", self.resume_threshold)
+        form.addRow(tr("断点续传阈值："), self.resume_threshold)
         form.addRow("", _hint(
-            "超过该大小的文件才启用断点续传（原版默认 1 M）。"
+            tr("超过该大小的文件才启用断点续传（原版默认 1 M）。"
             "取消或传输中断时保留断点文件，下次收到同一文件从中断处接着传。"
-            "选「不限大小」表示所有文件都可续传。"
+            "选「不限大小」表示所有文件都可续传。")
         ))
 
         # ---- 发送限速（原版「文件传送监视」窗里的「限速值 / 应用限速值」）----
@@ -546,14 +546,14 @@ class SettingsDialog(QDialog):
             width=140,
         )
         self.send_speed_limit.valueChanged.connect(self._update_limit_hint)
-        form.addRow("发送文件网速限制：", self.send_speed_limit)
+        form.addRow(tr("发送文件网速限制："), self.send_speed_limit)
         # 这个 0-10000 是**延迟参数**，不是字节速率；不折算成人话没人知道自己
         # 限成了多少（填 2230 其实是 ~1.1 MB/s，用户会以为"1 就够快了"）。
         self.limit_hint = _hint("")
         form.addRow("", self.limit_hint)
         form.addRow("", _hint(
-            "0-10000，0 不限制，值越大速度越小（跟着原版走 —— 它不是字节速率，"
-            "而是一个延迟参数）。平时也可以直接在主菜单「文件传送监视」里改。"
+            tr("0-10000，0 不限制，值越大速度越小（跟着原版走 —— 它不是字节速率，"
+            "而是一个延迟参数）。平时也可以直接在主菜单「文件传送监视」里改。")
         ))
         self._update_limit_hint()
 
@@ -573,7 +573,7 @@ class SettingsDialog(QDialog):
         label.setText(
             f"当前等效速率约 {format_rate(limit_to_bytes_per_second(value))}"
             if value
-            else "当前不限速（全速发送）"
+            else tr("当前不限速（全速发送）")
         )
 
     # ---- 4. 群设置 ----
@@ -583,26 +583,26 @@ class SettingsDialog(QDialog):
 
         self.dedupe_by_host = QCheckBox(tr("同一台机器只显示一条（推荐）"))
         form.addRow("", self.dedupe_by_host)
-        form.addRow("", _hint("多网卡机器会对每个网卡广播一次，原版会因此重复显示同一个用户。"))
+        form.addRow("", _hint(tr("多网卡机器会对每个网卡广播一次，原版会因此重复显示同一个用户。")))
 
         self.enable_multicast = QCheckBox(tr("同时使用组播发现（224.0.0.1）"))
         form.addRow("", self.enable_multicast)
-        form.addRow("", _hint("有些交换机会拦广播但不拦组播；两个都开兼容性最好。"))
+        form.addRow("", _hint(tr("有些交换机会拦广播但不拦组播；两个都开兼容性最好。")))
 
         self.auto_group = QCheckBox(tr("我的好友组下成员自动分组"))
         form.addRow("", self.auto_group)
         form.addRow("", _hint(
-            "对应原版右键菜单里那一项。开着按对端**自己声明的组名**建子分组"
+            tr("对应原版右键菜单里那一项。开着按对端**自己声明的组名**建子分组"
             "（树就是「我的好友 → 组名 → 好友」三级）；关掉则全部平铺在「我的好友」下。\n"
-            "「把好友移动到组 / 修改组名」只改本地视图，不会动对端声明的组名。"
+            "「把好友移动到组 / 修改组名」只改本地视图，不会动对端声明的组名。")
         ))
 
         form.addRow("", _hint(
-            "原版「群设置」管的是**群组广播**（一次发给分组里的所有人）——"
+            tr("原版「群设置」管的是**群组广播**（一次发给分组里的所有人）——"
             "原版图标栏第 2 颗「创建或搜索群」和所谓的「与多人对话」窗就是它，"
             "复写版还没实现（见 README §十 的待办）。\n"
             "复写版目前的群发是**多选好友后直接发**，没有常驻的分组名单，"
-            "所以这一页只有上面几个与「谁能出现在列表里、怎么分组」有关的开关。"
+            "所以这一页只有上面几个与「谁能出现在列表里、怎么分组」有关的开关。")
         ))
         return _scrollable(page)
 
@@ -625,8 +625,8 @@ class SettingsDialog(QDialog):
         self.do_not_disturb = QCheckBox(tr("勿扰模式（不弹消息框）"))
         form.addRow("", self.do_not_disturb)
         form.addRow("", _hint(
-            "开启后收到消息不再自动弹出聊天窗、不弹提示框、不响提示音，"
-            "只在好友列表上打未读角标 —— 消息照收照存，点开就能看到。"
+            tr("开启后收到消息不再自动弹出聊天窗、不弹提示框、不响提示音，"
+            "只在好友列表上打未读角标 —— 消息照收照存，点开就能看到。")
         ))
 
         self.knock_enabled = QCheckBox(tr("允许窗口抖动"))
@@ -639,9 +639,9 @@ class SettingsDialog(QDialog):
             tr("截图热键：设置后全局生效（程序在托盘时也能按）。"
             "格式：修饰键 + 主键，如 Ctrl+Alt+A、F9")
         )
-        form.addRow("截图热键：", self.screenshot_hotkey)
+        form.addRow(tr("截图热键："), self.screenshot_hotkey)
         form.addRow("", _hint(
-            "教程方式二：「设置好截图热键后，以后只要按设置的热键即可开始截图」。"
+            tr("教程方式二：「设置好截图热键后，以后只要按设置的热键即可开始截图」。")
         ))
         if not _hotkey.supported():
             self.screenshot_hotkey.setEnabled(False)
@@ -655,9 +655,9 @@ class SettingsDialog(QDialog):
         self.screenshot_hide_delay_ms = QSpinBox()
         self.screenshot_hide_delay_ms.setRange(0, 3000)
         self.screenshot_hide_delay_ms.setSuffix(tr(" 毫秒"))
-        form.addRow("隐藏窗口等待时间：", self.screenshot_hide_delay_ms)
+        form.addRow(tr("隐藏窗口等待时间："), self.screenshot_hide_delay_ms)
         form.addRow("", _hint(
-            "教程注：「会有一个等待当前窗口隐藏的时间，这个时间是可以自定义的」。"
+            tr("教程注：「会有一个等待当前窗口隐藏的时间，这个时间是可以自定义的」。")
         ))
 
         return _scrollable(page)
@@ -680,29 +680,29 @@ class SettingsDialog(QDialog):
                 self.bind_ip.addItem(label, iface.ip)
         except Exception:                                  # noqa: BLE001
             pass
-        form.addRow("指定网卡地址：", self.bind_ip)
+        form.addRow(tr("指定网卡地址："), self.bind_ip)
         form.addRow("", _hint(
-            "多网卡机器（Hyper-V / WSL / 虚拟网卡多）时用它钉住一块，"
+            tr("多网卡机器（Hyper-V / WSL / 虚拟网卡多）时用它钉住一块，"
             "避免界面显示 APIPA（169.254.x）或消息从错误的网卡发出。"
-            "**改完下次运行才生效**（与原版一致）。"
+            "**改完下次运行才生效**（与原版一致）。")
         ))
 
         self.port = QSpinBox()
         self.port.setRange(1, 65535)
-        form.addRow("监听端口：", self.port)
+        form.addRow(tr("监听端口："), self.port)
         form.addRow("", _hint(f"标准端口是 {DEFAULT_PORT}。改端口后与用默认端口的客户端无法互相发现。"))
 
         self.refresh_interval = QSpinBox()
         self.refresh_interval.setRange(0, 600)
         self.refresh_interval.setSuffix(tr(" 秒（0 = 关闭）"))
-        form.addRow("定时重新广播：", self.refresh_interval)
-        form.addRow("", _hint("默认关闭。开启后会周期性向局域网重发上线广播，对同网段其他人略有打扰。"))
+        form.addRow(tr("定时重新广播："), self.refresh_interval)
+        form.addRow("", _hint(tr("默认关闭。开启后会周期性向局域网重发上线广播，对同网段其他人略有打扰。")))
 
         self.offline_timeout = QSpinBox()
         self.offline_timeout.setRange(30, 3600)
         self.offline_timeout.setSuffix(tr(" 秒"))
-        form.addRow("离线判定超时：", self.offline_timeout)
-        form.addRow("", _hint("对方崩溃或断网时不会发下线广播，只能靠超时清理。原版经常残留「幽灵好友」。"))
+        form.addRow(tr("离线判定超时："), self.offline_timeout)
+        form.addRow("", _hint(tr("对方崩溃或断网时不会发下线广播，只能靠超时清理。原版经常残留「幽灵好友」。")))
 
         self.ipmsg_compatible = QCheckBox(tr("兼容飞鸽传书（IPMsg）协议"))
         form.addRow("", self.ipmsg_compatible)
@@ -710,8 +710,8 @@ class SettingsDialog(QDialog):
         self.legacy_encoding = QCheckBox(tr("与老版本通信时使用 GBK 编码"))
         form.addRow("", self.legacy_encoding)
         form.addRow("", _hint(
-            "**默认必须开着**：原版（Delphi 版）用 A 版 Win32 API 拼报文，全程 GBK。"
-            "关掉它会按 UTF-8 发，对方列表里就是乱码。"
+            tr("**默认必须开着**：原版（Delphi 版）用 A 版 Win32 API 拼报文，全程 GBK。"
+            "关掉它会按 UTF-8 发，对方列表里就是乱码。")
         ))
 
         self.show_peer_version = QCheckBox(tr("在列表中显示对方版本号"))
@@ -730,25 +730,25 @@ class SettingsDialog(QDialog):
             self.skin.setItemData(
                 self.skin.count() - 1, QColor(SKINS[key].primary), Qt.DecorationRole
             )
-        form.addRow("皮肤：", self.skin)
-        form.addRow("", _hint("原版是位图皮肤；复写版用配色方案实时生成，切换立即生效。"))
+        form.addRow(tr("皮肤："), self.skin)
+        form.addRow("", _hint(tr("原版是位图皮肤；复写版用配色方案实时生成，切换立即生效。")))
 
         self.font_family = QFontComboBox()
-        form.addRow("界面字体：", self.font_family)
+        form.addRow(tr("界面字体："), self.font_family)
 
         self.font_size = QSpinBox()
         self.font_size.setRange(8, 20)
-        form.addRow("界面字号：", self.font_size)
+        form.addRow(tr("界面字号："), self.font_size)
 
         self.icon_size = QComboBox()
         for key, label in (("large", "大图标"), ("small", "小图标"), ("tree", "树形紧凑")):
             self.icon_size.addItem(label, key)
-        form.addRow("列表图标大小：", self.icon_size)
+        form.addRow(tr("列表图标大小："), self.icon_size)
 
         self.opacity = QSpinBox()
         self.opacity.setRange(40, 100)
         self.opacity.setSuffix(" %")
-        form.addRow("窗口不透明度：", self.opacity)
+        form.addRow(tr("窗口不透明度："), self.opacity)
 
         return _scrollable(page)
 
@@ -761,9 +761,9 @@ class SettingsDialog(QDialog):
         form.addRow("", self.compact_profile)
 
         form.addRow("", _hint(
-            "原版「个性设置」可以换头像、换气泡、调节消息区的文字颜色和行距。"
+            tr("原版「个性设置」可以换头像、换气泡、调节消息区的文字颜色和行距。"
             "复写版这一页目前只有「清爽资料」这一项 —— 其余选项还没做，"
-            "所以不摆空控件。"
+            "所以不摆空控件。")
         ))
         return _scrollable(page)
 
@@ -775,15 +775,15 @@ class SettingsDialog(QDialog):
         self.extra_subnets = QListWidget()
         self.extra_subnets.setObjectName("settingsList")
         self.extra_subnets.setMaximumHeight(150)
-        form.addRow("其他网段好友：", _with_buttons(
+        form.addRow(tr("其他网段好友："), _with_buttons(
             self.extra_subnets,
             ("添加地址…", self._add_subnet),
             ("移除选中", self._remove_subnet),
         ))
         form.addRow("", _hint(
-            "UDP 广播出不了路由器，跨网段时收不到对方的上线包。把**对方 IP**"
+            tr("UDP 广播出不了路由器，跨网段时收不到对方的上线包。把**对方 IP**"
             "（或对方所在的网段地址）填在这里，复写版会直接往这些地址单播一份"
-            "上线广播。对应原版「增加其他网段好友」。"
+            "上线广播。对应原版「增加其他网段好友」。")
         ))
 
         return _scrollable(page)
@@ -803,15 +803,15 @@ class SettingsDialog(QDialog):
         form.addRow("", self.use_auto_reply)
 
         self.auto_reply_text = QLineEdit()
-        form.addRow("回复内容：", self.auto_reply_text)
+        form.addRow(tr("回复内容："), self.auto_reply_text)
         form.addRow("", _hint(
-            "收到消息时自动回这一条。带自动回复标记的报文不会再触发回复，"
-            "避免两台机器互相刷屏。"
+            tr("收到消息时自动回这一条。带自动回复标记的报文不会再触发回复，"
+            "避免两台机器互相刷屏。")
         ))
 
         form.addRow("", _hint(
-            "原版这一页还有「IP 黑名单 / 关键词过滤」。复写版**没有**做名单过滤 ——"
-            "填进来的 IP 仍会出现在列表里，只是不弹提示。"
+            tr("原版这一页还有「IP 黑名单 / 关键词过滤」。复写版**没有**做名单过滤 ——"
+            "填进来的 IP 仍会出现在列表里，只是不弹提示。")
         ))
         return _scrollable(page)
 
@@ -825,9 +825,9 @@ class SettingsDialog(QDialog):
         root.setSpacing(8)
 
         root.addWidget(_hint(
-            "原版这一页编辑的是「随上线广播一起发出去的自定义字段」。"
+            tr("原版这一页编辑的是「随上线广播一起发出去的自定义字段」。"
             "复写版**不发送**自定义字段（多发的段会被原版的解析器丢掉），"
-            "所以这一页改放**设置文件的导出 / 导入** —— 换机器时靠它搬家。"
+            "所以这一页改放**设置文件的导出 / 导入** —— 换机器时靠它搬家。")
         ))
 
         row1 = QHBoxLayout()
@@ -860,8 +860,8 @@ class SettingsDialog(QDialog):
         root.setSpacing(8)
 
         root.addWidget(_hint(
-            "复写版是一个单体程序，**没有插件机制**，所以这一页不放插件列表。"
-            "作为等价物，这里放原版「插件管理」旁边那类**数据维护**动作。"
+            tr("复写版是一个单体程序，**没有插件机制**，所以这一页不放插件列表。"
+            "作为等价物，这里放原版「插件管理」旁边那类**数据维护**动作。")
         ))
 
         stats = self.app.stats()
@@ -874,10 +874,10 @@ class SettingsDialog(QDialog):
         root.addWidget(info)
 
         root.addWidget(_hint(
-            "原版把数据放在程序目录（linx\\db\\winfo.db），换目录就丢；"
+            tr("原版把数据放在程序目录（linx\\db\\winfo.db），换目录就丢；"
             "复写版默认也放在工作目录（可执行文件所在的目录），"
             "整个文件夹拷到别的机器上就能接着用；只有该目录写不进去时"
-            "（例如装在 Program Files）才回落到系统应用数据目录。"
+            "（例如装在 Program Files）才回落到系统应用数据目录。")
         ))
 
         for text, slot in (

@@ -113,7 +113,7 @@ class TrayIcon(QSystemTrayIcon):
         self._menu.addAction(act_show)
         self._menu.addSeparator()
 
-        status_menu = self._menu.addMenu("我的状态")
+        status_menu = self._menu.addMenu(tr("我的状态"))
         self._status_group = QActionGroup(status_menu)
         self._status_group.setExclusive(True)
         self._status_actions: dict[int, QAction] = {}

@@ -87,12 +87,12 @@ LOCAL_TTL_S = 5.0
 
 #: 表头 —— **原文照抄**（含第一列括号里的提示，原版就有）。
 COLUMNS = (
-    "名称(可双击打开目录)",
-    "类型",
-    "大小",
-    "修改时间",
-    "下载次数",
-    "来自于",
+    tr("名称(可双击打开目录)"),
+    tr("类型"),
+    tr("大小"),
+    tr("修改时间"),
+    tr("下载次数"),
+    tr("来自于"),
 )
 
 #: 窗口标题 —— 原版 `feiq.exe` 偏移 `0x1145602` 的原文。
@@ -491,7 +491,7 @@ class ShareSettingsDialog(QDialog):
             return
         is_dir = os.path.isdir(path)
         # 用文字标类型、不用 emoji：Linux 上缺字体时 emoji 会变成方框
-        label = "文件夹" if is_dir else "文件"
+        label = tr("文件夹") if is_dir else tr("文件")
         item = QListWidgetItem(f"[{label}] {path}")
         item.setData(Qt.UserRole, path)
         item.setToolTip(path)
@@ -1141,7 +1141,7 @@ class ShareWindow(QDialog):
             getattr(self.app.settings, "display_name", "")
             or getattr(self.app.settings, "user_name", "")
         ).strip()
-        return f"{name}（本机）" if name else "本机"
+        return f"{name}（本机）" if name else tr("本机")
 
     def _local_entries(self) -> list:
         """本机共享的清单（带 5 秒缓存）—— 根层就是**共享目录本身那一条**。
@@ -1281,12 +1281,12 @@ class ShareWindow(QDialog):
         name_item.setData(Qt.UserRole, name)
         name_item.setData(Qt.UserRole + 1, str(entry.get("ip") or ""))
         name_item.setData(Qt.UserRole + 2, str(entry.get("source") or ""))
-        name_item.setToolTip("回到上一层" if is_up else name)
+        name_item.setToolTip(tr("回到上一层") if is_up else name)
         self.table.setItem(row, 0, name_item)
 
         # ★ 1.8.43：原版这一列写「目录」，不是「文件夹」；而且**左对齐**
         #   （截图上「目录」「文件」都贴着列的左边界）
-        kind = QTableWidgetItem("目录" if is_dir else "文件")
+        kind = QTableWidgetItem(tr("目录") if is_dir else tr("文件"))
         kind.setTextAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.table.setItem(row, 1, kind)
 
@@ -1471,7 +1471,7 @@ class ShareWindow(QDialog):
                 return
             mine = self.table.rowCount()
             self._show_status(
-                "当前没有在线好友" + ("（下表只有你自己共享的）" if mine else "")
+                "当前没有在线好友" + (tr("（下表只有你自己共享的）") if mine else "")
             )
             return
         now = time.time()
@@ -1767,7 +1767,7 @@ class ShareWindow(QDialog):
         self._apply_share_items(keep)
         self._show_status(
             f"已取消共享「{name}」"
-            + (f"，还剩 {len(keep)} 项" if keep else "，现在你没有共享任何东西")
+            + (f"，还剩 {len(keep)} 项" if keep else tr("，现在你没有共享任何东西"))
         )
         return True
 
@@ -1852,7 +1852,7 @@ class ShareWindow(QDialog):
             more = f" 等 {len(entries)} 项" if len(entries) > 3 else ""
             self._show_status(
                 f"已共享 {names}{more}"
-                + ("（设了密码，对方要输对才能看）" if password else "（无需密码）")
+                + (tr("（设了密码，对方要输对才能看）") if password else tr("（无需密码）"))
                 + " —— 别人（和你自己）看到的就是这几条，文件夹双击进去看明细"
             )
         else:

@@ -271,7 +271,7 @@ class StatusDot(QWidget):
     def set_state(self, online: bool, absence: int = 0, label: str = "") -> None:
         self._online = online
         self._color = QColor(absence_color(absence) if online else "#c0c0c0")
-        self.setToolTip(label or ("在线" if online else "离线"))
+        self.setToolTip(label or (tr("在线") if online else tr("离线")))
         self.update()
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt 命名
@@ -590,8 +590,8 @@ def reveal_in_file_manager(path: str) -> None:
 
 #: 截图按钮下拉菜单的两项 —— **原版文案逐字照抄**（用户 2026-11-21 给的原版
 #: 群聊窗截图，红框里就是这两项，第一项前面打勾）。
-SCREENSHOT_HIDE_TEXT = "截图时隐藏当前窗口"
-SCREENSHOT_SHOW_TEXT = "截图时显示当前窗口"
+SCREENSHOT_HIDE_TEXT = tr("截图时隐藏当前窗口")
+SCREENSHOT_SHOW_TEXT = tr("截图时显示当前窗口")
 
 
 def build_screenshot_menu(parent, hide_now: bool, on_change) -> QMenu:

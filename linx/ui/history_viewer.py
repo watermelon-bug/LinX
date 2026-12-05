@@ -96,7 +96,7 @@ _IMAGE_MAX_W = 160
 _IMAGE_MAX_H = 120
 
 #: 左边那张表的列宽（原版实测：表宽 272，三列 101/99/69）
-_COLUMNS = (("用户名", 101), ("主机", 99), ("登录名", 70))
+_COLUMNS = ((tr("用户名"), 101), (tr("主机"), 99), (tr("登录名"), 70))
 
 
 class HistoryViewer(QDialog):
@@ -467,7 +467,7 @@ class HistoryViewer(QDialog):
                 continue
 
             cursor.insertBlock(head_block)
-            who = "我" if msg.direction == Direction.OUT else (msg.peer_name or self._peer_label())
+            who = tr("我") if msg.direction == Direction.OUT else (msg.peer_name or self._peer_label())
             cursor.insertText(f"{who} ", head_fmt)
             cursor.insertText(
                 time.strftime("%H:%M:%S", time.localtime(msg.timestamp)), time_fmt
@@ -649,7 +649,7 @@ class HistoryViewer(QDialog):
             self,
             tr("整理图像文件"),
             f"共检查 {scanned} 张图片，补回 {fixed} 个丢失的路径。"
-            + ("" if scanned else "\n（当前用户没有图片记录）"),
+            + ("" if scanned else tr("\n（当前用户没有图片记录）")),
         )
 
     def export(self) -> None:
@@ -657,7 +657,7 @@ class HistoryViewer(QDialog):
         if not self._all:
             QMessageBox.information(self, tr("导出"), tr("当前没有可导出的记录。"))
             return
-        label = self._peer_label() or "聊天记录"
+        label = self._peer_label() or tr("聊天记录")
         default = f"聊天记录-{label}-{time.strftime('%Y%m%d-%H%M')}.txt"
         target, _ = QFileDialog.getSaveFileName(
             self, "导出聊天记录", default, "文本文件 (*.txt)"

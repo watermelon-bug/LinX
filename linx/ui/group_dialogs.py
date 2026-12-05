@@ -77,41 +77,41 @@ log = logging.getLogger(__name__)
 # --------------------------------------------------------------------------
 
 #: 新建群左下角勾选框。字符串表 5701。
-TEXT_SEARCHABLE = "允许其他用户搜索群时搜索到此群"
+TEXT_SEARCHABLE = tr("允许其他用户搜索群时搜索到此群")
 
 #: 勾选框下面那段说明。注意前两个逗号是**半角**、后面的逗号是**全角** ——
 #: 原版资源里就这么混着（手打的中文），照抄。
 TEXT_SEARCHABLE_HINT_NEW = (
-    "(如果允许,群名称、群号、群主、群简介成员数将对搜索用户可见，"
+    tr("(如果允许,群名称、群号、群主、群简介成员数将对搜索用户可见，"
     "群公告不可见，对方如果搜索到此群后，可以发出加入群邀请，"
-    "您同意就可以让此用户加入群中)"
+    "您同意就可以让此用户加入群中)")
 )
 
 #: 「修改群资料」里同一段说明只有前半句，且以「群公告不可见)」收尾。
 TEXT_SEARCHABLE_HINT_EDIT = (
-    "(如果允许,群名称、群号、群主、群简介成员数将对搜索用户可见，群公告不可见)"
+    tr("(如果允许,群名称、群号、群主、群简介成员数将对搜索用户可见，群公告不可见)")
 )
 
 TEXT_OWNER_HINT_NEW = (
-    "(注:群主的权限大于管理员的权限,群主用群主密码可以重新设置或修改管理员密码)"
+    tr("(注:群主的权限大于管理员的权限,群主用群主密码可以重新设置或修改管理员密码)")
 )
 #: 「修改群资料」里少了「或修改」三个字 —— 原版两个对话框的文案**不一样**。
 TEXT_OWNER_HINT_EDIT = (
-    "(注:群主的权限大于管理员的权限,群主用群主密码可以重新设置管理员密码)"
+    tr("(注:群主的权限大于管理员的权限,群主用群主密码可以重新设置管理员密码)")
 )
-TEXT_ADMIN_HINT = "(注:管理员可以修改群资料(不能修改群主密码),增加或删除群成员)"
+TEXT_ADMIN_HINT = tr("(注:管理员可以修改群资料(不能修改群主密码),增加或删除群成员)")
 
 #: 成员表标题。原版写的是「正使用飞鸽」（飞鸽 = IPMSG），不是「未使用」。
 TEXT_MEMBER_GROUP_NEW = (
-    "群成员设置(正使用飞鸽或不允许加入群的不可见),点击列标题可排序"
+    tr("群成员设置(正使用飞鸽或不允许加入群的不可见),点击列标题可排序")
 )
 TEXT_MEMBER_NOTE_MANAGE = (
-    "注:(正使用飞鸽或已设置不允许加入群的用户不可见),点击列标题可排序"
+    tr("注:(正使用飞鸽或已设置不允许加入群的用户不可见),点击列标题可排序")
 )
 
 #: 成员表的列（原版 6 列，另有一列**勾选框**不是列，是 ListView 的
 #: ``LVS_EX_CHECKBOXES``；所以表头看到的第一个小方块其实是勾选列的表头）。
-MEMBER_COLUMNS = ["用户名", "主机", "登录名", "组名", "自定义组名", "IP地址"]
+MEMBER_COLUMNS = [tr("用户名"), tr("主机"), tr("登录名"), tr("组名"), tr("自定义组名"), tr("IP地址")]
 MEMBER_WIDTHS = [72, 96, 60, 56, 88, 95]
 
 #: 群对话框里的小输入框专用样式（§2.87）。
@@ -124,7 +124,7 @@ MEMBER_WIDTHS = [72, 96, 60, 56, 88, 95]
 SMALL_EDIT_QSS = "QLineEdit, QPlainTextEdit { padding: 0px 4px; }"
 
 #: 空群名时原版的提示（字符串表 17400，**带句号**）。
-TEXT_NEED_NAME = "您还没有输入群名称。"
+TEXT_NEED_NAME = tr("您还没有输入群名称。")
 
 
 def _label(parent: QWidget, text: str, x: int, y: int, w: int, h: int = 15) -> QLabel:
@@ -1001,9 +1001,9 @@ class ManageMembersDialog(QDialog):
         #   保持可点，点的时候把"为什么没发出"说清楚（见 `_invite`）。
         self.invite_btn.setEnabled(True)
         self.invite_btn.setToolTip(
-            "向勾选的人发送加群邀请"
+            tr("向勾选的人发送加群邀请")
             if candidates
-            else "提示：当前在线的人似乎都已在群里；勾选一个不在群里的人再发"
+            else tr("提示：当前在线的人似乎都已在群里；勾选一个不在群里的人再发")
         )
 
     def _on_ok(self) -> None:
@@ -1223,7 +1223,7 @@ def group_row(entry: dict) -> dict:
         str(item.get("kind") or "").strip() in ("目录", "文件夹")
         or bool(item.get("dir"))
     )
-    item["kind"] = "目录" if is_dir else "文件"
+    item["kind"] = tr("目录") if is_dir else tr("文件")
 
     if item.get("size_bytes") not in (None, ""):
         size = group_size_text(item.get("size_bytes"))
@@ -1275,7 +1275,7 @@ def group_share_entries(paths, owner: str) -> list[dict]:
             "name": entry["name"],
             # ★ 1.8.28：「类型」列照原版写 **目录**，不是「文件夹」；
             #   大小、时间、目录行留空规则全在 group_row() 里统一处理。
-            "kind": "目录" if entry["dir"] else "文件",
+            "kind": tr("目录") if entry["dir"] else tr("文件"),
             "size": share_mod.human_size(entry["size"]),
             "size_bytes": entry["size"],
             "mtime": time.strftime("%Y-%m-%d %H:%M:%S",
@@ -1299,7 +1299,7 @@ class GroupShareSettingsDialog(QDialog):
     当前群，落在 ``group["share_paths"]``，绝不碰 ``settings.shared_paths``。
     """
 
-    COLUMNS = ["名称", "类型", "大小", "全路径名"]
+    COLUMNS = [tr("名称"), tr("类型"), tr("大小"), tr("全路径名")]
     WIDTHS = [150, 70, 90, 440]
 
     def __init__(self, parent: Optional[QWidget], group: dict):
@@ -1430,7 +1430,7 @@ class GroupShareDialog(QDialog):
     群共享与全局「文件共享」始终两套，绝不碰 ``settings.shared_paths``。
     """
 
-    COLUMNS = ["名称(可双击打开目录)", "类型", "大小", "修改时间", "下载次数", "来自于"]
+    COLUMNS = [tr("名称(可双击打开目录)"), tr("类型"), tr("大小"), tr("修改时间"), tr("下载次数"), tr("来自于")]
     # ★★ 1.8.42（§2.131）：按 2026-11-16 原版截图重新量（左右两窗 3 倍放大
     #   后逐列读分隔线，再按 666/992 折算回 691 客户区）：
     #   名称 160、类型 52、大小 62、修改时间 129、下载次数 60、来自于 220。
@@ -1588,9 +1588,9 @@ class GroupShareDialog(QDialog):
             except Exception:                  # noqa: BLE001 - 打包版槽异常静默
                 probe = False
             self.hint.setText(
-                "还没收到原版的清单，点「刷新」向群里再问一次"
+                tr("还没收到原版的清单，点「刷新」向群里再问一次")
                 if not probe else
-                "已按原版口径问过，正在等它回清单（原版回了才会出现在这张表里）"
+                tr("已按原版口径问过，正在等它回清单（原版回了才会出现在这张表里）")
             )
             self.hint.setVisible(not remote)
         for entry in self._entries:
@@ -1637,7 +1637,7 @@ class GroupShareDialog(QDialog):
                 mtime = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(float(mtime)))
             out.append({
                 "name": str(e.get("name") or ""),
-                "kind": "目录" if is_dir else "文件",
+                "kind": tr("目录") if is_dir else tr("文件"),
                 "size_bytes": int(e.get("size") or e.get("size_bytes") or 0),
                 "mtime": str(mtime or ""),
                 "downs": str(e.get("downloads") or e.get("downs") or "0"),

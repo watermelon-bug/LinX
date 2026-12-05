@@ -867,20 +867,20 @@ class ChatWindow(QMainWindow):
         # ⚠️ **窗口抖动刻意不在这里**：它在输入框上方那一行（原版位置）且用
         # 强调色画。这一排里绝不能出现第二个抖动入口（测试钉住了这一点）。
         entries: list[tuple[str, str, object]] = [
-            ("screenshot", "截取屏幕并发送", lambda: self.screenshotRequested.emit(self.peer_ip)),
-            ("file", "发送文件（先进右下待发送队列，点「发送」才发出）", self._pick_files),
+            ("screenshot", tr("截取屏幕并发送"), lambda: self.screenshotRequested.emit(self.peer_ip)),
+            ("file", tr("发送文件（先进右下待发送队列，点「发送」才发出）"), self._pick_files),
             # ★ 第 3 颗是**原版那颗文件夹图标**的位置（§2.85）。原版点它是
             #   "看对方共享的文件"，1.6.6 及以前这里做成了「发送文件夹」——
             #   于是用户想访问别人设了密码的共享时**没有任何入口**（投诉原话：
             #   "我没有地方访问对方设了密码的共享文件夹文件"）。
             #   「发送文件夹」并不丢：右下待发送面板有「添加文件夹…」，好友
             #   右键菜单也有「发送文件夹」（peer_tree.py）。
-            ("share", "共享文件（查看对方共享的文件）", lambda: self.shareRequested.emit(self.peer_ip)),
-            ("smiley", "插入表情", self._pick_emoticon),
-            ("face", "添加自定义表情图片", self._import_faces),
-            ("clip", "复制消息区全部文字", self._copy_all),
-            ("clock", "查看完整聊天记录", self._show_full_history),
-            ("eraser", "清空当前显示（不删除已保存的记录）", self.clear_view),
+            ("share", tr("共享文件（查看对方共享的文件）"), lambda: self.shareRequested.emit(self.peer_ip)),
+            ("smiley", tr("插入表情"), self._pick_emoticon),
+            ("face", tr("添加自定义表情图片"), self._import_faces),
+            ("clip", tr("复制消息区全部文字"), self._copy_all),
+            ("clock", tr("查看完整聊天记录"), self._show_full_history),
+            ("eraser", tr("清空当前显示（不删除已保存的记录）"), self.clear_view),
         ]
 
         # ★ 图标优先用**从原版 1:1 截图抠出来的彩色位图**（§2.19 ⑦）。
@@ -1718,7 +1718,7 @@ class ChatWindow(QMainWindow):
         # tooltip 里 —— 之前放过一个 QLabel，QLabel 不换行时最小宽度=整行，
         # 会把 QSplitter 右栏压到下限（主窗"最小宽度被顶到 588px"的同类坑）。
         self.send_btn.setToolTip(
-            "发送（Enter / Alt+S）" if s.send_with_enter else "发送（Alt+S）"
+            tr("发送（Enter / Alt+S）") if s.send_with_enter else tr("发送（Alt+S）")
         )
         if hasattr(self, "send_close_action"):
             self.send_close_action.setChecked(bool(s.close_after_send))
@@ -2010,7 +2010,7 @@ class ChatWindow(QMainWindow):
             return
 
         if not text and not paths:
-            hint = "最近收到的消息没有可转发的内容"
+            hint = tr("最近收到的消息没有可转发的内容")
             if missing:
                 hint += f"（{missing} 个附件不在本地，可能还没接收）"
             self.append_system(hint + "。", kind="warn")
@@ -2018,10 +2018,10 @@ class ChatWindow(QMainWindow):
 
         if paths:
             self.sendFiles.emit(self.peer_ip, paths, text)
-            note = f"已转发最近收到的消息（{len(paths)} 个文件）"
+            note = f"tr(已转发最近收到的消息（){len(paths)}tr( 个文件）)"
         else:
             self.sendText.emit(self.peer_ip, text)
-            note = "已转发最近收到的消息"
+            note = tr("已转发最近收到的消息")
         if missing:
             note += f"；{missing} 个附件不在本地，未转发"
         self.append_system(note + "。")

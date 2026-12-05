@@ -120,7 +120,7 @@ _RIGHT_WIDTH = 177
 
 #: 用户表六列 —— 原版表头就是这六个词，逐字照抄（别把「主机」写成"机器名"、
 #: 别把「自定义组名」写成"备注"）。
-_COLUMNS = ("用户名", "主机", "登录名", "组名", "自定义组名", "IP地址")
+_COLUMNS = (tr("用户名"), tr("主机"), tr("登录名"), tr("组名"), tr("自定义组名"), tr("IP地址"))
 
 #: 六列定宽。原版每行 x=702 处有竖线、其后 703..1186 空白，据此反推列边界
 #: ``2 / 102 / 202 / 302 / 452 / 602 / 702`` ⇒ 宽 ``100/100/100/150/150/100``。
@@ -154,19 +154,19 @@ _TITLE_BASE = "与多人对话中"
 
 #: 右键用户表的菜单 —— **原版 13 项，逐字照抄**（§2.143 用户截图 2）。
 MULTI_MENU_ENTRIES = (
-    "全选",
-    "全不选",
-    "反选",
-    "锁定当前选择的用户",
-    "解除锁定选择的用户",
-    "当前锁定选择的用户置前",
-    "取消锁定选择的用户置前",
-    "显示大图标",
-    "显示小图标",
-    "文件下载监视",
-    "查看全部聊天记录",
-    "搜索",
-    "刷新",
+    tr("全选"),
+    tr("全不选"),
+    tr("反选"),
+    tr("锁定当前选择的用户"),
+    tr("解除锁定选择的用户"),
+    tr("当前锁定选择的用户置前"),
+    tr("取消锁定选择的用户置前"),
+    tr("显示大图标"),
+    tr("显示小图标"),
+    tr("文件下载监视"),
+    tr("查看全部聊天记录"),
+    tr("搜索"),
+    tr("刷新"),
 )
 
 #: 分隔线插在**这些索引之前**（原版截图：反选后、解除锁定后、取消置前后、
@@ -194,7 +194,7 @@ def _file_kind(path: str) -> str:
     if os.path.isdir(path):
         return "文件夹"
     ext = os.path.splitext(path)[1].lstrip(".").upper()
-    return f"{ext} 文件" if ext else "文件"
+    return f"{ext} 文件" if ext else tr("文件")
 
 
 def _ip_rank(ip: str) -> tuple:
@@ -575,9 +575,9 @@ class MultiChatWindow(QDialog):
         self._refresh_lock_button()
         if hasattr(self, "hint"):
             self._show_hint(
-                "回车现在是直接发送（Shift+Enter 换行）"
+                tr("回车现在是直接发送（Shift+Enter 换行）")
                 if self._lock_on()
-                else "回车现在是换行（发送请点「发送」或按 Alt+S）"
+                else tr("回车现在是换行（发送请点「发送」或按 Alt+S）")
             )
 
     def _build_foot(self) -> QWidget:
@@ -932,7 +932,7 @@ class MultiChatWindow(QDialog):
         self.file_count_label.setText(f"发送文件: {len(self._files)}")
         self.people_label.setText(f"发送人数: {len(self._selected_ips())}")
         self.people_label.setToolTip(
-            "本机不是发送对象：选中它不会计入人数，也不会真的发给自己"
+            tr("本机不是发送对象：选中它不会计入人数，也不会真的发给自己")
             if self._self_selected()
             else ""
         )
@@ -1192,7 +1192,7 @@ class MultiChatWindow(QDialog):
             self.file_icons.addItem(item)
             self._append_file_row(
                 name,
-                "文件夹" if is_dir else _file_kind(path),
+                tr("文件夹") if is_dir else _file_kind(path),
                 "" if is_dir else _human_size(os.path.getsize(path)),
                 path,
             )

@@ -58,9 +58,9 @@ _SELF_ROLE = Qt.UserRole + 5
 
 #: 原版三个固定顶层节点的名字（§2.17 从虚机原版实测）
 _FRIENDS_ROOT = "我的好友"
-_UNGROUPED_LABEL = "对方未分组好友"
-_SELF_LABEL = "自己"
-_BLOCKED_LABEL = "黑名单"
+_UNGROUPED_LABEL = tr("对方未分组好友")
+_SELF_LABEL = tr("自己")
+_BLOCKED_LABEL = tr("黑名单")
 #: 「对方未分组好友」的文字色 —— 原版实测是**青色 #007aa2**，
 #: 和其余分组的纯蓝 #0000ff 明确不同（§2.18 逐像素取样）。
 _UNGROUPED_FG = "#007aa2"
@@ -208,7 +208,7 @@ class PeerRowWidget(QWidget):
         self.dot.set_state(
             online,
             peer.absence,
-            ABSENCE_STATES.get(peer.absence, "在线") if online else "离线",
+            ABSENCE_STATES.get(peer.absence, "在线") if online else tr("离线"),
         )
 
         tips = [
@@ -217,7 +217,7 @@ class PeerRowWidget(QWidget):
             f"登录名：{peer.login_name or '-'}",
             f"分组：{peer.group or '我的好友'}",
             f"IP：{peer.ip}",
-            f"状态：{ABSENCE_STATES.get(peer.absence, '在线') if online else '离线'}",
+            f"状态：{ABSENCE_STATES.get(peer.absence, '在线') if online else tr('离线')}",
         ]
         if peer.signature:
             tips.append(f"签名：{peer.signature}")
@@ -904,7 +904,7 @@ class PeerTree(QWidget):
         # 风格设置 ▸ —— 内置皮肤列表（勾选当前；选择即换肤）
         from .theme import skin_labels
 
-        style_menu = menu.addMenu("风格设置")
+        style_menu = menu.addMenu(tr("风格设置"))
         for key, label in skin_labels():
             act = QAction(label, style_menu)
             act.setCheckable(True)
@@ -913,12 +913,12 @@ class PeerTree(QWidget):
             style_menu.addAction(act)
 
         # 皮肤颜色设置 ▸ —— 皮肤包导入/导出（官网："把皮肤颜色…做成皮肤包"）
-        skin_menu = menu.addMenu("皮肤颜色设置")
+        skin_menu = menu.addMenu(tr("皮肤颜色设置"))
         A(skin_menu, "导入皮肤包…", lambda: self.skinPackageImportRequested.emit())
         A(skin_menu, "导出皮肤包…", lambda: self.skinPackageExportRequested.emit())
 
         # 界面设置 ▸ —— 复写版可切的就是清爽资料
-        ui_menu = menu.addMenu("界面设置")
+        ui_menu = menu.addMenu(tr("界面设置"))
         compact = QAction(tr("显示清爽资料"), ui_menu)
         compact.setCheckable(True)
         # ★ 构建期的 setChecked 是**程序性赋值**，必须 blockSignals ——
@@ -996,7 +996,7 @@ class PeerTree(QWidget):
 
         # ---- 1. 发送（截图前 3 行，无省略号）----
         A(menu, "发送消息", lambda: self.chatRequested.emit(ip),
-          enabled=can_send, tip="" if can_send else "选中一个好友后才能发送")
+          enabled=can_send, tip="" if can_send else tr("选中一个好友后才能发送"))
         A(menu, "发送文件", lambda: self.sendFileRequested.emit(ip), enabled=can_send)
         A(menu, "发送文件夹", lambda: self.sendFolderRequested.emit(ip), enabled=can_send)
         A(menu, "查看他的共享文件…", lambda: self.shareRequested.emit(ip),
@@ -1042,8 +1042,8 @@ class PeerTree(QWidget):
         U(menu, "组织权限设置", "见上面的「隐身对该组成员可见」")
         A(menu, "修改组名", lambda: self.renameGroupRequested.emit(group_name),
           enabled=bool(group_name) and not is_fixed,
-          tip="" if (group_name and not is_fixed) else "选中一个分组行后才能改名")
-        sort_menu = menu.addMenu("排序")
+          tip="" if (group_name and not is_fixed) else tr("选中一个分组行后才能改名"))
+        sort_menu = menu.addMenu(tr("排序"))
         for key, label in SORT_OPTIONS:
             act = QAction(label, sort_menu)
             act.setCheckable(True)

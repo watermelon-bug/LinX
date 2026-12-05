@@ -1241,7 +1241,7 @@ def take_screenshot(parent: Optional[QWidget] = None) -> Optional[QImage]:
     state: dict[str, object] = {"image": None, "edit": False, "end": ""}
     log.info("截图：遮罩已创建（screen=%s，抓屏%s）",
              overlay._screen.name(),                      # noqa: SLF001 - 排障用
-             "失败" if overlay._full.isNull() else "成功")  # noqa: SLF001
+             tr("失败") if overlay._full.isNull() else tr("成功"))  # noqa: SLF001
 
     def _on_captured(image: QImage) -> None:
         state["image"] = image

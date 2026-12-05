@@ -136,13 +136,13 @@ _SCROLLBAR_HEIGHT = 12
 #: ⚠️ 这 6 项在原版截图里**都不带省略号**（和群聊窗左栏那张旧菜单不同，
 #: 那张带 ````…````）。抄文案要连标点一起抄，别自己补。
 GROUP_NODE_MENU_ENTRIES = (
-    "发群组消息",
-    "给群组成员发送文件",
-    "修改群组资料",
-    "成员管理",
-    "群消息设置",
+    tr("发群组消息"),
+    tr("给群组成员发送文件"),
+    tr("修改群组资料"),
+    tr("成员管理"),
+    tr("群消息设置"),
     None,
-    "退出该群",
+    tr("退出该群"),
 )
 
 #: 「群消息设置」子菜单的 5 个开关：``(配置键, 文案, 默认值)``。
@@ -1629,11 +1629,11 @@ class GroupChatWindow(QDialog):
             icons_mod.icon("lock", self.palette.text)
         )
         self.format_lock.setToolTip(
-            "回车发送：已开启（Enter 直接发送，Shift+Enter 换行）。"
-            "点击改为：Enter 只换行"
+            tr("回车发送：已开启（Enter 直接发送，Shift+Enter 换行）。"
+            "点击改为：Enter 只换行")
             if on else
-            "回车发送：已关闭（Enter 只换行；发送请点「发送(S)」或按 Alt+S）。"
-            "点击改为 Enter 直接发送"
+            tr("回车发送：已关闭（Enter 只换行；发送请点「发送(S)」或按 Alt+S）。"
+            "点击改为 Enter 直接发送")
         )
 
     def eventFilter(self, obj, event):  # noqa: N802

@@ -428,9 +428,9 @@ def message_blocks(
         #   发：「您给对方发送了一个闪屏振动。」
         stamp = time.strftime("%H:%M:%S", time.localtime(msg.timestamp or time.time()))
         text = (
-            "您给对方发送了一个闪屏振动。"
+            tr("您给对方发送了一个闪屏振动。")
             if msg.direction == Direction.OUT
-            else f"对方刚给您发送了一个闪屏振动.(时间 {stamp})"
+            else f"tr(对方刚给您发送了一个闪屏振动.(时间 ){stamp})"
         )
         out.append(
             (

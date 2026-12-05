@@ -891,10 +891,10 @@ class MainWindow(QMainWindow):
 
         self.icon_tabs: list[QToolButton] = []
         entries = [
-            ("message", "tab-contacts", "联系人", 0),
-            ("chat-group", "tab-group", "群", 1),
-            ("recent", "tab-recent", "最近联系人", 2),
-            ("globe", "tab-space", "空间", 3),
+            ("message", "tab-contacts", tr("联系人"), 0),
+            ("chat-group", "tab-group", tr("群"), 1),
+            ("recent", "tab-recent", tr("最近联系人"), 2),
+            ("globe", "tab-space", tr("空间"), 3),
         ]
         for i, (name, asset, tip, page) in enumerate(entries):
             btn = self._icon_button(
@@ -1389,7 +1389,7 @@ class MainWindow(QMainWindow):
                 return
             self.status_left.setText(
                 f"已退出群「{group.get('name', '')}」"
-                + ("" if notified else "（未能通知其他成员）")
+                + ("" if notified else tr("（未能通知其他成员）"))
             )
             win = getattr(self, "_group_window", None)
             if win is not None and getattr(win, "_group_id", "") == group_id:
@@ -1471,7 +1471,7 @@ class MainWindow(QMainWindow):
             item.setData(Qt.UserRole, ip)
             self.recent_list.addItem(item)
         if self.recent_list.count() == 0:
-            hint = QListWidgetItem("（还没有聊过天）")
+            hint = QListWidgetItem(tr("（还没有聊过天）"))
             hint.setFlags(Qt.NoItemFlags)
             self.recent_list.addItem(hint)
 
@@ -1633,23 +1633,23 @@ class MainWindow(QMainWindow):
         row.addStretch(1)
 
         top_entries = [
-            ("calendar", "bar1-1", "日历 / 提醒", self._open_calendar),
+            ("calendar", "bar1-1", tr("日历 / 提醒"), self._open_calendar),
             # 原版行1-2 就是这颗橙色文件夹。1.5.16 删的是**另一颗**同名按钮
             # 「查看用户Windows共享文件」（`ShellExecute("\\\\ip")` 走 SMB），
             # 这一颗是协议内的文件共享，跨平台、能和原版互通（§2.84）。
-            ("share", "bar1-2", "文件共享", lambda: self.open_share_window()),
-            ("log", "bar1-3", "查看日志", self._show_all_logs_menu),
-            ("globe", "bar1-4", "我的空间", self._open_space),
-            ("apps", "bar1-5", "应用管理器", self._open_app_manager),
+            ("share", "bar1-2", tr("文件共享"), lambda: self.open_share_window()),
+            ("log", "bar1-3", tr("查看日志"), self._show_all_logs_menu),
+            ("globe", "bar1-4", tr("我的空间"), self._open_space),
+            ("apps", "bar1-5", tr("应用管理器"), self._open_app_manager),
         ]
         bottom_entries = [
-            ("refresh", "bar2-1", "刷新在线列表", self._show_refresh_menu),
-            ("users", "bar2-2", "与多人对话", self._open_multi_chat),
+            ("refresh", "bar2-1", tr("刷新在线列表"), self._show_refresh_menu),
+            ("users", "bar2-2", tr("与多人对话"), self._open_multi_chat),
             # ★ 1.9.37（§2.186）用户：`主界面上设置的图标改成扳手图标`
-            ("wrench", "bar2-3", "设置（Ctrl+,）", self._open_settings),
-            ("file", "bar2-4", "查看聊天记录", lambda: self._open_history(None)),
-            ("search", "bar2-5", "查找列表中的好友", self._open_find_dialog),
-            ("help", "bar2-6", "LinX 帮助", self._about),
+            ("wrench", "bar2-3", tr("设置（Ctrl+,）"), self._open_settings),
+            ("file", "bar2-4", tr("查看聊天记录"), lambda: self._open_history(None)),
+            ("search", "bar2-5", tr("查找列表中的好友"), self._open_find_dialog),
+            ("help", "bar2-6", tr("LinX 帮助"), self._about),
         ]
 
         # 两行**各用一条 HBox**，不用网格：原版行1（5 颗）和行2（6 颗）的
@@ -1796,9 +1796,9 @@ class MainWindow(QMainWindow):
     def _show_refresh_menu(self) -> None:
         """原版底排第 2 行第 1 颗：一个 5 项的刷新菜单。"""
         menu = QMenu(self)
-        labels = ("清空用户列表刷新", "不清空用户列表刷新",
-                  "先清空刷新再不清空刷新", "试试手气刷新出更多好友",
-                  "刷新时,快速显示刷新出的好友")
+        labels = (tr("清空用户列表刷新"), tr("不清空用户列表刷新"),
+                  tr("先清空刷新再不清空刷新"), tr("试试手气刷新出更多好友"),
+                  tr("刷新时,快速显示刷新出的好友"))
         for i, text in enumerate(labels):
             act = QAction(text, menu)
             act.triggered.connect(lambda _=False: self.app.refresh())
@@ -2369,7 +2369,7 @@ class MainWindow(QMainWindow):
         if text == (self.app.settings.signature or ""):
             return
         self.app.set_signature(text)
-        self._on_log("个性签名已保存" if text else "已清空个性签名")
+        self._on_log(tr("个性签名已保存") if text else tr("已清空个性签名"))
 
     def _on_sort_changed(self, _key: str) -> None:
         self.refresh_peers()
@@ -2397,7 +2397,7 @@ class MainWindow(QMainWindow):
         )
 
         rows = [
-            ("状态", ABSENCE_STATES.get(peer.absence, "在线") if online else "离线"),
+            ("状态", ABSENCE_STATES.get(peer.absence, "在线") if online else tr("离线")),
             ("主机名", peer.host or "-"),
             ("登录名", peer.login_name or "-"),
             ("分组", peer.group or "我的好友"),
@@ -2746,7 +2746,7 @@ class MainWindow(QMainWindow):
 
     def _knock_throttled(self, ip: str) -> None:
         """抖动被限流时的提示：优先写进聊天窗消息区（原版就是一行蓝字）。"""
-        text = "您不能频繁地发送闪屏振动。"
+        text = tr("您不能频繁地发送闪屏振动。")
         win = self.chat_windows.get(ip)
         if win is None:
             # 窗口还没开：开出来再写，用户才看得见这句话（原版同样落在聊天窗里）
@@ -2985,10 +2985,10 @@ class MainWindow(QMainWindow):
             ("recent", str(getattr(s, "hotkey_recent", "") or "")),
         )
         labels = {
-            "screenshot": "截图热键",
-            "show_window": "提取消息热键",
-            "boss_key": "老板键",
-            "recent": "最近联系人热键",
+            "screenshot": tr("截图热键"),
+            "show_window": tr("提取消息热键"),
+            "boss_key": tr("老板键"),
+            "recent": tr("最近联系人热键"),
         }
         if not hotkey.supported():
             # 非 Windows：全局热键没有实现（§2.45 跨平台审计）。这里**不能再报**
@@ -3455,7 +3455,7 @@ class MainWindow(QMainWindow):
             return
 
         ok, detail = self.app.reset_all_data()
-        log.info("重置应用：%s（%s）", "成功" if ok else "有失败项", detail)
+        log.info("重置应用：%s（%s）", tr("成功") if ok else tr("有失败项"), detail)
         if not ok:
             QMessageBox.warning(
                 self, tr("重置应用"),
@@ -3548,7 +3548,7 @@ class MainWindow(QMainWindow):
             self.setWindowFlags(flags & ~Qt.WindowStaysOnTopHint)
         # 改窗口标志会让窗口隐藏，必须重新 show 一次
         self.show()
-        self._on_log(f"主窗口置前：{'开' if checked else '关'}")
+        self._on_log(f"主窗口置前：{tr('开') if checked else tr('关')}")
 
     def _toggle_auto_hide_dock(self, checked: bool) -> None:
         """气泡菜单第 2 项：主面板自动停靠隐藏。
@@ -3558,9 +3558,9 @@ class MainWindow(QMainWindow):
         """
         self.app.update_settings(auto_hide_dock=bool(checked))
         self._on_log(
-            "主面板自动停靠隐藏：开（关闭窗口将最小化到托盘）"
+            tr("主面板自动停靠隐藏：开（关闭窗口将最小化到托盘）")
             if checked
-            else "主面板自动停靠隐藏：关"
+            else tr("主面板自动停靠隐藏：关")
         )
 
     def _toggle_auto_start(self, checked: bool) -> None:
@@ -3576,7 +3576,7 @@ class MainWindow(QMainWindow):
                 "复写版跨平台运行，不直接改注册表；\n"
                 "打包版可把这个 exe 的快捷方式放进「启动」文件夹。",
             )
-        self._on_log(f"开机自动运行：{'开' if checked else '关'}")
+        self._on_log(f"开机自动运行：{tr('开') if checked else tr('关')}")
 
     def _toggle_compact_profile(self, checked: bool) -> None:
         """「显示清爽资料」：资料区只留一行状态 + 昵称，收起头像和签名。
@@ -3592,13 +3592,13 @@ class MainWindow(QMainWindow):
         # 配置**出发重建 —— 否则开了之后菜单还显示未勾选，用户再点一次
         # 想恢复，实际又触发一次开启，**永远关不回去**（§2.33 用户实测）。
         self.refresh_peers()
-        self._on_log(f"显示清爽资料：{'开' if checked else '关'}")
+        self._on_log(f"显示清爽资料：{tr('开') if checked else tr('关')}")
 
     def _toggle_show_version(self, checked: bool) -> None:
         """「好友列表中暂时显示对方版本号」——重建列表让第二行缀上 ``v<版本>``。"""
         self.app.update_settings(show_peer_version=bool(checked))
         self.refresh_peers()
-        self._on_log(f"好友列表显示对方版本号：{'开' if checked else '关'}")
+        self._on_log(f"好友列表显示对方版本号：{tr('开') if checked else tr('关')}")
 
     def _toggle_auto_group(self, checked: bool) -> None:
         """「我的好友组下成员自动分组」——决定要不要按对端声明的组名建子分组。"""
@@ -3658,7 +3658,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(dialog)
         view = QPlainTextEdit()
         view.setReadOnly(True)
-        view.setPlainText("\n".join(rows) if rows else "还没有任何好友设过备注。")
+        view.setPlainText("\n".join(rows) if rows else tr("还没有任何好友设过备注。"))
         layout.addWidget(view, 1)
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.button(QDialogButtonBox.Close).setText(tr("关闭"))
@@ -3847,7 +3847,7 @@ def _add(menu: QMenu, text: str, shortcut: Optional[str], slot, *,
     return act
 
 
-_PROTOCOL_NOTES = """\
+_PROTOCOL_NOTES = tr("""\
 邻讯 —— 协议与逆向说明
 ================================================================
 
@@ -3916,4 +3916,4 @@ SHA256：fae38c93386126f703116d9f1db1b0df67c69d6417467acb8d5c4d6ed0e3fcfc
     依赖服务端或系统级能力，本次复写聚焦"局域网即时通讯"这一核心。
   * 表情代号与图片的对应关系：代号表是编译进代码的常量，未逐条运行时验证，
     未命中的代号会原样显示（不会损坏消息）。
-"""
+""")
