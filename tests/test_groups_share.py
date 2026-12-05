@@ -162,7 +162,7 @@ class TestShareModel(unittest.TestCase):
         outside = tempfile.TemporaryDirectory()
         self.addCleanup(outside.cleanup)
         secret = os.path.join(outside.name, "secret.txt")
-        with open(secret, "w") as fh:
+        with open(secret, "w", encoding="utf-8") as fh:
             fh.write("机密")
         link = os.path.join(self.dir, "看起来正常.txt")
         try:
