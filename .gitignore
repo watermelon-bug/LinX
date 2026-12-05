@@ -1,0 +1,60 @@
+# ---- 构建产物（体积大、且含本机数据，绝不能进仓库）----
+dist*
+build_dist*
+build/
+dist/
+*.spec.bak
+*.exe
+*.dll
+*.so
+*.tar.gz
+*.zip
+*.7z
+
+# ---- 本机数据目录：聊天记录 / 配置 / 日志 / 抓包 ----
+linx.db
+linx.db-*
+settings.json
+linx.log
+linx-crash.log
+unknown_cmd/
+接收文件/
+_wheels/
+_tmp_probe_home/
+_pycache_/
+
+tools/
+
+# ---- 逆向研究素材：原版截图、原版报文原件、反汇编导出（版权与隐私双重原因）----
+_ref/
+_cap/
+research/_ref/
+feiq_intel/
+ghidra*/
+
+# ---- 内部开发日志（§2.x 证据链，含真机 MAC/主机名/内网 IP）----
+README.dev.md
+docs/DEV-NOTES.md
+.workbuddy/
+AGENTS.md
+
+# ---- 常规 ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# ---- 第三方资料 / 内部规划（原版帮助文本、功能审计、改造方案）----
+docs/feiq18-official/
+docs/feiq2013-feature-audit.md
+docs/rewrite-language-options.md
+docs/rust-port-feasibility.md
+
+# ---- 开发机专用小工具（引用原版路径 / 360 误杀恢复流程）----
+run-interop.bat
+restore_exe.cmd

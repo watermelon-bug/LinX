@@ -1,0 +1,16 @@
+# LinX 运行依赖
+#
+# 安装（国内建议走镜像）：
+#   pip install -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple/
+#
+# PySide6-Essentials 而不是完整的 PySide6：
+#   完整包会额外拉进 WebEngine / Charts / 3D 等约 300MB 用不到的东西。
+#   本项目只用到 QtCore / QtGui / QtWidgets / QtNetwork，Essentials 足够。
+#   （QtNetwork 用于将来实现"通过 HTTP 代理"等扩展，当前未强制依赖。）
+
+PySide6-Essentials>=6.8,<7
+
+# 可选依赖：
+#   psutil 用于枚举网卡与掩码，让多网段广播更准（缺省时退化为单播探测法）。
+#   如果打包体积敏感可以不装，功能仍可用。
+psutil>=5.9
