@@ -95,6 +95,7 @@ from . import tooltip as tooltip_mod
 from .tray import TrayIcon, make_app_icon, tray_available
 from .transfer_monitor import TransferMonitorDialog
 from .widgets import InitialsAvatar, StatusDot, reveal_in_file_manager
+from ..i18n import tr
 
 #: 「群」视图第一行的原文 —— 原版字符串表第 7387 行，**半角括号**，别改成全角。
 #: 它是**空群号**的哨兵行：双击它弹「新建群 / 搜索群」菜单（官方说明方式二）。
@@ -418,7 +419,7 @@ class MainWindow(QMainWindow):
                 )
                 if not ok:  # pragma: no cover - 正常不会失败，失败也不能静默
                     logging.getLogger("linx.ui").warning(
-                        "置顶设置失败（hwnd=%s，on=%s）", int(self.winId()), on
+                        tr("置顶设置失败（hwnd=%s，on=%s）"), int(self.winId()), on
                     )
                     return False
                 self._topmost = bool(on)
@@ -608,7 +609,7 @@ class MainWindow(QMainWindow):
         # （窗口 x10..51 / y38..79）；以前写 38，抠出来的框只有 ~36，
         # 明显小一圈。图形本身走 `avatar-frame` 位图（见 widgets.InitialsAvatar）。
         self.avatar = InitialsAvatar(self.app.settings.display_name, 42, framed=True)
-        self.avatar.setToolTip("我的头像")
+        self.avatar.setToolTip(tr("我的头像"))
         grid.addWidget(self.avatar, 0, 0, Qt.AlignTop | Qt.AlignLeft)
         # 点头像 = 打开设置（原版实测：弹出 535×484 的「设置」窗）
         self.avatar.mousePressEvent = self._avatar_clicked  # type: ignore[method-assign]
@@ -644,14 +645,14 @@ class MainWindow(QMainWindow):
         # 原版"在线"那一行只有 ~14px 高，QComboBox 默认 22px 会把整行顶高，
         # 连带把下面的签名推下去。
         self.status_combo.setFixedHeight(16)
-        self.status_combo.setToolTip("我的在线状态")
+        self.status_combo.setToolTip(tr("我的在线状态"))
         self.status_combo.currentIndexChanged.connect(self._on_status_combo)
         row.addWidget(self.status_combo)
 
         self.status_arrow = QLabel("▾")
         self.status_arrow.setObjectName("statusArrow")
         self.status_arrow.setFixedWidth(7)
-        self.status_arrow.setToolTip("我的在线状态")
+        self.status_arrow.setToolTip(tr("我的在线状态"))
         row.addWidget(self.status_arrow)
 
         self.me_name = QLabel()
@@ -663,10 +664,10 @@ class MainWindow(QMainWindow):
 
         self.signature_edit = QLineEdit()
         self.signature_edit.setObjectName("signatureEdit")
-        self.signature_edit.setPlaceholderText("请输入个性签名")
+        self.signature_edit.setPlaceholderText(tr("请输入个性签名"))
         # 别写"广播给所有人"：签名是搭在 SENDMSG 的扩展段里走的
         # （见 service._build_extension_segment），对方要等你发一条消息才会更新。
-        self.signature_edit.setToolTip("按回车保存个性签名（随下一条消息带给对方）")
+        self.signature_edit.setToolTip(tr("按回车保存个性签名（随下一条消息带给对方）"))
         self.signature_edit.returnPressed.connect(self._save_signature)
         column.addWidget(self.signature_edit)
         #: 上一次**由程序写进去**的签名值。
@@ -681,7 +682,7 @@ class MainWindow(QMainWindow):
         grid.setColumnStretch(1, 1)
 
         # 原版在头像正下方左对齐显示「在线数:N」（好友树里的在线人数）
-        self.online_count = QLabel("在线数:0")
+        self.online_count = QLabel(tr("在线数:0"))
         self.online_count.setObjectName("onlineCount")
         grid.addWidget(self.online_count, 1, 0, 1, 2, Qt.AlignLeft | Qt.AlignBottom)
 
@@ -692,7 +693,7 @@ class MainWindow(QMainWindow):
         if weather is not None:
             self.weather_label = QLabel()
             self.weather_label.setPixmap(weather)
-            self.weather_label.setToolTip("天气")
+            self.weather_label.setToolTip(tr("天气"))
             grid.addWidget(
                 self.weather_label, 0, 2, 2, 1,
                 Qt.AlignTop | Qt.AlignRight,
@@ -740,7 +741,7 @@ class MainWindow(QMainWindow):
         close.setObjectName("noticeClose")
         close.setAutoRaise(True)
         close.setFixedSize(10, 10)
-        close.setToolTip("关闭提示")
+        close.setToolTip(tr("关闭提示"))
         close.setIcon(icons.icon("close", self.theme.palette.notice_fg_c))
         close.setIconSize(QSize(8, 8))
         close.setCursor(Qt.PointingHandCursor)
@@ -914,7 +915,7 @@ class MainWindow(QMainWindow):
         if len(self.icon_tabs) > 1:
             self.icon_tabs[1].setMenu(self._build_group_menu())
             self.icon_tabs[1].setPopupMode(QToolButton.MenuButtonPopup)
-            self.icon_tabs[1].setToolTip("群（点右边小箭头可新建群 / 搜索群）")
+            self.icon_tabs[1].setToolTip(tr("群（点右边小箭头可新建群 / 搜索群）"))
         self._set_active_tab(0)
         return bar
 
@@ -933,13 +934,13 @@ class MainWindow(QMainWindow):
         self._set_active_tab(index)
         # 换到"联系人"以外的视图时，把搜索框的过滤规则也一起换掉
         if index == 0:
-            self.peer_tree.search.setPlaceholderText("搜索好友....")
+            self.peer_tree.search.setPlaceholderText(tr("搜索好友...."))
         elif index == 1:
-            self.peer_tree.search.setPlaceholderText("搜索群....")
+            self.peer_tree.search.setPlaceholderText(tr("搜索群...."))
         elif index == 2:
-            self.peer_tree.search.setPlaceholderText("搜索最近联系人....")
+            self.peer_tree.search.setPlaceholderText(tr("搜索最近联系人...."))
         else:
-            self.peer_tree.search.setPlaceholderText("搜索好友....")
+            self.peer_tree.search.setPlaceholderText(tr("搜索好友...."))
         if index == 2:
             self._reload_recent_view()
 
@@ -994,7 +995,7 @@ class MainWindow(QMainWindow):
         head = QListWidgetItem(GROUP_CREATE_ROW)
         head.setIcon(icons.icon("chat-group", self.theme.palette.peer_fg))
         head.setData(Qt.UserRole, "")
-        head.setToolTip("双击 = 新建群 / 搜索群（与原版同一个菜单）")
+        head.setToolTip(tr("双击 = 新建群 / 搜索群（与原版同一个菜单）"))
         self.group_list.addItem(head)
 
         expanded = self._expanded_group_ids()
@@ -1097,7 +1098,7 @@ class MainWindow(QMainWindow):
         `windowFlags()` 里有没有 `WindowStaysOnTopHint`（§2.110）。
         """
         box = QMessageBox(self)
-        box.setWindowTitle("加群邀请")
+        box.setWindowTitle(tr("加群邀请"))
         box.setIcon(QMessageBox.Question)
         box.setText(f"{sender} 邀请你加入群「{group_name}」。")
         info = [f"群号码：{invite.number}"]
@@ -1183,7 +1184,7 @@ class MainWindow(QMainWindow):
             # 本文件没有模块级 logger（别写 `log.xxx`，那会 NameError，
             # 而且只在异常分支炸 = 静默）。跟文件里其他地方保持同一写法。
             logging.getLogger("linx.ui").exception("接受加群邀请失败")
-            QMessageBox.warning(self, "加群失败", f"没能加入这个群：{exc}")
+            QMessageBox.warning(self, tr("加群失败"), f"没能加入这个群：{exc}")
             return
         # groups_changed 也会刷一次；这里再刷一次是为了让用户立刻看到新群
         self._reload_group_view()
@@ -1242,12 +1243,12 @@ class MainWindow(QMainWindow):
         建群和搜索群，没提导入导出。
         """
         menu = QMenu(self)
-        menu.addAction("新建群", self._new_group_from_main)
-        search = menu.addAction("搜索群")
+        menu.addAction(tr("新建群"), self._new_group_from_main)
+        search = menu.addAction(tr("搜索群"))
         search.setEnabled(False)
-        search.setToolTip("搜索群要连服务器，复写版没有服务器")
-        menu.addAction("导出群信息", self._export_groups)
-        menu.addAction("导入群信息", self._import_groups)
+        search.setToolTip(tr("搜索群要连服务器，复写版没有服务器"))
+        menu.addAction(tr("导出群信息"), self._export_groups)
+        menu.addAction(tr("导入群信息"), self._import_groups)
         return menu
 
     def _export_groups(self) -> None:
@@ -1262,7 +1263,7 @@ class MainWindow(QMainWindow):
 
         groups = [dict(g) for g in self.app.engine.groups()]
         if not groups:
-            QMessageBox.information(self, "导出群信息", "现在还没有群。")
+            QMessageBox.information(self, tr("导出群信息"), tr("现在还没有群。"))
             return
         path, _ = QFileDialog.getSaveFileName(
             self, "导出群信息", "群信息.json", "JSON 文件 (*.json);;所有文件 (*)"
@@ -1273,9 +1274,9 @@ class MainWindow(QMainWindow):
             with open(path, "w", encoding="utf-8") as fh:
                 json.dump(groups, fh, ensure_ascii=False, indent=2)
         except OSError as exc:
-            QMessageBox.warning(self, "导出群信息", f"写不进去：{exc}")
+            QMessageBox.warning(self, tr("导出群信息"), f"写不进去：{exc}")
             return
-        QMessageBox.information(self, "导出群信息", f"已导出 {len(groups)} 个群。")
+        QMessageBox.information(self, tr("导出群信息"), f"已导出 {len(groups)} 个群。")
 
     def _import_groups(self) -> None:
         """「导入群信息」——读回来按群号合并，同号的更新、不同号的新增。"""
@@ -1294,11 +1295,11 @@ class MainWindow(QMainWindow):
             with open(path, "r", encoding="utf-8") as fh:
                 data = json.load(fh)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "导入群信息", f"读不出来：{exc}")
+            QMessageBox.warning(self, tr("导入群信息"), f"读不出来：{exc}")
             return
         incoming = groups_mod.normalize(data if isinstance(data, list) else [])
         if not incoming:
-            QMessageBox.warning(self, "导入群信息", "这个文件里没有群。")
+            QMessageBox.warning(self, tr("导入群信息"), tr("这个文件里没有群。"))
             return
         registry = self.app.engine.groups()
         added = 0
@@ -1315,7 +1316,7 @@ class MainWindow(QMainWindow):
         self.app.update_settings(chat_groups=[dict(g) for g in registry])
         self.app.groupsChanged.emit()
         QMessageBox.information(
-            self, "导入群信息", f"新增 {added} 个群，更新 {updated} 个群。"
+            self, tr("导入群信息"), f"新增 {added} 个群，更新 {updated} 个群。"
         )
 
     def _show_group_view_menu(self, pos) -> None:
@@ -1446,7 +1447,7 @@ class MainWindow(QMainWindow):
         page = QWidget()
         lay = QVBoxLayout(page)
         lay.setContentsMargins(8, 8, 8, 8)
-        label = QLabel("空间需要连接服务器，复写版暂不支持。")
+        label = QLabel(tr("空间需要连接服务器，复写版暂不支持。"))
         label.setWordWrap(True)
         label.setObjectName("spaceHint")
         lay.addWidget(label)
@@ -1492,21 +1493,21 @@ class MainWindow(QMainWindow):
         #   「风格设置」是**皮肤列表子菜单**（与标题栏那颗 T 恤同一份条目），
         #   「皮肤颜色设置…」= 皮肤包导入/导出（在设置对话框里）。
         style = self._skin_menu(menu)
-        style.setTitle("风格设置")
+        style.setTitle(tr("风格设置"))
         menu.addMenu(style)
-        _add(menu, "皮肤颜色设置…", None, self._open_settings)
-        _add(menu, "界面设置…", None, self._open_settings)
+        _add(menu, tr("皮肤颜色设置…"), None, self._open_settings)
+        _add(menu, tr("界面设置…"), None, self._open_settings)
         menu.addSeparator()
 
-        head = QAction("图标显示设置", menu)
+        head = QAction(tr("图标显示设置"), menu)
         head.setEnabled(False)
         menu.addAction(head)
 
-        _add(menu, "显示清爽资料", None, self._toggle_compact_profile,
+        _add(menu, tr("显示清爽资料"), None, self._toggle_compact_profile,
              checkable=True, checked=bool(self.app.settings.compact_profile))
-        _add(menu, "收缩全部组成员", None, lambda: self.peer_tree.expand_all(False))
-        _add(menu, "打开全部组员", None, lambda: self.peer_tree.expand_all(True))
-        _add(menu, "查看所有备注用户信息资料", None, self._show_notes_overview)
+        _add(menu, tr("收缩全部组成员"), None, lambda: self.peer_tree.expand_all(False))
+        _add(menu, tr("打开全部组员"), None, lambda: self.peer_tree.expand_all(True))
+        _add(menu, tr("查看所有备注用户信息资料"), None, self._show_notes_overview)
         menu.addAction(
             self._disabled_action(
                 menu,
@@ -1520,37 +1521,37 @@ class MainWindow(QMainWindow):
                 menu, "对方在线发送信息查看管理", "复写版没有离线补发队列，因此没有可管理的内容"
             )
         )
-        _add(menu, "增加其他网段好友…", None, self._add_subnet)
+        _add(menu, tr("增加其他网段好友…"), None, self._add_subnet)
         self.act_show_version = _add(
-            menu, "好友列表中暂时显示对方版本号", None, self._toggle_show_version,
+            menu, tr("好友列表中暂时显示对方版本号"), None, self._toggle_show_version,
             checkable=True, checked=bool(self.app.settings.show_peer_version),
         )
-        _add(menu, "刷新", "F5", lambda: self.app.refresh())
+        _add(menu, tr("刷新"), "F5", lambda: self.app.refresh())
 
         # ---- 复写版补充：原版散落在别处 / 复写版新增的入口 ----
         menu.addSeparator()
-        _add(menu, "清空列表后刷新", None, lambda: self.app.refresh(clear=True))
-        self.act_toolbar = _add(menu, "显示图标栏", None, self._toggle_toolbar,
+        _add(menu, tr("清空列表后刷新"), None, lambda: self.app.refresh(clear=True))
+        self.act_toolbar = _add(menu, tr("显示图标栏"), None, self._toggle_toolbar,
                                 checkable=True, checked=True)
-        self.act_statusbar = _add(menu, "显示状态栏", None, self._toggle_statusbar,
+        self.act_statusbar = _add(menu, tr("显示状态栏"), None, self._toggle_statusbar,
                                   checkable=True, checked=False)
         menu.addSeparator()
-        _add(menu, "聊天记录", "Ctrl+H", lambda: self._open_history(None))
-        _add(menu, "截图并发送…", "Ctrl+Shift+S", self._screenshot_to_selected)
-        _add(menu, "添加自定义表情…", None, self._import_faces)
-        _add(menu, "表情管理（分组）…", None, self._manage_emoticons)
+        _add(menu, tr("聊天记录"), "Ctrl+H", lambda: self._open_history(None))
+        _add(menu, tr("截图并发送…"), "Ctrl+Shift+S", self._screenshot_to_selected)
+        _add(menu, tr("添加自定义表情…"), None, self._import_faces)
+        _add(menu, tr("表情管理（分组）…"), None, self._manage_emoticons)
         menu.addSeparator()
-        _add(menu, "导出皮肤包…", None, self._export_skin_package)
-        _add(menu, "导入皮肤包…", None, self._import_skin_package)
+        _add(menu, tr("导出皮肤包…"), None, self._export_skin_package)
+        _add(menu, tr("导入皮肤包…"), None, self._import_skin_package)
         menu.addSeparator()
-        _add(menu, "打开数据目录", None, self._open_data_dir)
-        _add(menu, "导出设置…", None, self._export_settings)
-        _add(menu, "导入设置…", None, self._import_settings)
-        _add(menu, "备份聊天数据…", None, self._backup_data)
-        _add(menu, "还原聊天数据…", None, self._restore_data)
+        _add(menu, tr("打开数据目录"), None, self._open_data_dir)
+        _add(menu, tr("导出设置…"), None, self._export_settings)
+        _add(menu, tr("导入设置…"), None, self._import_settings)
+        _add(menu, tr("备份聊天数据…"), None, self._backup_data)
+        _add(menu, tr("还原聊天数据…"), None, self._restore_data)
         menu.addSeparator()
-        _add(menu, "个人及系统设置…", "Ctrl+,", self._open_settings)
-        _add(menu, "关于 / 协议与逆向说明", None, self._about)
+        _add(menu, tr("个人及系统设置…"), "Ctrl+,", self._open_settings)
+        _add(menu, tr("关于 / 协议与逆向说明"), None, self._about)
         return menu
 
     @staticmethod
@@ -1617,7 +1618,7 @@ class MainWindow(QMainWindow):
         # 左下大圆钮 = 主菜单（原版那颗灰色光泽圆盘）
         self.me_button = QToolButton()
         self.me_button.setObjectName("meButton")
-        self.me_button.setToolTip("主菜单")
+        self.me_button.setToolTip(tr("主菜单"))
         self.me_button.setCursor(Qt.PointingHandCursor)
         self.me_button.setFixedSize(44, 44)
         self.me_button.setPopupMode(QToolButton.InstantPopup)
@@ -1756,7 +1757,7 @@ class MainWindow(QMainWindow):
         # 原版主菜单里「最近联系人」之后就是这一条，紧接着才是「用户状态」子菜单
         #（`feiq_intel/menus_full.json`，菜单 142）。
         self.act_dnd = _add(
-            menu, "设置成勿扰不弹消息框模式", None, self._toggle_dnd,
+            menu, tr("设置成勿扰不弹消息框模式"), None, self._toggle_dnd,
             checkable=True, checked=bool(self.app.settings.do_not_disturb),
         )
         return menu
@@ -2019,7 +2020,7 @@ class MainWindow(QMainWindow):
             action.triggered.connect(lambda _=False, k=key: self._change_skin(k))
         menu.addSeparator()
         # 皮肤包导入/导出、字体字号这些还在设置对话框里，给一条明确的入口
-        menu.addAction("更多外观设置…", self._open_settings)
+        menu.addAction(tr("更多外观设置…"), self._open_settings)
         return menu
 
     def _change_skin(self, key: str) -> None:
@@ -2082,22 +2083,22 @@ class MainWindow(QMainWindow):
         layout.addSpacing(6)
 
         row1 = QHBoxLayout()
-        self.btn_chat = QPushButton("发送消息")
+        self.btn_chat = QPushButton(tr("发送消息"))
         self.btn_chat.setObjectName("primary")
         self.btn_chat.clicked.connect(lambda: self._with_selected(self.open_chat))
         row1.addWidget(self.btn_chat)
 
-        self.btn_knock = QPushButton("窗口抖动")
+        self.btn_knock = QPushButton(tr("窗口抖动"))
         self.btn_knock.clicked.connect(lambda: self._with_selected(self._knock))
         row1.addWidget(self.btn_knock)
         layout.addLayout(row1)
 
         row2 = QHBoxLayout()
-        self.btn_file = QPushButton("发送文件")
+        self.btn_file = QPushButton(tr("发送文件"))
         self.btn_file.clicked.connect(lambda: self._with_selected(self._send_files_to))
         row2.addWidget(self.btn_file)
 
-        self.btn_history = QPushButton("聊天记录")
+        self.btn_history = QPushButton(tr("聊天记录"))
         self.btn_history.clicked.connect(lambda: self._with_selected(self._open_history))
         row2.addWidget(self.btn_history)
         layout.addLayout(row2)
@@ -2144,31 +2145,31 @@ class MainWindow(QMainWindow):
         self.main_menu = menu
 
         self.act_always_on_top = _add(
-            menu, "主窗口始终保存在其他窗口前端", None, self._toggle_always_on_top,
+            menu, tr("主窗口始终保存在其他窗口前端"), None, self._toggle_always_on_top,
             checkable=True, checked=bool(self.app.settings.always_on_top),
         )
         self.act_auto_hide = _add(
-            menu, "主面板自动停靠隐藏", None, self._toggle_auto_hide_dock,
+            menu, tr("主面板自动停靠隐藏"), None, self._toggle_auto_hide_dock,
             checkable=True, checked=bool(self.app.settings.auto_hide_dock),
         )
         self.act_auto_start = _add(
-            menu, "开机自动运行此程序", None, self._toggle_auto_start,
+            menu, tr("开机自动运行此程序"), None, self._toggle_auto_start,
             checkable=True, checked=bool(self.app.settings.auto_start),
         )
-        _add(menu, "软件联机帮助和反馈", None, self._about)
-        _add(menu, "新增功能和在线教程", None, self._about_protocol)
-        _add(menu, "查看运行日志", None, self.open_log_viewer)
+        _add(menu, tr("软件联机帮助和反馈"), None, self._about)
+        _add(menu, tr("新增功能和在线教程"), None, self._about_protocol)
+        _add(menu, tr("查看运行日志"), None, self.open_log_viewer)
 
         # ---- 复写版补充（原版这三处不在这个菜单里）----
         menu.addSeparator()
-        _add(menu, "设置…", "Ctrl+,", self._open_settings)
-        _add(menu, "聊天记录", "Ctrl+H", lambda: self._open_history(None))
+        _add(menu, tr("设置…"), "Ctrl+,", self._open_settings)
+        _add(menu, tr("聊天记录"), "Ctrl+H", lambda: self._open_history(None))
         menu.addSeparator()
         # ★ 1.9.64（§2.218）：重启 / 重置（重置会清空全部聊天记录与群信息）
-        _add(menu, "重启应用", None, self.restart_app)
-        _add(menu, "重置应用…", None, self.reset_app)
+        _add(menu, tr("重启应用"), None, self.restart_app)
+        _add(menu, tr("重置应用…"), None, self.reset_app)
         menu.addSeparator()
-        _add(menu, "退出", "Ctrl+Q", self.quit_app)
+        _add(menu, tr("退出"), "Ctrl+Q", self.quit_app)
 
         self.menu_btn.setMenu(menu)
 
@@ -2636,7 +2637,7 @@ class MainWindow(QMainWindow):
         dlg.show()
 
     def _on_error(self, text: str) -> None:
-        QMessageBox.critical(self, "出错了", text)
+        QMessageBox.critical(self, tr("出错了"), text)
 
     # ==================================================================
     # 聊天窗口
@@ -2717,7 +2718,7 @@ class MainWindow(QMainWindow):
         try:
             self.app.send_files(ip, paths, text)
         except ValueError as exc:
-            QMessageBox.warning(self, "无法发送", str(exc))
+            QMessageBox.warning(self, tr("无法发送"), str(exc))
             return
         # 主窗口不再有传输面板 —— 把该好友的聊天窗打开，
         # 进度就在那个窗口的右下「发送文件监视」里看。
@@ -2820,7 +2821,7 @@ class MainWindow(QMainWindow):
         peer = self.app.peer(ip)
         label = peer.display_name if peer else ip
         if QMessageBox.question(
-            self, "从列表移除", f"从列表中移除 {label}？\n（聊天记录会保留）"
+            self, tr("从列表移除"), f"从列表中移除 {label}？\n（聊天记录会保留）"
         ) != QMessageBox.Yes:
             return
         self.app.engine.forget_contact(ip)
@@ -2892,7 +2893,7 @@ class MainWindow(QMainWindow):
             message = f"已添加 {added} 个表情。"
             if failed:
                 message += f" {failed} 个失败!"
-            QMessageBox.information(self, "自定义表情", message)
+            QMessageBox.information(self, tr("自定义表情"), message)
 
     def _manage_emoticons(self) -> None:
         """「表情管理」：新增 / 重命名 / 删除 / 移动 / 导入 / 导出表情组。"""
@@ -2924,7 +2925,7 @@ class MainWindow(QMainWindow):
                 opacity=self.app.settings.opacity,
             )
         except OSError as exc:
-            QMessageBox.warning(self, "导出皮肤包", f"导出失败:{exc}")
+            QMessageBox.warning(self, tr("导出皮肤包"), f"导出失败:{exc}")
             return
         self._on_log(f"成功导出皮肤包! {target}")
 
@@ -2942,10 +2943,10 @@ class MainWindow(QMainWindow):
         try:
             target, raw = skin.install_skin(source)
         except skin.SkinPackageError as exc:
-            QMessageBox.warning(self, "皮肤包导入", str(exc))
+            QMessageBox.warning(self, tr("皮肤包导入"), str(exc))
             return
         except OSError as exc:
-            QMessageBox.warning(self, "皮肤包导入", f"皮肤包加载出错！{exc}")
+            QMessageBox.warning(self, tr("皮肤包导入"), f"皮肤包加载出错！{exc}")
             return
 
         self.app.update_settings(
@@ -2961,7 +2962,7 @@ class MainWindow(QMainWindow):
     def _screenshot_to_selected(self) -> None:
         ip = self.peer_tree.selected_ip()
         if not ip:
-            QMessageBox.information(self, "截图", "请先在左侧选中一个好友。")
+            QMessageBox.information(self, tr("截图"), tr("请先在左侧选中一个好友。"))
             return
         self._screenshot_to(ip)
 
@@ -3191,7 +3192,7 @@ class MainWindow(QMainWindow):
         if not path:
             path = save_image_to_temp(image)
         if not path:
-            QMessageBox.warning(self, "截图", "无法写入临时文件，截图未发送。")
+            QMessageBox.warning(self, tr("截图"), tr("无法写入临时文件，截图未发送。"))
             return
         # ★ §2.36 用户要求（也是原版行为）：截图完成 → 图片**放进聊天输入区**，
         #   用户点「发送」才真的发给对方。以前是截完立刻发出去，用户没机会
@@ -3253,7 +3254,7 @@ class MainWindow(QMainWindow):
         if not source:
             return
         if QMessageBox.question(
-            self, "确认还原", "还原会覆盖当前聊天数据，确定继续？"
+            self, tr("确认还原"), tr("还原会覆盖当前聊天数据，确定继续？")
         ) == QMessageBox.Yes:
             self.app.restore_history(source)
             self.refresh_peers()
@@ -3399,8 +3400,8 @@ class MainWindow(QMainWindow):
             log.exception("拉起新进程失败")
         if not started:
             QMessageBox.warning(
-                self, "重启应用",
-                "没能启动新进程，请手动退出后重新打开程序。",
+                self, tr("重启应用"),
+                tr("没能启动新进程，请手动退出后重新打开程序。"),
             )
             return False
         log.info("重启应用：已拉起 %s %s", program, args)
@@ -3433,8 +3434,8 @@ class MainWindow(QMainWindow):
         """
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Warning)
-        box.setWindowTitle("重置应用")
-        box.setText("确定要清空所有数据吗？此操作不可撤销。")
+        box.setWindowTitle(tr("重置应用"))
+        box.setText(tr("确定要清空所有数据吗？此操作不可撤销。"))
         box.setInformativeText(
             "将删除：\n"
             "  · 全部聊天记录（单聊 / 群聊 / 与多人对话）\n"
@@ -3457,7 +3458,7 @@ class MainWindow(QMainWindow):
         log.info("重置应用：%s（%s）", "成功" if ok else "有失败项", detail)
         if not ok:
             QMessageBox.warning(
-                self, "重置应用",
+                self, tr("重置应用"),
                 f"部分数据没能清掉：\n{detail}\n\n仍将尝试重启。",
             )
         self.restart_app()
@@ -3518,7 +3519,7 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QDialog, QPlainTextEdit, QDialogButtonBox
 
         dialog = QDialog(self)
-        dialog.setWindowTitle("协议与逆向说明")
+        dialog.setWindowTitle(tr("协议与逆向说明"))
         dialog.resize(720, 560)
         layout = QVBoxLayout(dialog)
 
@@ -3528,7 +3529,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(view, 1)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
-        buttons.button(QDialogButtonBox.Close).setText("关闭")
+        buttons.button(QDialogButtonBox.Close).setText(tr("关闭"))
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
         dialog.exec()
@@ -3652,7 +3653,7 @@ class MainWindow(QMainWindow):
             if peer.note
         ]
         dialog = QDialog(self)
-        dialog.setWindowTitle("查看所有备注用户信息资料")
+        dialog.setWindowTitle(tr("查看所有备注用户信息资料"))
         dialog.resize(460, 320)
         layout = QVBoxLayout(dialog)
         view = QPlainTextEdit()
@@ -3660,7 +3661,7 @@ class MainWindow(QMainWindow):
         view.setPlainText("\n".join(rows) if rows else "还没有任何好友设过备注。")
         layout.addWidget(view, 1)
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
-        buttons.button(QDialogButtonBox.Close).setText("关闭")
+        buttons.button(QDialogButtonBox.Close).setText(tr("关闭"))
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
         dialog.exec()
@@ -3756,7 +3757,7 @@ class FindPeerDialog(QDialog):
 
     def __init__(self, window: "MainWindow", parent: Optional[QWidget] = None):
         super().__init__(parent or window)
-        self.setWindowTitle("查找列表中的好友")
+        self.setWindowTitle(tr("查找列表中的好友"))
         self._window = window
         self.setFixedSize(310, 120)
 
@@ -3765,18 +3766,18 @@ class FindPeerDialog(QDialog):
         outer.setSpacing(6)
 
         row1 = QHBoxLayout()
-        row1.addWidget(QLabel("查找内容:"))
+        row1.addWidget(QLabel(tr("查找内容:")))
         self.query = QComboBox()
         self.query.setEditable(True)
         self.query.setMinimumWidth(120)
         row1.addWidget(self.query, 1)
-        find = QPushButton("查找")
+        find = QPushButton(tr("查找"))
         find.clicked.connect(self._do_find)
         row1.addWidget(find)
         outer.addLayout(row1)
 
         row2 = QHBoxLayout()
-        row2.addWidget(QLabel("查找项:"))
+        row2.addWidget(QLabel(tr("查找项:")))
         self.fields: dict[str, QCheckBox] = {}
         for name in ("用户名", "主机名", "组名", "IP地址", "登录名"):
             box = QCheckBox(name)
@@ -3785,7 +3786,7 @@ class FindPeerDialog(QDialog):
             self.fields[name] = box
             row2.addWidget(box)
         row2.addStretch(1)
-        close = QPushButton("关闭")
+        close = QPushButton(tr("关闭"))
         close.setObjectName("chatAction")
         close.clicked.connect(self.close)
         row2.addWidget(close)

@@ -387,6 +387,9 @@ class Settings:
     """自动检查最新版本（复写版暂不联网检查，仅存配置）"""
     no_dock_bottom: bool = False
     """主面板不自动停靠在下方"""
+
+    language: str = "zh"
+    """界面语言（§2.232）：``zh`` / ``en``。默认中文 —— **中文模式与改造前逐字一致**。"""
     cfg_store: str = "xml"
     """配置设置信息保存位置：registry / xml（复写版恒用 JSON 文件，仅存配置）"""
     hotkey_show_window: str = "Ctrl+Alt+X"

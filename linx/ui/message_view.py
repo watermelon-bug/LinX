@@ -65,6 +65,7 @@ from ..protocol.inline_image import split_marker
 from . import rich_text as rich
 from .theme import Palette, _shade, content_font
 from .widgets import reveal_in_file_manager
+from ..i18n import tr
 
 log = logging.getLogger("linx.ui.message_view")
 
@@ -965,11 +966,11 @@ class MessageView(QTextBrowser):
         """
         path = self._image_paths.get(uid)
         if not path:
-            log.warning("消息 %s 标了图片但没有本地路径，退化成文件链接", uid[:8])
+            log.warning(tr("消息 %s 标了图片但没有本地路径，退化成文件链接"), uid[:8])
             return False
         image = self.image_bitmap(uid)
         if image.isNull():
-            log.warning("图片解不出位图，退化成文件链接：%s", path)
+            log.warning(tr("图片解不出位图，退化成文件链接：%s"), path)
             return False
         image = self.fit_image_width(image)
         self.document().addResource(
@@ -1308,7 +1309,7 @@ class MessageView(QTextBrowser):
         """永久删除前的确认。抽成方法是为了测试能替换掉（离屏测试不能弹模态框）。"""
         answer = QMessageBox.question(
             self.window(),
-            "永久删除",
+            tr("永久删除"),
             f"确定永久删除吗？此操作不可恢复。\n\n{path}",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,

@@ -98,6 +98,7 @@ from .history_viewer import HistoryViewer
 from .share_window import ShareTable
 from .theme import Palette, get_palette
 from .widgets import EmoticonPicker, paths_from_mime
+from ..i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -484,12 +485,12 @@ class MultiChatWindow(QDialog):
             self._tool_buttons.append(button)
             return button
 
-        _add("font", "设置正文字体与字号", self._pick_font)
-        _add("smiley", "插入表情", self._pick_emoticon)
+        _add("font", tr("设置正文字体与字号"), self._pick_font)
+        _add("smiley", tr("插入表情"), self._pick_emoticon)
         # ★ 1.9.32（§2.175）用户：截图图标换成**剪刀**，而且▾是**单独一颗**
         #   小箭头（原版不是从图标里切一块）。三个聊天窗（单聊 / 群聊 / 这里）
         #   形态一致 —— 这扇窗以前连下拉菜单都没有。
-        self.shot_btn = _add("scissors", "截取屏幕（截完先存着，点「发送」才发）",
+        self.shot_btn = _add("scissors", tr("截取屏幕（截完先存着，点「发送」才发）"),
                              self._pick_screenshot)
         lay.removeWidget(self.shot_btn)
         shot_box = QWidget()
@@ -505,7 +506,7 @@ class MultiChatWindow(QDialog):
         self.shot_arrow.setFixedSize(10, 22)
         self.shot_arrow.setIconSize(QSize(10, 10))
         self.shot_arrow.setIcon(icons_mod.icon("caret-down", self.palette.text))
-        self.shot_arrow.setToolTip("截图选项：截图时隐藏 / 显示当前窗口")
+        self.shot_arrow.setToolTip(tr("截图选项：截图时隐藏 / 显示当前窗口"))
         # ★ 不挂 setMenu（§2.177，理由见单聊窗同处）—— Qt 会多画一个系统小三角
         #   并把 14px 图标压到 ~9px。
         self._build_screenshot_menu()
@@ -518,11 +519,11 @@ class MultiChatWindow(QDialog):
         #   「添加自定义表情」没丢：第 2 颗「插入表情」面板里有「表情管理…」，
         #   自定义表情在那里导入（这颗以前是"选图入库当表情"，跟"把这张图
         #   发给选中的人"是两件事）。
-        _add("image", "发送图片（选好后放进输入区，点「发送」发出去）",
+        _add("image", tr("发送图片（选好后放进输入区，点「发送」发出去）"),
              self._pick_image)
-        _add("pen", "设置文字颜色", self._pick_color)
-        _add("clock", "查看聊天记录", self._open_history)
-        _add("clip", "复制输入框文字", self._copy_all)
+        _add("pen", tr("设置文字颜色"), self._pick_color)
+        _add("clock", tr("查看聊天记录"), self._open_history)
+        _add("clip", tr("复制输入框文字"), self._copy_all)
 
         lay.addStretch(1)
 
@@ -551,16 +552,16 @@ class MultiChatWindow(QDialog):
                 icons_mod.icon("unlock", "#2e9e4f", hover_color="#1f7a3a")
             )
             self.lock_btn.setToolTip(
-                "回车发送：已开启（Enter 直接发送，Shift+Enter 换行）。"
-                "点击改为：Enter 只换行"
+                tr("回车发送：已开启（Enter 直接发送，Shift+Enter 换行）。"
+                "点击改为：Enter 只换行")
             )
         else:
             self.lock_btn.setIcon(
                 icons_mod.icon("lock", "#8a8a8a", hover_color="#5a5a5a")
             )
             self.lock_btn.setToolTip(
-                "回车发送：已关闭（Enter 只换行，发送用「发送」按钮或 Alt+S）。"
-                "点击改为：Enter 直接发送"
+                tr("回车发送：已关闭（Enter 只换行，发送用「发送」按钮或 Alt+S）。"
+                "点击改为：Enter 直接发送")
             )
 
     def _toggle_send_with_enter(self) -> None:
@@ -609,10 +610,10 @@ class MultiChatWindow(QDialog):
         self.hint.setObjectName("multiHint")
         lay.addWidget(self.hint, 1)
 
-        self.close_btn = QPushButton("关闭(&C)")
+        self.close_btn = QPushButton(tr("关闭(&C)"))
         self.close_btn.setObjectName("chatAction")
         self.close_btn.setMinimumWidth(50)        # §2.62 原版实测 50px
-        self.close_btn.setToolTip("关闭这个窗口")
+        self.close_btn.setToolTip(tr("关闭这个窗口"))
         self.close_btn.clicked.connect(self.close)
         lay.addWidget(self.close_btn)
 
@@ -620,12 +621,12 @@ class MultiChatWindow(QDialog):
         # 用 QToolButton 是因为只有它有 MenuButtonPopup（QPushButton 没有）。
         self.send_btn = QToolButton()
         self.send_btn.setObjectName("chatAction")
-        self.send_btn.setText("发送(&S)")
+        self.send_btn.setText(tr("发送(&S)"))
         self.send_btn.setToolButtonStyle(Qt.ToolButtonTextOnly)
         self.send_btn.setMinimumWidth(68)         # §2.62 原版实测 68px（含箭头）
         self.send_btn.setPopupMode(QToolButton.MenuButtonPopup)
         menu = QMenu(self.send_btn)
-        close_action = menu.addAction("发送并关闭窗口")
+        close_action = menu.addAction(tr("发送并关闭窗口"))
         close_action.triggered.connect(self._on_send_and_close)
         self.send_btn.setMenu(menu)
         # ★ 别用 setDefaultAction：带 action 的 QToolButton 会按 action 的图标/
@@ -659,13 +660,13 @@ class MultiChatWindow(QDialog):
         lay.setContentsMargins(4, 4, 2, 2)
         lay.setSpacing(0)
 
-        tip = QLabel("发送资料(按Ctrl,Shift键多选)")
+        tip = QLabel(tr("发送资料(按Ctrl,Shift键多选)"))
         tip.setObjectName("multiTip")
         lay.addWidget(tip)
 
-        self.online_label = QLabel("在线人数: 0")
-        self.file_count_label = QLabel("发送文件: 0")
-        self.people_label = QLabel("发送人数: 0")
+        self.online_label = QLabel(tr("在线人数: 0"))
+        self.file_count_label = QLabel(tr("发送文件: 0"))
+        self.people_label = QLabel(tr("发送人数: 0"))
         for label in (self.online_label, self.file_count_label, self.people_label):
             label.setObjectName("multiCount")
             lay.addWidget(label)
@@ -681,7 +682,7 @@ class MultiChatWindow(QDialog):
         self.file_icons.setGridSize(QSize(56, 52))
         self.file_icons.setWordWrap(True)
         self.file_icons.setSelectionMode(QAbstractItemView.ExtendedSelection)
-        self.file_icons.setToolTip("把文件或文件夹拖到这里")
+        self.file_icons.setToolTip(tr("把文件或文件夹拖到这里"))
         self.file_icons.setAcceptDrops(True)
         self.file_icons.installEventFilter(self)
         lay.addWidget(self.file_icons, 1)
@@ -700,28 +701,28 @@ class MultiChatWindow(QDialog):
         #    放大截图确认：`发送文件` 没有边框、`监视`/`目录`/`文件`/`取消`
         #    都有灰边框）。上一版把它们错并成一颗「发送文件监视」按钮，用户
         #    原话：``右边的发送文件是个标签，监视是个按钮，你做成了个啥``。
-        self.send_file_label = QLabel("发送文件")
+        self.send_file_label = QLabel(tr("发送文件"))
         self.send_file_label.setObjectName("multiSendFileLabel")
         self.send_file_label.setFixedWidth(metrics.horizontalAdvance("发送文件") + 2)
         row.addWidget(self.send_file_label)
 
         # 「监视」= 下面那张表改看**发出方向**的传输进度（可观测量，非装饰）。
-        self.watch_btn = QPushButton("监视")
+        self.watch_btn = QPushButton(tr("监视"))
         self.watch_btn.setCheckable(True)
-        self.watch_btn.setToolTip("勾上之后下面显示正在发出的文件进度")
+        self.watch_btn.setToolTip(tr("勾上之后下面显示正在发出的文件进度"))
         self.watch_btn.toggled.connect(self._on_watch_send)
         row.addWidget(self.watch_btn)
 
-        self.directory_btn = QPushButton("目录")
+        self.directory_btn = QPushButton(tr("目录"))
         self.directory_btn.clicked.connect(self._pick_folder)
         row.addWidget(self.directory_btn)
 
-        self.file_btn = QPushButton("文件")
+        self.file_btn = QPushButton(tr("文件"))
         self.file_btn.clicked.connect(self._pick_files)
         row.addWidget(self.file_btn)
 
-        self.cancel_btn = QPushButton("取消")
-        self.cancel_btn.setToolTip("清空右边这批待发资料")
+        self.cancel_btn = QPushButton(tr("取消"))
+        self.cancel_btn.setToolTip(tr("清空右边这批待发资料"))
         self.cancel_btn.clicked.connect(self.clear_files)
         row.addWidget(self.cancel_btn)
         # ★ 顺序：先压 padding 再定宽/定高（`setStyleSheet` 会重新 polish，§2.139）

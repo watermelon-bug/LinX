@@ -45,6 +45,7 @@ from ..net.transfer import (
 )
 from .theme import Palette
 from .widgets import make_number_spin
+from ..i18n import tr
 
 #: 表格列（原版截图逐列照抄）
 MONITOR_COLUMNS = ["序号", "文件", "大小", "进度状态", "发送用户", "发送时间"]
@@ -151,7 +152,7 @@ class TransferMonitorDialog(QDialog):
         self.limit_state.setObjectName("limitState")
         self.limit_state.setMinimumWidth(120)
         self.limit_state.setToolTip(
-            "当前生效的等效发送速率（按每秒能发出的字节数折算）"
+            tr("当前生效的等效发送速率（按每秒能发出的字节数折算）")
         )
         bar.addWidget(self.limit_state)
 
@@ -161,22 +162,22 @@ class TransferMonitorDialog(QDialog):
         self.limit_spin.setValue(int(getattr(app, "send_speed_limit", 0) or 0))
         self._show_limit_state(self.limit_spin.value())
 
-        self.apply_btn = QPushButton("应用限速值")
+        self.apply_btn = QPushButton(tr("应用限速值"))
         self.apply_btn.setToolTip(LIMIT_LABEL)
         self.apply_btn.clicked.connect(self._apply_limit)
         bar.addWidget(self.apply_btn)
 
-        self.delete_btn = QPushButton("删除")
-        self.delete_btn.setToolTip("从列表里移除选中的传输记录")
+        self.delete_btn = QPushButton(tr("删除"))
+        self.delete_btn.setToolTip(tr("从列表里移除选中的传输记录"))
         self.delete_btn.clicked.connect(self._delete_selected)
         bar.addWidget(self.delete_btn)
 
-        self.resend_btn = QPushButton("重新发送选择的文件")
-        self.resend_btn.setToolTip("把选中的发送任务重新发给对方")
+        self.resend_btn = QPushButton(tr("重新发送选择的文件"))
+        self.resend_btn.setToolTip(tr("把选中的发送任务重新发给对方"))
         self.resend_btn.clicked.connect(self._resend_selected)
         bar.addWidget(self.resend_btn)
 
-        self.close_btn = QPushButton("关闭")
+        self.close_btn = QPushButton(tr("关闭"))
         self.close_btn.clicked.connect(self.close)
         bar.addWidget(self.close_btn)
         root.addLayout(bar)

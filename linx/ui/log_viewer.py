@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QVBoxLayout,
 )
+from ..i18n import tr
 
 #: 一次最多显示多少行（日志文件可能很大，只取尾部）
 _TAIL_LINES = 400
@@ -37,7 +38,7 @@ class LogViewer(QDialog):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("运行日志")
+        self.setWindowTitle(tr("运行日志"))
         self.resize(760, 460)
         self.setWindowFlags(
             self.windowFlags()
@@ -65,16 +66,16 @@ class LogViewer(QDialog):
 
         bar = QHBoxLayout()
         bar.addStretch(1)
-        refresh = QPushButton("刷新")
+        refresh = QPushButton(tr("刷新"))
         refresh.clicked.connect(self.reload)
         bar.addWidget(refresh)
-        copy_all = QPushButton("复制全部")
+        copy_all = QPushButton(tr("复制全部"))
         copy_all.clicked.connect(self._copy_all)
         bar.addWidget(copy_all)
-        open_dir = QPushButton("打开日志文件夹")
+        open_dir = QPushButton(tr("打开日志文件夹"))
         open_dir.clicked.connect(self._open_dir)
         bar.addWidget(open_dir)
-        close = QPushButton("关闭")
+        close = QPushButton(tr("关闭"))
         close.clicked.connect(self.close)
         bar.addWidget(close)
         root.addLayout(bar)

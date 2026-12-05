@@ -58,3 +58,6 @@ docs/rust-port-feasibility.md
 # ---- 开发机专用小工具（引用原版路径 / 360 误杀恢复流程）----
 run-interop.bat
 restore_exe.cmd
+
+# ---- 本地快照（还原点，不入库）----
+_backup/

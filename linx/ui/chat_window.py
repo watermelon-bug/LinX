@@ -99,6 +99,7 @@ from .message_menu import (
 from .theme import Palette, content_font
 from .transfer_panel import TransferPanel
 from .widgets import EmoticonPicker, InitialsAvatar, paths_from_mime
+from ..i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -274,7 +275,7 @@ class ChatInput(QTextEdit):
 
         path = save_image_to_temp(image, prefix="粘贴")
         if not path:
-            log.warning("粘贴图片：PNG 写不进临时目录，已忽略这次粘贴")
+            log.warning(tr("粘贴图片：PNG 写不进临时目录，已忽略这次粘贴"))
             return
         thumb = image
         if thumb.width() > self.THUMB_WIDTH:
@@ -426,7 +427,7 @@ class ChatTitleBar(QFrame):
         row.addWidget(self.title_label, 0, Qt.AlignTop | Qt.AlignLeft)
         row.addStretch(1)
 
-        self.fold_btn = self._button("win-fold", "收起 / 展开右侧栏", window.toggle_side_panel)
+        self.fold_btn = self._button("win-fold", tr("收起 / 展开右侧栏"), window.toggle_side_panel)
         # ★ 优先用原版位图（§2.26 从用户提供的 1:1 截图抠出）：原版这颗是
         #   「白框 + 白色实心▼」的图钉样子，自绘线稿一眼就能看出不是原版。
         pin = icons.bitmap("title-pin")
@@ -436,15 +437,15 @@ class ChatTitleBar(QFrame):
         row.addWidget(self.fold_btn, 0, Qt.AlignVCenter)
         row.addWidget(self._separator(), 0, Qt.AlignVCenter)
 
-        self.min_btn = self._button("win-min", "最小化", window.showMinimized)
+        self.min_btn = self._button("win-min", tr("最小化"), window.showMinimized)
         row.addWidget(self.min_btn, 0, Qt.AlignVCenter)
         row.addWidget(self._separator(), 0, Qt.AlignVCenter)
 
-        self.max_btn = self._button("win-max", "最大化 / 还原", self._toggle_max)
+        self.max_btn = self._button("win-max", tr("最大化 / 还原"), self._toggle_max)
         row.addWidget(self.max_btn, 0, Qt.AlignVCenter)
         row.addWidget(self._separator(), 0, Qt.AlignVCenter)
 
-        self.close_btn = self._button("close", "关闭", window.close)
+        self.close_btn = self._button("close", tr("关闭"), window.close)
         row.addWidget(self.close_btn, 0, Qt.AlignVCenter)
 
     # ---- 装配小工具 ----
@@ -1064,7 +1065,7 @@ class ChatWindow(QMainWindow):
         self.panel_toggle_btn = QToolButton()
         self.panel_toggle_btn.setAutoRaise(True)
         self.panel_toggle_btn.setCursor(Qt.PointingHandCursor)
-        self.panel_toggle_btn.setToolTip("收起右侧栏")
+        self.panel_toggle_btn.setToolTip(tr("收起右侧栏"))
         toggle_px = icons.bitmap("panel-toggle")
         if toggle_px is not None:
             self.panel_toggle_btn.setIcon(QIcon(toggle_px))
@@ -1120,7 +1121,7 @@ class ChatWindow(QMainWindow):
         self.photo_btn = QToolButton()
         self.photo_btn.setAutoRaise(True)
         self.photo_btn.setToolButtonStyle(Qt.ToolButtonTextOnly)
-        self.photo_btn.setText("对方形象照片")
+        self.photo_btn.setText(tr("对方形象照片"))
         # 原版：文字粗体黑字；padding 压到 2/0 —— 全局 QToolButton 的 4px
         # 会把这一行往下顶 2px。
         self.photo_btn.setStyleSheet(
@@ -1135,7 +1136,7 @@ class ChatWindow(QMainWindow):
         self.photo_arrow.setAutoRaise(True)
         self.photo_arrow.setFixedSize(14, 16)
         self.photo_arrow.setCursor(Qt.PointingHandCursor)
-        self.photo_arrow.setToolTip("展开 / 收起对方形象照片")
+        self.photo_arrow.setToolTip(tr("展开 / 收起对方形象照片"))
         # 原版那颗就是一个**蓝色实心▼**（不是细线 chevron）。用字符画最省事：
         # 颜色随皮肤走，展开时换 ▲，也不用再维护一张小位图。
         # ⚠️ 必须把 padding 归零 —— 全局 QSS 的 `QToolButton{padding:4px 8px}`
@@ -1183,7 +1184,7 @@ class ChatWindow(QMainWindow):
         if self._is_self_chat():
             settings = self.app.settings
             host = self._self_host() or "-"
-            self.peer_info_title.setText("我的资料")
+            self.peer_info_title.setText(tr("我的资料"))
             self.peer_info_body.setText(
                 self._peer_info_html(
                     f"用户名:{settings.display_name or '-'}<br/>"
@@ -1511,9 +1512,9 @@ class ChatWindow(QMainWindow):
             bar.addWidget(btn)
             return btn
 
-        _add("font", "设置正文字体与字号", self._pick_font,
+        _add("font", tr("设置正文字体与字号"), self._pick_font,
              attr="font_btn", bitmap="chat-input-1")
-        _add("smiley", "插入表情", self._pick_emoticon, bitmap="chat-input-2")
+        _add("smiley", tr("插入表情"), self._pick_emoticon, bitmap="chat-input-2")
         # ★ 1.9.32（§2.175）用户两条：
         #   ① `现有的各种聊天窗的截图图标能换成一把剪刀吗？`
         #   ② `这个选项不是在原截图图标上分出一部分实现的，是单独的一个下拉箭头。`
@@ -1524,7 +1525,7 @@ class ChatWindow(QMainWindow):
         self._shot_menu = ui_widgets.build_screenshot_menu(
             self, self._screenshot_hide_window(), self._set_screenshot_hide
         )
-        self.shot_btn = _add("scissors", "截取屏幕（截完放进输入区待发送）",
+        self.shot_btn = _add("scissors", tr("截取屏幕（截完放进输入区待发送）"),
                              self._pick_screenshot)
         # ``_add`` 已经把它塞进 bar 了，这里挪进"图标 + 箭头"那个小盒子里
         bar.removeWidget(self.shot_btn)
@@ -1546,7 +1547,7 @@ class ChatWindow(QMainWindow):
         #   已同步改成 ``border: none``（只留 hover 底色）。
         self.shot_arrow.setFixedSize(10, 22)
         self.shot_arrow.setIconSize(QSize(10, 10))
-        self.shot_arrow.setToolTip("截图选项：截图时隐藏 / 显示当前窗口")
+        self.shot_arrow.setToolTip(tr("截图选项：截图时隐藏 / 显示当前窗口"))
         # ★★ 1.9.33（§2.177）**不挂** ``setMenu`` + ``InstantPopup``：
         #   Qt 会把按钮当 ToolButtonHasMenu，在右下角再画一枚系统小三角，而且
         #   要占内容区 —— 实测 18×22 里 14px 的自绘 ▾ 被压成 ~9px，底下多一块
@@ -1562,15 +1563,15 @@ class ChatWindow(QMainWindow):
         #   跟"把这张图发给对方"是两件事。现在接发送图片，与截图 / 粘贴同一条路
         #   （只放进输入区待发送）。「添加自定义表情」没丢：右键菜单里有，
         #   表情选择器里的「表情管理…」也能导入。
-        _add("image", "发送图片（选好后放进输入区，点「发送」发出去）",
+        _add("image", tr("发送图片（选好后放进输入区，点「发送」发出去）"),
              self._pick_image, attr="image_btn", bitmap="chat-input-4")
         # 画笔 = 文字颜色。图标本身要反映当前选中的颜色，所以单独刷新、不进通用表。
         self._text_color = QColor(self.palette.text)
-        self.color_btn = _add("pen", "设置文字颜色", self._pick_color,
+        self.color_btn = _add("pen", tr("设置文字颜色"), self._pick_color,
                               track=False, bitmap="chat-input-5")
-        _add("clock", "查看完整聊天记录", self._show_full_history,
+        _add("clock", tr("查看完整聊天记录"), self._show_full_history,
              bitmap="chat-input-6")
-        _add("clip", "复制消息区全部文字", self._copy_all, bitmap="chat-input-7")
+        _add("clip", tr("复制消息区全部文字"), self._copy_all, bitmap="chat-input-7")
 
         # 窗口抖动：强调色 + 醒目位置（用户明确反馈过"找不到"）
         self.knock_btn = QToolButton()
@@ -1580,11 +1581,11 @@ class ChatWindow(QMainWindow):
         # 22px 按钮里给到 20px：这张表情图本身内容密（脸 + 一圈波浪线），
         # 17px 会糊成一团浅紫，20px 还能看出眼睛和嘴。
         self.knock_btn.setIconSize(QSize(20, 20))
-        self.knock_action = QAction(self._knock_icon(), "窗口抖动", self)
-        self.knock_action.setToolTip("发送窗口抖动（抖一下对方的聊天窗口）")
+        self.knock_action = QAction(self._knock_icon(), tr("窗口抖动"), self)
+        self.knock_action.setToolTip(tr("发送窗口抖动（抖一下对方的聊天窗口）"))
         self.knock_action.triggered.connect(lambda: self.knock.emit(self.peer_ip))
         self.knock_btn.setDefaultAction(self.knock_action)
-        self.knock_btn.setToolTip("发送窗口抖动（抖一下对方的聊天窗口）")
+        self.knock_btn.setToolTip(tr("发送窗口抖动（抖一下对方的聊天窗口）"))
         bar.addWidget(self.knock_btn)
 
         bar.addStretch(1)
@@ -1651,12 +1652,12 @@ class ChatWindow(QMainWindow):
         bar.setSpacing(11)
         bar.addStretch(1)
 
-        self.close_btn = QPushButton("关闭(&C)")
+        self.close_btn = QPushButton(tr("关闭(&C)"))
         # 原版这两颗都是**系统浅灰按钮**，没有主色高亮，所以不复用 #primary
         # （主色发送按钮是现代 IM 的观感，原版不是这样）。
         self.close_btn.setObjectName("chatAction")
         self.close_btn.setMinimumWidth(50)   # §2.62 原版实测 50px
-        self.close_btn.setToolTip("关闭聊天窗口")
+        self.close_btn.setToolTip(tr("关闭聊天窗口"))
         self.close_btn.clicked.connect(self.close)
         bar.addWidget(self.close_btn)
 
@@ -1665,19 +1666,19 @@ class ChatWindow(QMainWindow):
         # QPushButton 没有 —— 主色样式走 QSS 的 ``QToolButton#primary``。
         self.send_btn = QToolButton()
         self.send_btn.setObjectName("chatAction")
-        self.send_btn.setText("发送(&S)")
+        self.send_btn.setText(tr("发送(&S)"))
         self.send_btn.setToolButtonStyle(Qt.ToolButtonTextOnly)
         self.send_btn.setMinimumWidth(68)    # §2.62 原版实测 68px，含下拉箭头
         self.send_btn.setPopupMode(QToolButton.MenuButtonPopup)
         self.send_menu = QMenu(self.send_btn)
-        self.send_close_action = self.send_menu.addAction("发送后关闭")
+        self.send_close_action = self.send_menu.addAction(tr("发送后关闭"))
         self.send_close_action.setCheckable(True)
         self.send_close_action.toggled.connect(self._on_send_close_toggled)
         # 原版 V2.1 的新增功能就挂在这里："转发消息(发送按钮旁边的箭头菜单里)"，
         # 菜单项文案取自原版字符串（`转发最近接收到的消息`）。
         self.send_menu.addSeparator()
-        self.forward_action = self.send_menu.addAction("转发最近接收到的消息")
-        self.forward_action.setToolTip("把最近收到的一条消息（含文件）原样转发给对方")
+        self.forward_action = self.send_menu.addAction(tr("转发最近接收到的消息"))
+        self.forward_action.setToolTip(tr("把最近收到的一条消息（含文件）原样转发给对方"))
         self.forward_action.triggered.connect(self._forward_recent)
         self.send_btn.setMenu(self.send_menu)
         self.send_btn.clicked.connect(self._on_send)
@@ -1786,7 +1787,7 @@ class ChatWindow(QMainWindow):
         try:
             self.app.send_image(self.peer_ip, path)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "发送表情", f"发送表情失败：{exc}")
+            QMessageBox.warning(self, tr("发送表情"), f"发送表情失败：{exc}")
 
     def _import_faces(self) -> None:
         """把选中的图加进**默认表情组**（右键菜单 / 主窗菜单里的入口，§2.174）。
@@ -1807,7 +1808,7 @@ class ChatWindow(QMainWindow):
         message = f"已添加 {added} 个表情。"
         if failed:
             message += f" {failed} 个失败!"
-        QMessageBox.information(self, "自定义表情", message)
+        QMessageBox.information(self, tr("自定义表情"), message)
 
     def _pick_image(self) -> None:
         """「发送图片」：选图 → 放进输入区**等发送**（§2.174）。

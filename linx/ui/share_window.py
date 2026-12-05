@@ -70,6 +70,7 @@ from PySide6.QtWidgets import (
 from ..model import share_proto
 from ..model import share as share_io
 from .theme import Palette, get_palette
+from ..i18n import tr
 
 #: 本机条目在表里的 ``ip``：空串（本机没有对端地址）。
 #: 用它区分"这一行是我自己共享的"和"这一行是从别人那儿要来的"。
@@ -307,7 +308,7 @@ class PasswordDialog(QDialog):
 
     def __init__(self, parent: Optional[QWidget], who: str) -> None:
         super().__init__(parent)
-        self.setWindowTitle("请输入密码")
+        self.setWindowTitle(tr("请输入密码"))
         self.setModal(True)
         self.setMinimumWidth(340)
 
@@ -321,7 +322,7 @@ class PasswordDialog(QDialog):
         # ★ 1.7.4：明文开关。密码框不回显 ⇒ "两个下划线"和"两个空格"在界面上
         #   一模一样（都是一串圆点），用户因此把 `__` 报成了"两个空格"，白查
         #   了两轮（README §2.84 ⑰/⑱）。这里让人能自己看一眼。
-        self.show_pwd = QCheckBox("显示密码(&S)")
+        self.show_pwd = QCheckBox(tr("显示密码(&S)"))
         # ★ 1.7.7：这行平时**不显示**（不是设空文字，是 hide() —— 空标签仍会
         #   占住一行高度，对话框会莫名多出十几像素空白）。只有到上限才冒出来。
         self.hint = QLabel()
@@ -329,8 +330,8 @@ class PasswordDialog(QDialog):
         self.hint.hide()
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        buttons.button(QDialogButtonBox.Ok).setText("确定")
-        buttons.button(QDialogButtonBox.Cancel).setText("取消")
+        buttons.button(QDialogButtonBox.Ok).setText(tr("确定"))
+        buttons.button(QDialogButtonBox.Cancel).setText(tr("取消"))
 
         box = QVBoxLayout(self)
         box.addWidget(self.label)
@@ -394,14 +395,14 @@ class ShareSettingsDialog(QDialog):
     def __init__(self, app, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.app = app
-        self.setWindowTitle("文件共享设置")
+        self.setWindowTitle(tr("文件共享设置"))
         self.setMinimumWidth(520)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(12, 12, 12, 12)
         root.setSpacing(8)
 
-        root.addWidget(QLabel("共享的文件和文件夹："))
+        root.addWidget(QLabel(tr("共享的文件和文件夹：")))
         self.list = QListWidget()
         self.list.setMinimumHeight(150)
         self.list.setSelectionMode(QAbstractItemView.ExtendedSelection)
@@ -411,23 +412,23 @@ class ShareSettingsDialog(QDialog):
 
         row = QHBoxLayout()
         row.setSpacing(6)
-        add_files = QPushButton("添加文件…")
+        add_files = QPushButton(tr("添加文件…"))
         add_files.clicked.connect(self._pick_files)
         row.addWidget(add_files)
-        add_dirs = QPushButton("添加文件夹…")
+        add_dirs = QPushButton(tr("添加文件夹…"))
         add_dirs.clicked.connect(self._pick_dir)
         row.addWidget(add_dirs)
-        remove = QPushButton("移除")
+        remove = QPushButton(tr("移除"))
         remove.clicked.connect(self._remove_selected)
         row.addWidget(remove)
-        remove_all = QPushButton("全部移除")
-        remove_all.setToolTip("把清单清空 = 不再共享任何东西")
+        remove_all = QPushButton(tr("全部移除"))
+        remove_all.setToolTip(tr("把清单清空 = 不再共享任何东西"))
         remove_all.clicked.connect(self._remove_all)
         row.addWidget(remove_all)
         row.addStretch(1)
         root.addLayout(row)
 
-        self.enable_check = QCheckBox("允许局域网好友查看我的共享文件")
+        self.enable_check = QCheckBox(tr("允许局域网好友查看我的共享文件"))
         self.enable_check.setChecked(
             bool(getattr(app.settings, "share_enabled", False))
         )
@@ -435,10 +436,10 @@ class ShareSettingsDialog(QDialog):
 
         row = QHBoxLayout()
         row.setSpacing(6)
-        row.addWidget(QLabel("共享密码："))
+        row.addWidget(QLabel(tr("共享密码：")))
         self.pwd_edit = QLineEdit(str(getattr(app.settings, "share_password", "") or ""))
         self.pwd_edit.setEchoMode(QLineEdit.Password)
-        self.pwd_edit.setPlaceholderText("为空则所有人无需密码即可查看")
+        self.pwd_edit.setPlaceholderText(tr("为空则所有人无需密码即可查看"))
         # ★ 1.7.6：与「输入密码」那个框同一个上限（`share_proto.PWD_MAX_CHARS`）。
         #   两个框必须一致 —— 否则自己设了个 300 字的密码，别人那边根本输不进去。
         self.pwd_edit.setMaxLength(share_proto.PWD_MAX_CHARS)
@@ -447,19 +448,19 @@ class ShareSettingsDialog(QDialog):
 
         row = QHBoxLayout()
         row.setSpacing(6)
-        row.addWidget(QLabel("密码提示问题："))
+        row.addWidget(QLabel(tr("密码提示问题：")))
         self.tip_edit = QLineEdit(
             str(getattr(app.settings, "share_password_tip", "") or "")
         )
-        self.tip_edit.setPlaceholderText("可选，可为空")
+        self.tip_edit.setPlaceholderText(tr("可选，可为空"))
         row.addWidget(self.tip_edit, 1)
         root.addLayout(row)
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel, self
         )
-        buttons.button(QDialogButtonBox.Ok).setText("确定")
-        buttons.button(QDialogButtonBox.Cancel).setText("取消")
+        buttons.button(QDialogButtonBox.Ok).setText(tr("确定"))
+        buttons.button(QDialogButtonBox.Cancel).setText(tr("取消"))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         root.addWidget(buttons)
@@ -921,8 +922,8 @@ class ShareWindow(QDialog):
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._on_context_menu)
         self.table.setToolTip(
-            "双击文件夹进去看明细，双击文件下载；"
-            "右键可以取消共享自己共享出去的条目"
+            tr("双击文件夹进去看明细，双击文件下载；"
+            "右键可以取消共享自己共享出去的条目")
         )
         return self.table
 
@@ -944,19 +945,19 @@ class ShareWindow(QDialog):
         self._btn_row = row
 
         # ★ 原版左起第 1 颗
-        self.mine_btn = QPushButton("设置我的共享文件")
+        self.mine_btn = QPushButton(tr("设置我的共享文件"))
         self.mine_btn.clicked.connect(self.open_my_settings)
 
-        self.select_all_btn = QPushButton("全选")
+        self.select_all_btn = QPushButton(tr("全选"))
         self.select_all_btn.clicked.connect(self.select_all)
 
-        self.select_none_btn = QPushButton("全不选")
+        self.select_none_btn = QPushButton(tr("全不选"))
         self.select_none_btn.clicked.connect(self.select_none)
 
-        self.refresh_btn = QPushButton("刷新")
+        self.refresh_btn = QPushButton(tr("刷新"))
         self.refresh_btn.clicked.connect(self.refresh)
 
-        self.get_btn = QPushButton("下载")
+        self.get_btn = QPushButton(tr("下载"))
         self.get_btn.setEnabled(False)
         self.get_btn.clicked.connect(self.download_selected)
 
@@ -967,21 +968,21 @@ class ShareWindow(QDialog):
         #   所以必须有一个**总在那儿**的地方。
         #   ★ 1.9.2：单对端窗（从聊天窗点开的那扇）里**藏掉** —— 原版那张
         #   截图底部只有 6 颗按钮，没有这颗。
-        self.pwd_btn = QPushButton("输入密码…")
+        self.pwd_btn = QPushButton(tr("输入密码…"))
         self.pwd_btn.setToolTip(
-            "对方的共享设了密码时，在这里输一次；输过之后他那份清单就会拉下来"
+            tr("对方的共享设了密码时，在这里输一次；输过之后他那份清单就会拉下来")
         )
         self.pwd_btn.clicked.connect(self.ask_password)
 
         # ★ 1.9.0：原版那个「文件共享」窗在「下载」之后还有一颗「下载并退出」。
         #   只在单对端模式出现 —— 主界面那个窗是"逛一圈看看大家都有什么"，
         #   下完就关不合适；从聊天窗点进来才是"我就要这一个文件"。
-        self.download_exit_btn = QPushButton("下载并退出")
-        self.download_exit_btn.setToolTip("下载选中的文件，然后关掉这个窗口")
+        self.download_exit_btn = QPushButton(tr("下载并退出"))
+        self.download_exit_btn.setToolTip(tr("下载选中的文件，然后关掉这个窗口"))
         self.download_exit_btn.clicked.connect(self._download_and_exit)
 
         # 原版这颗就叫「退出」，不是「关闭」（`feiq.exe` 0x1145680 一带）
-        self.close_btn = QPushButton("退出")
+        self.close_btn = QPushButton(tr("退出"))
         self.close_btn.clicked.connect(self.close)
 
         # ★ 1.9.2：按钮**不再直接 addWidget**，而是登记成"规格表"由
@@ -1819,10 +1820,10 @@ class ShareWindow(QDialog):
             )
             menu.addSeparator()
         if self._share_items_raw():
-            stop_all = menu.addAction("取消全部共享")
+            stop_all = menu.addAction(tr("取消全部共享"))
             stop_all.triggered.connect(lambda _checked=False: self.cancel_all_share())
             menu.addSeparator()
-        settings_action = menu.addAction("设置我的共享文件…")
+        settings_action = menu.addAction(tr("设置我的共享文件…"))
         settings_action.triggered.connect(lambda _checked=False: self.open_my_settings())
         return menu
 

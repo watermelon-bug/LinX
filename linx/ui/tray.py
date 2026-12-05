@@ -19,6 +19,7 @@ from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 from ..protocol.constants import ABSENCE_STATES
 from .. import APP_DISPLAY_NAME
 from .theme import Palette
+from ..i18n import tr
 
 
 def make_app_icon(palette: Palette, size: int = 64) -> QIcon:
@@ -107,7 +108,7 @@ class TrayIcon(QSystemTrayIcon):
     def _build_menu(self) -> None:
         self._menu.clear()
 
-        act_show = QAction("显示/隐藏主窗口", self)
+        act_show = QAction(tr("显示/隐藏主窗口"), self)
         act_show.triggered.connect(self.showHideRequested.emit)
         self._menu.addAction(act_show)
         self._menu.addSeparator()
@@ -127,20 +128,20 @@ class TrayIcon(QSystemTrayIcon):
 
         self._menu.addSeparator()
 
-        act_refresh = QAction("刷新在线列表", self)
+        act_refresh = QAction(tr("刷新在线列表"), self)
         act_refresh.triggered.connect(self.refreshRequested.emit)
         self._menu.addAction(act_refresh)
 
         # 「文件传输」这一项删掉了：原版主窗口没有传输面板，
         # 收发进度都在具体好友的聊天窗里看（见 §2.14）。
 
-        act_settings = QAction("设置…", self)
+        act_settings = QAction(tr("设置…"), self)
         act_settings.triggered.connect(self.settingsRequested.emit)
         self._menu.addAction(act_settings)
 
         self._menu.addSeparator()
 
-        act_quit = QAction("退出", self)
+        act_quit = QAction(tr("退出"), self)
         act_quit.triggered.connect(self.quitRequested.emit)
         self._menu.addAction(act_quit)
 

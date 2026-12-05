@@ -77,6 +77,7 @@ from ..protocol.richtext import strip_markup
 from ..store.history import export_messages_to_text
 from .theme import Palette
 from .widgets import _hide_spin_buttons
+from ..i18n import tr
 
 #: 一个对端最多读进来多少条（再大就不是局域网聊天记录了）
 MAX_MESSAGES = 20_000
@@ -127,7 +128,7 @@ class HistoryViewer(QDialog):
         #: 切换左边用户、点刷新，都算"重新看这批记录"，一律落到最新的那天。
         self._follow_last = True
 
-        self.setWindowTitle("查看聊天记录")
+        self.setWindowTitle(tr("查看聊天记录"))
         self.resize(820, 600)
 
         root = QVBoxLayout(self)
@@ -180,10 +181,10 @@ class HistoryViewer(QDialog):
         self._next_btn = self._pager_button(pager, "下 页", self.page_next)
         self._last_btn = self._pager_button(pager, "尾 页", self.page_last)
 
-        self.page_label = QLabel("当前第 1/1 页")
+        self.page_label = QLabel(tr("当前第 1/1 页"))
         pager.addWidget(self.page_label)
 
-        pager.addWidget(QLabel("到第"))
+        pager.addWidget(QLabel(tr("到第")))
         self.page_spin = QSpinBox()
         self.page_spin.setRange(1, 1)
         self.page_spin.setFixedWidth(52)
@@ -195,7 +196,7 @@ class HistoryViewer(QDialog):
         _hide_spin_buttons(self.page_spin)
         self.page_spin.valueChanged.connect(self._on_spin_page)
         pager.addWidget(self.page_spin)
-        pager.addWidget(QLabel("页"))
+        pager.addWidget(QLabel(tr("页")))
         right_box.addLayout(pager)
 
         split.addWidget(right)
@@ -207,12 +208,12 @@ class HistoryViewer(QDialog):
         # ---- 两个勾选项（照原版）----
         checks = QHBoxLayout()
         checks.setSpacing(14)
-        self.merge_check = QCheckBox("上面列表中以用户标识(MAC)进行合并显示")
+        self.merge_check = QCheckBox(tr("上面列表中以用户标识(MAC)进行合并显示"))
         self.merge_check.setChecked(True)
         self.merge_check.toggled.connect(lambda _=False: self.reload())
         checks.addWidget(self.merge_check)
 
-        self.hide_images = QCheckBox("不显示图片内容,可提高显示速度,减少内存")
+        self.hide_images = QCheckBox(tr("不显示图片内容,可提高显示速度,减少内存"))
         self.hide_images.toggled.connect(lambda _=False: self._render())
         checks.addWidget(self.hide_images)
         checks.addStretch(1)
@@ -236,15 +237,15 @@ class HistoryViewer(QDialog):
         # 窗口变宽时多出来的宽度全落在这段空白里（实测原版"导入"到"查找内容:"
         # 之间有 47px 空当，而查找框到"关闭"是紧贴右沿的）。
         row.addStretch(1)
-        row.addWidget(QLabel("查找内容:"))
+        row.addWidget(QLabel(tr("查找内容:")))
         self.find_edit = QLineEdit()
         self.find_edit.setFixedWidth(150)
         self.find_edit.returnPressed.connect(self.find_next)
         row.addWidget(self.find_edit)
-        find_btn = QPushButton("查找")
+        find_btn = QPushButton(tr("查找"))
         find_btn.clicked.connect(self.find_next)
         row.addWidget(find_btn)
-        close_btn = QPushButton("关闭")
+        close_btn = QPushButton(tr("关闭"))
         close_btn.clicked.connect(self.close)
         row.addWidget(close_btn)
         root.addLayout(row)
@@ -573,7 +574,7 @@ class HistoryViewer(QDialog):
         if not keyword:
             return
         if not self._all:
-            QMessageBox.information(self, "查找", "先在左边选一个用户。")
+            QMessageBox.information(self, tr("查找"), tr("先在左边选一个用户。"))
             return
 
         for msg in self._all:
@@ -589,7 +590,7 @@ class HistoryViewer(QDialog):
                     self.browser.moveCursor(QTextCursor.Start)
                     self.browser.find(keyword)
                 return
-        QMessageBox.information(self, "查找", f"没找到「{keyword}」。")
+        QMessageBox.information(self, tr("查找"), f"没找到「{keyword}」。")
 
     # ------------------------------------------------------------------
     # 那一排按钮
@@ -598,12 +599,12 @@ class HistoryViewer(QDialog):
     def delete_log(self) -> None:
         """删除日志：删掉**左边选中的用户**的记录（原版就是删那个人的日志文件）。"""
         if not self._row_ips:
-            QMessageBox.information(self, "删除日志", "先在左边选一个用户。")
+            QMessageBox.information(self, tr("删除日志"), tr("先在左边选一个用户。"))
             return
         label = self._peer_label()
         answer = QMessageBox.question(
             self,
-            "删除日志",
+            tr("删除日志"),
             f"确实要删除与「{label}」的全部聊天记录吗？\n"
             "这一步不可撤销（不会动对方的记录）。",
             QMessageBox.Yes | QMessageBox.No,
@@ -620,7 +621,7 @@ class HistoryViewer(QDialog):
         """修复日志文件：校验 + 压实数据库（原版修补的是 txt 日志）。"""
         status = self.history.maintain()
         QMessageBox.information(
-            self, "修复日志文件", f"数据库校验：{status}\n已压实记录库。"
+            self, tr("修复日志文件"), f"数据库校验：{status}\n已压实记录库。"
         )
         self.reload()
 
@@ -646,7 +647,7 @@ class HistoryViewer(QDialog):
         self._render()
         QMessageBox.information(
             self,
-            "整理图像文件",
+            tr("整理图像文件"),
             f"共检查 {scanned} 张图片，补回 {fixed} 个丢失的路径。"
             + ("" if scanned else "\n（当前用户没有图片记录）"),
         )
@@ -654,7 +655,7 @@ class HistoryViewer(QDialog):
     def export(self) -> None:
         """导出：当前选中用户的全部记录（原版也是按用户导）。"""
         if not self._all:
-            QMessageBox.information(self, "导出", "当前没有可导出的记录。")
+            QMessageBox.information(self, tr("导出"), tr("当前没有可导出的记录。"))
             return
         label = self._peer_label() or "聊天记录"
         default = f"聊天记录-{label}-{time.strftime('%Y%m%d-%H%M')}.txt"
@@ -668,9 +669,9 @@ class HistoryViewer(QDialog):
             with open(target, "w", encoding="utf-8") as fh:
                 fh.write(text)
         except OSError as exc:
-            QMessageBox.warning(self, "导出失败", str(exc))
+            QMessageBox.warning(self, tr("导出失败"), str(exc))
             return
-        QMessageBox.information(self, "导出完成", f"已保存到：\n{target}")
+        QMessageBox.information(self, tr("导出完成"), f"已保存到：\n{target}")
 
     def import_log(self) -> None:
         """导入：读一个本程序导出的 txt，把记录并到左边选中的用户名下。
@@ -678,7 +679,7 @@ class HistoryViewer(QDialog):
         行格式与 :func:`export_messages_to_text` 一致：``[时间] 谁: 内容``。
         """
         if not self._row_ips:
-            QMessageBox.information(self, "导入", "先在左边选一个用户。")
+            QMessageBox.information(self, tr("导入"), tr("先在左边选一个用户。"))
             return
         target, _ = QFileDialog.getOpenFileName(
             self, "导入聊天记录", "", "文本文件 (*.txt);;所有文件 (*.*)"
@@ -689,7 +690,7 @@ class HistoryViewer(QDialog):
             with open(target, "r", encoding="utf-8", errors="replace") as fh:
                 lines = fh.readlines()
         except OSError as exc:
-            QMessageBox.warning(self, "导入失败", str(exc))
+            QMessageBox.warning(self, tr("导入失败"), str(exc))
             return
 
         peer_ip = self._row_ips[0]
@@ -711,7 +712,7 @@ class HistoryViewer(QDialog):
             )
             added += 1
         self._load_user()
-        QMessageBox.information(self, "导入完成", f"导入 {added} 条记录。")
+        QMessageBox.information(self, tr("导入完成"), f"导入 {added} 条记录。")
 
 
 def _parse_log_line(line: str) -> Optional[tuple[float, str, str]]:

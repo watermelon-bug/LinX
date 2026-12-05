@@ -46,6 +46,7 @@ from . import icons
 from . import theme
 from .theme import Palette, absence_color
 from .widgets import InitialsAvatar, StatusDot, paths_from_mime
+from ..i18n import tr
 
 _PEER_ROLE = Qt.UserRole + 1
 _IS_GROUP_ROLE = Qt.UserRole + 2
@@ -336,7 +337,7 @@ class PeerTree(QWidget):
         # 布局（原版主窗口里搜索框在工具行上方，横跨整个窗口宽度）。
         # 注意 parent 已经给了 self —— 否则它会变成一个顶层窗口闪现一下。
         self.search = QLineEdit(self)
-        self.search.setPlaceholderText("搜索好友…")
+        self.search.setPlaceholderText(tr("搜索好友…"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._on_search)
         if show_search:
@@ -592,7 +593,7 @@ class PeerTree(QWidget):
         row.set_unread(self._unread.get(peer.ip, 0))
         row.set_typing(peer.ip in self._typing)
         if is_self:
-            row.setToolTip("这是你自己 —— 双击打开「和自己对话」（改用户名在右键菜单里）")
+            row.setToolTip(tr("这是你自己 —— 双击打开「和自己对话」（改用户名在右键菜单里）"))
         # 名字栏宽度有限，压一下以免撑开横向滚动条
         child.setText(0, "")
         self.tree.setItemWidget(child, 0, row)
@@ -918,7 +919,7 @@ class PeerTree(QWidget):
 
         # 界面设置 ▸ —— 复写版可切的就是清爽资料
         ui_menu = menu.addMenu("界面设置")
-        compact = QAction("显示清爽资料", ui_menu)
+        compact = QAction(tr("显示清爽资料"), ui_menu)
         compact.setCheckable(True)
         # ★ 构建期的 setChecked 是**程序性赋值**，必须 blockSignals ——
         # 否则勾选态为 True 时每次弹菜单都会 toggled(True) 误触发一次
@@ -940,7 +941,7 @@ class PeerTree(QWidget):
           "与原版实测一致：对方离线直接判失败，不排队补发（用户明确要求不做）")
         U(menu, "对方在线发送信息查看管理", "同上 —— 没有离线队列，也就没有队列管理")
         A(menu, "增加其他网络好友…", lambda: self.addSubnetRequested.emit())
-        show_ver = QAction("好友列表中暂时显示对方版本号", menu)
+        show_ver = QAction(tr("好友列表中暂时显示对方版本号"), menu)
         show_ver.setCheckable(True)
         show_ver.setChecked(bool(self._show_version))
         show_ver.toggled.connect(lambda v: self.showVersionToggled.emit(bool(v)))
@@ -1021,7 +1022,7 @@ class PeerTree(QWidget):
         else:
             U(move, "（先选中一个好友）", "分组操作针对好友行")
 
-        auto_group = QAction("我的好友分组下成员自动分组", menu)
+        auto_group = QAction(tr("我的好友分组下成员自动分组"), menu)
         auto_group.setCheckable(True)
         auto_group.setChecked(bool(self._auto_group))
         auto_group.toggled.connect(lambda v: self.autoGroupToggled.emit(bool(v)))
@@ -1051,7 +1052,7 @@ class PeerTree(QWidget):
             sort_menu.addAction(act)
         # ---- 5. 杂项（截图 17-19 行）----
         A(menu, "增加其他网络好友…", lambda: self.addSubnetRequested.emit())
-        show_ver = QAction("好友列表中暂时显示对方版本号", menu)
+        show_ver = QAction(tr("好友列表中暂时显示对方版本号"), menu)
         show_ver.setCheckable(True)
         show_ver.setChecked(bool(self._show_version))
         show_ver.toggled.connect(lambda v: self.showVersionToggled.emit(bool(v)))
@@ -1062,7 +1063,7 @@ class PeerTree(QWidget):
 
         # ---- 6. 外观 / 最近联系人 / 其它功能（截图 20-23 行）----
         appearance = menu.addMenu("显示清爽资料")
-        compact = QAction("显示清爽资料", appearance)
+        compact = QAction(tr("显示清爽资料"), appearance)
         compact.setCheckable(True)
         compact.blockSignals(True)
         compact.setChecked(self._compact_profile)

@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import emoticons as emo
+from ..i18n import tr
 
 #: 原版那句操作提示（"导入目录中的表情库"的说明）
 HINT_TEXT = (
@@ -60,7 +61,7 @@ class EmoticonManagerDialog(QDialog):
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("表情管理")
+        self.setWindowTitle(tr("表情管理"))
         self.resize(680, 420)
         self._store = store if store is not None else emo.store()
 
@@ -71,7 +72,7 @@ class EmoticonManagerDialog(QDialog):
         body.setSpacing(6)
 
         left = QVBoxLayout()
-        left.addWidget(QLabel("表情组"))
+        left.addWidget(QLabel(tr("表情组")))
         self.group_list = QListWidget()
         self.group_list.setFixedWidth(160)
         self.group_list.currentRowChanged.connect(self._on_group_changed)
@@ -119,7 +120,7 @@ class EmoticonManagerDialog(QDialog):
             button.clicked.connect(lambda _=False, fn=slot: fn())
             bar.addWidget(button)
         bar.addStretch(1)
-        close = QPushButton("关闭")
+        close = QPushButton(tr("关闭"))
         close.clicked.connect(self.accept)
         bar.addWidget(close)
         outer.addLayout(bar)
@@ -137,7 +138,7 @@ class EmoticonManagerDialog(QDialog):
             count = self._store.count(index)
             item = QListWidgetItem(f"{name} ({count})")
             if index == 0:
-                item.setToolTip("默认表情组：不能删除、不能改名")
+                item.setToolTip(tr("默认表情组：不能删除、不能改名"))
             self.group_list.addItem(item)
         self.group_list.blockSignals(False)
         if not self._store.group_names():
@@ -183,7 +184,7 @@ class EmoticonManagerDialog(QDialog):
                 button, position // self.COLUMNS, position % self.COLUMNS
             )
         if not faces:
-            empty = QLabel("这个分组里还没有图片表情。用「导入目录中的表情库」加一批。")
+            empty = QLabel(tr("这个分组里还没有图片表情。用「导入目录中的表情库」加一批。"))
             empty.setStyleSheet("color:#888;font-size:8pt")
             self.grid.addWidget(empty, 0, 0, 1, self.COLUMNS)
 
@@ -197,7 +198,7 @@ class EmoticonManagerDialog(QDialog):
         if menu.exec(button.mapToGlobal(point)) is not act:
             return
         if self._store.remove_face(self._current_group(), path):
-            self.status.setText("已删除表情!")
+            self.status.setText(tr("已删除表情!"))
             self.reload()
 
     def _add_group(self) -> None:
@@ -206,7 +207,7 @@ class EmoticonManagerDialog(QDialog):
             return
         error = self._store.add_group(name)
         if error:
-            QMessageBox.information(self, "新增分组", error)
+            QMessageBox.information(self, tr("新增分组"), error)
             return
         self.status.setText(f"已新增分组「{name.strip()}」")
         self.reload(self._store.index_of(name.strip()))
@@ -214,7 +215,7 @@ class EmoticonManagerDialog(QDialog):
     def _rename_group(self) -> None:
         index = self._current_group()
         if index < 0:
-            QMessageBox.information(self, "重命名组", "您还没有选择要修改的组名称。")
+            QMessageBox.information(self, tr("重命名组"), tr("您还没有选择要修改的组名称。"))
             return
         current = self._store.group_names()[index]
         name, ok = QInputDialog.getText(self, "重命名组", "组名称:", text=current)
@@ -222,7 +223,7 @@ class EmoticonManagerDialog(QDialog):
             return
         error = self._store.rename_group(index, name)
         if error:
-            QMessageBox.information(self, "重命名组", error)
+            QMessageBox.information(self, tr("重命名组"), error)
             return
         self.status.setText(f"已重命名为「{name.strip()}」")
         self.reload(index)
@@ -230,16 +231,16 @@ class EmoticonManagerDialog(QDialog):
     def _remove_group(self) -> None:
         index = self._current_group()
         if index < 0:
-            QMessageBox.information(self, "删除分组", "您还没有选择要删除的分组!")
+            QMessageBox.information(self, tr("删除分组"), tr("您还没有选择要删除的分组!"))
             return
         name = self._store.group_names()[index]
         if QMessageBox.question(
-            self, "删除分组", f"您是否真的要从移除分组 {name} ?"
+            self, tr("删除分组"), f"您是否真的要从移除分组 {name} ?"
         ) != QMessageBox.Yes:
             return
         error = self._store.remove_group(index)
         if error:
-            QMessageBox.information(self, "删除分组", error)
+            QMessageBox.information(self, tr("删除分组"), error)
             return
         self.status.setText(f"已删除分组「{name}」")
         self.reload(max(0, index - 1))
@@ -249,20 +250,20 @@ class EmoticonManagerDialog(QDialog):
         if index < 0:
             return
         if not self._store.move_group(index, delta):
-            self.status.setText("默认表情组不能移动 / 已经到边上了")
+            self.status.setText(tr("默认表情组不能移动 / 已经到边上了"))
             return
         self.reload(index + delta)
 
     def _import_folder(self) -> None:
         index = self._current_group()
         if index < 0:
-            QMessageBox.information(self, "导入目录中的表情库", "请先选择一个表情组。")
+            QMessageBox.information(self, tr("导入目录中的表情库"), tr("请先选择一个表情组。"))
             return
         folder = QFileDialog.getExistingDirectory(self, "导入目录中的表情库")
         if not folder:
             return
         if not emo.folder_faces(folder):
-            QMessageBox.information(self, "导入表情库", "导入失败,未发现表情文件")
+            QMessageBox.information(self, tr("导入表情库"), tr("导入失败,未发现表情文件"))
             return
         ok, fail = self._store.import_folder(folder, index)
         self.status.setText(

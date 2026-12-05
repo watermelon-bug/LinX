@@ -70,6 +70,12 @@ class LinxApp(QObject):
         super().__init__(parent)
         self.settings_manager = SettingsManager()
         self.settings: Settings = self.settings_manager.settings
+        # ★ 1.9.77（§2.232）：**语言要在任何窗口构造之前定下来**。
+        #   环境变量优先（测试/CI 用 LINX_LANG 钉死语言），其次配置文件。
+        from ..i18n import set_language
+
+        _env = os.environ.get("LINX_LANG", "").strip().lower()
+        set_language(_env or (self.settings.language or "zh"), notify=False)
         self.history = History()
         self._init_runtime()
         #: 截图提供者：``(callback, parent) -> bool``，由 UI 层（MainWindow）注入。

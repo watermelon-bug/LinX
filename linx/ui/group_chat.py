@@ -80,6 +80,7 @@ from .message_menu import show_image_menu, show_text_menu
 from .theme import Palette, get_palette
 from . import widgets
 from .widgets import EmoticonPicker, paths_from_mime
+from ..i18n import tr
 
 #: 群聊窗一次读多少条历史。群聊量级不大，150 条足够覆盖"今天聊的"。
 PAGE_SIZE = 150
@@ -346,7 +347,7 @@ def leave_group_dialog(app, group: Optional[dict], parent=None) -> tuple[bool, b
         return False, False
     if QMessageBox.question(
         parent,
-        "退出该群",
+        tr("退出该群"),
         f"退出「{group['name']}」？\n（本地的聊天记录会保留，"
         f"群成员里的其他人不受影响）",
     ) != QMessageBox.Yes:
@@ -384,7 +385,7 @@ class GroupChatWindow(QDialog):
         self.app = app
         self.palette = palette or get_palette(_skin_of(app))
         self._group_id = group_id or ""
-        self.setWindowTitle("群聊")
+        self.setWindowTitle(tr("群聊"))
         # ★ 1.9.9（§2.149）：用户 ``群聊窗口一样这么垃圾，这个还是和单聊差不多的
         #   对标原版啊``。上一版是 517×443 + 四边 8px 留白 + 横向 QSplitter，
         #   而原版是**无留白**的两栏（图标带通宽 / 下面左消息右群栏目）。
@@ -462,7 +463,7 @@ class GroupChatWindow(QDialog):
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(6)
 
-        col.addWidget(QLabel("我的群"))
+        col.addWidget(QLabel(tr("我的群")))
         self.group_list = QListWidget()
         self.group_list.setSelectionMode(QAbstractItemView.SingleSelection)
         self.group_list.currentItemChanged.connect(lambda *_: self._on_group_picked())
@@ -563,11 +564,11 @@ class GroupChatWindow(QDialog):
         #   免得砸掉依赖它们的现有测试与「成员…」入口。
         head = QHBoxLayout()
         head.setSpacing(8)
-        self.title_label = QLabel("还没有群")
+        self.title_label = QLabel(tr("还没有群"))
         self.title_label.setObjectName("groupTitle")
         self.title_label.hide()
         head.addWidget(self.title_label, 1)
-        self.members_btn = QPushButton("成员…")
+        self.members_btn = QPushButton(tr("成员…"))
         self.members_btn.setEnabled(False)
         self.members_btn.hide()
         self.members_btn.clicked.connect(self.edit_members)
@@ -678,7 +679,7 @@ class GroupChatWindow(QDialog):
                 self.shot_arrow.setIcon(
                     icons_mod.icon("caret-down", self.palette.text)
                 )
-                self.shot_arrow.setToolTip("截图选项：截图时隐藏 / 显示当前窗口")
+                self.shot_arrow.setToolTip(tr("截图选项：截图时隐藏 / 显示当前窗口"))
                 # ★ 不挂 setMenu（§2.177，理由见单聊窗同处）—— Qt 会多画一个
                 #   系统小三角并把 14px 图标压小。
                 self._build_screenshot_menu()      # 生成并记到 self._shot_menu
@@ -768,23 +769,23 @@ class GroupChatWindow(QDialog):
         #   把 C 画成下划线，**Alt+C 直接触发这颗按钮**），这里当初照着截图
         #   把 ``(&C)`` 写成了 ``(C)`` —— 文字看着一模一样，快捷键却没了。
         #   判据 `tests/test_close_shortcut.py` 三窗一起钉。
-        self.close_btn = QPushButton("关闭(&C)")
+        self.close_btn = QPushButton(tr("关闭(&C)"))
         self.close_btn.setObjectName("chatAction")
         self.close_btn.setMinimumWidth(50)       # 原版实测 50px
-        self.close_btn.setToolTip("关闭这个窗口")
+        self.close_btn.setToolTip(tr("关闭这个窗口"))
         self.close_btn.clicked.connect(self.close)
         row.addWidget(self.close_btn)
 
         self.send_btn = QToolButton()
         self.send_btn.setObjectName("chatAction")
-        self.send_btn.setText("发送(S)")
+        self.send_btn.setText(tr("发送(S)"))
         self.send_btn.setToolButtonStyle(Qt.ToolButtonTextOnly)
         self.send_btn.setMinimumWidth(68)        # 原版实测 68px（含箭头）
         self.send_btn.setPopupMode(QToolButton.MenuButtonPopup)
         # ★ 菜单里**不放**「Enter 发送」：发送口只有按钮 / Alt+S（§2.75）。
         menu = QMenu(self.send_btn)
-        menu.addAction("发送(S)").triggered.connect(self.send_current)
-        menu.addAction("清空输入").triggered.connect(self.input_edit.clear)
+        menu.addAction(tr("发送(S)")).triggered.connect(self.send_current)
+        menu.addAction(tr("清空输入")).triggered.connect(self.input_edit.clear)
         self.send_btn.setMenu(menu)
         # ★ 别用 setDefaultAction：带 action 的 QToolButton 会按 action 重算
         #   sizeHint，宽度就和关闭那颗对不齐了（多人对话窗踩过，§2.148）。
@@ -880,7 +881,7 @@ class GroupChatWindow(QDialog):
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(0)
 
-        title = QLabel("群栏目")
+        title = QLabel(tr("群栏目"))
         title.setObjectName("groupColumnTitle")
         title.setStyleSheet(
             f"background: {self.palette.primary_light};"
@@ -897,9 +898,9 @@ class GroupChatWindow(QDialog):
         head = QHBoxLayout()
         head.setContentsMargins(2, 0, 2, 0)
         head.setSpacing(4)
-        self.member_count_label = QLabel("成员列表(0/0)")
+        self.member_count_label = QLabel(tr("成员列表(0/0)"))
         head.addWidget(self.member_count_label, 1)
-        self.refresh_members_btn = QPushButton("刷新群成员")
+        self.refresh_members_btn = QPushButton(tr("刷新群成员"))
         self.refresh_members_btn.setStyleSheet(
             "QPushButton { padding: 1px 4px; }"
         )
@@ -950,7 +951,7 @@ class GroupChatWindow(QDialog):
         self.member_list.clear()
         group = self._current_group()
         if group is None:
-            self.member_count_label.setText("成员列表(0/0)")
+            self.member_count_label.setText(tr("成员列表(0/0)"))
             self.column_label.setText("")
             return
         rows = group_member_entries(self.app, group)
@@ -1001,11 +1002,11 @@ class GroupChatWindow(QDialog):
         self.group_list.blockSignals(False)
         if not registry:
             self._group_id = ""
-            self.title_label.setText("还没有群 —— 点左上「新建」")
+            self.title_label.setText(tr("还没有群 —— 点左上「新建」"))
             self.members_btn.setEnabled(False)
             self.message_view.clear_all()
             self.member_list.clear()
-            self.member_count_label.setText("成员列表(0/0)")
+            self.member_count_label.setText(tr("成员列表(0/0)"))
             return
         # ★ 1.8.12：成员变了（有人退群 ``0xC8`` / 有人进来 ``0xC6``）时右栏
         #   要跟着变。以前只重建左边群列表，右栏要等用户手点「刷新群成员」，
@@ -1055,11 +1056,11 @@ class GroupChatWindow(QDialog):
     def _refresh_head(self) -> None:
         group = self._current_group()
         if group is None:
-            self.title_label.setText("还没有群")
+            self.title_label.setText(tr("还没有群"))
             self.notice_label.setText("")
             self.notice_label.hide()
             self.members_btn.setEnabled(False)
-            self.setWindowTitle("群聊")
+            self.setWindowTitle(tr("群聊"))
             return
         members = list(group.get("members") or [])
         online = sum(1 for ip in members if self.app.is_online(ip))
@@ -1135,10 +1136,10 @@ class GroupChatWindow(QDialog):
             log.info("身份校验未通过（identity=%s，群=%s）", identity, group.get("name", ""))
             QMessageBox.information(
                 self,
-                "身份不符",
-                "当前选的是「成员」身份，不能管理群成员或修改群资料。\n\n"
+                tr("身份不符"),
+                tr("当前选的是「成员」身份，不能管理群成员或修改群资料。\n\n"
                 "请选「群主」或「管理员」后再试；\n"
-                "这个群如果没设密码，选「群主」、密码留空直接确定即可。",
+                "这个群如果没设密码，选「群主」、密码留空直接确定即可。"),
             )
             return False
         return True
@@ -1153,7 +1154,7 @@ class GroupChatWindow(QDialog):
             self._need_group()
             return
         if QMessageBox.question(
-            self, "删除群", f"删除「{group['name']}」？\n（聊天记录不会删）"
+            self, tr("删除群"), f"删除「{group['name']}」？\n（聊天记录不会删）"
         ) != QMessageBox.Yes:
             return
         groups_mod.remove(self.app.engine.groups(), group["id"])
@@ -1161,7 +1162,7 @@ class GroupChatWindow(QDialog):
         self._group_id = ""
         self._reload_groups()
         self.message_view.clear_all()
-        self.title_label.setText("还没有群")
+        self.title_label.setText(tr("还没有群"))
 
     def edit_members(self) -> None:
         """「管理群成员」—— 607x520，右边六个按钮，底部「确定 / 退出」。"""
@@ -1242,19 +1243,19 @@ class GroupChatWindow(QDialog):
         group = self._current_group()
         menu = QMenu(self)
 
-        act = menu.addAction("发群组消息")
+        act = menu.addAction(tr("发群组消息"))
         act.setEnabled(group is not None)
         act.triggered.connect(lambda: self.input_edit.setFocus())
 
-        act = menu.addAction("给群组成员发送文件…")
+        act = menu.addAction(tr("给群组成员发送文件…"))
         act.setEnabled(group is not None)
         act.triggered.connect(self.send_files_to_members)
 
-        act = menu.addAction("修改群组资料…")
+        act = menu.addAction(tr("修改群组资料…"))
         act.setEnabled(group is not None)
         act.triggered.connect(self.edit_profile)
 
-        act = menu.addAction("成员管理…")
+        act = menu.addAction(tr("成员管理…"))
         act.setEnabled(group is not None)
         act.triggered.connect(self.edit_members)
 
@@ -1279,12 +1280,12 @@ class GroupChatWindow(QDialog):
         #   连「复写版没有服务器」那种置灰提示一起删 —— 用户明确不要这些功能，
         #   也不要界面上挂一排点了没反应的空壳。群文件共享保留，而且现在
         #   是真能用的入口（清单走群通道同步，§2.93）。
-        act = menu.addAction("群文件共享…")
+        act = menu.addAction(tr("群文件共享…"))
         act.setEnabled(group is not None)
         act.triggered.connect(self.open_group_share)
 
         menu.addSeparator()
-        act = menu.addAction("退出该群")
+        act = menu.addAction(tr("退出该群"))
         act.setEnabled(group is not None)
         act.triggered.connect(self.leave_group)
         return menu
@@ -1321,7 +1322,7 @@ class GroupChatWindow(QDialog):
         """把「发给了几个人 / 几个人离线」如实写到状态行。"""
         sent, offline = result
         if sent == 0:
-            self.status_label.setText("成员都不在线，没发出去")
+            self.status_label.setText(tr("成员都不在线，没发出去"))
         elif offline:
             self.status_label.setText(
                 f"已向 {sent} 人发送 {count} 个文件，{offline} 人离线"
@@ -1471,7 +1472,7 @@ class GroupChatWindow(QDialog):
         """
         starter = getattr(self.app, "start_screenshot", None)
         if starter is None or not starter(self._queue_screenshot, self, self):
-            self.status_label.setText("当前环境不支持截图")
+            self.status_label.setText(tr("当前环境不支持截图"))
 
     def _queue_screenshot(self, path: str) -> None:
         """截图落盘后：**放进入口区的待发送带**，点「发送」才按文件发给群成员。
@@ -1485,7 +1486,7 @@ class GroupChatWindow(QDialog):
         已由 ``screenshot`` 模块写进 linx.log。
         """
         if not path:
-            self.status_label.setText("截图未完成（已取消或抓屏失败，详见日志）")
+            self.status_label.setText(tr("截图未完成（已取消或抓屏失败，详见日志）"))
             return
         self.add_pending_image(path)
 
@@ -1497,7 +1498,7 @@ class GroupChatWindow(QDialog):
         文件发给群成员（群消息协议只支持文字，§2.93），文字照常走群消息。
         """
         if not path or not os.path.isfile(path):
-            self.status_label.setText("图片文件不存在，可能已被清理")
+            self.status_label.setText(tr("图片文件不存在，可能已被清理"))
             return
         self._pending_images.append(path)
         image = QImage(path)
@@ -1510,7 +1511,7 @@ class GroupChatWindow(QDialog):
             cursor.insertImage(image)
             cursor.insertText("\n")
         self.input_edit.setFocus()
-        self.status_label.setText("图片已放进输入框，点「发送」发给群成员")
+        self.status_label.setText(tr("图片已放进输入框，点「发送」发给群成员"))
 
     def pending_image_count(self) -> int:
         return len(self._pending_images)
@@ -1523,10 +1524,10 @@ class GroupChatWindow(QDialog):
         所以粘贴的图和截图一样按文件发给群成员，点「发送(S)」才真发。
         """
         if not path or not os.path.isfile(path):
-            self.status_label.setText("粘贴的图片已失效，请重新粘贴")
+            self.status_label.setText(tr("粘贴的图片已失效，请重新粘贴"))
             return
         self._pending_images.append(path)
-        self.status_label.setText("图片已放进输入框，点「发送」发给群成员")
+        self.status_label.setText(tr("图片已放进输入框，点「发送」发给群成员"))
 
     def _clear_pending_images(self) -> None:
         """发送完 / 换群时把待发送队列清掉（输入框里的图由调用方清）。"""
@@ -1577,16 +1578,16 @@ class GroupChatWindow(QDialog):
         message = f"已添加 {added} 个表情。"
         if failed:
             message += f" {failed} 个失败!"
-        QMessageBox.information(self, "自定义表情", message)
+        QMessageBox.information(self, tr("自定义表情"), message)
 
     def _copy_all(self) -> None:
         """复制消息区全部文字（和单聊窗那颗一样的动作）。"""
         text = self.message_view.toPlainText().strip()
         if not text:
-            self.status_label.setText("消息区是空的")
+            self.status_label.setText(tr("消息区是空的"))
             return
         QApplication.clipboard().setText(text)
-        self.status_label.setText("已复制消息区全部文字")
+        self.status_label.setText(tr("已复制消息区全部文字"))
 
     def _show_full_history(self) -> None:
         """打开**群**聊天记录（非模态独立窗口，§2.74）。"""
@@ -1681,9 +1682,9 @@ class GroupChatWindow(QDialog):
         self._group_id = ""
         self._reload_groups()
         self.message_view.clear_all()
-        self.title_label.setText("还没有群")
+        self.title_label.setText(tr("还没有群"))
         if not notified:
-            self.status_label.setText("已退出该群（未能通知其他成员）")
+            self.status_label.setText(tr("已退出该群（未能通知其他成员）"))
 
     def _persist(self) -> None:
         """群表落盘 + 通知界面（实现在模块级 :func:`persist_groups`）。
@@ -1694,7 +1695,7 @@ class GroupChatWindow(QDialog):
         persist_groups(self.app)
 
     def _need_group(self) -> None:
-        QMessageBox.information(self, "群聊", "先在左边选一个群，或者点「新建」。")
+        QMessageBox.information(self, tr("群聊"), tr("先在左边选一个群，或者点「新建」。"))
 
     # ------------------------------------------------------------------
     # 收发
@@ -1714,7 +1715,7 @@ class GroupChatWindow(QDialog):
         """
         self.status_label.setText(text)
         if warn:
-            log.warning("群聊发送：%s", text)
+            log.warning(tr("群聊发送：%s"), text)
         else:
             log.info("群聊发送：%s", text)
         if quiet and not warn:

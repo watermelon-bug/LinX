@@ -60,6 +60,7 @@ from ..net.transfer import LIMIT_RANGE
 from .icons import icon as make_icon
 from .theme import Palette, _shade
 from .widgets import elapsed_label, make_number_spin, reveal_in_file_manager
+from ..i18n import tr
 
 #: 「限速值」的提示文字 —— **照抄原版**（``feiq_intel/strings_utf16.txt`` 8821 行）。
 #:
@@ -574,7 +575,7 @@ class TransferPanel(QWidget):
         row = QHBoxLayout()
         row.setSpacing(4)
 
-        label = QLabel("限速值")
+        label = QLabel(tr("限速值"))
         label.setToolTip(_LIMIT_TIP)
 
         self.limit_spin = make_number_spin(
@@ -587,7 +588,7 @@ class TransferPanel(QWidget):
         )
         self.limit_spin.setValue(int(getattr(self.app, "send_speed_limit", 0) or 0))
 
-        self.limit_button = QPushButton("应用限速值")
+        self.limit_button = QPushButton(tr("应用限速值"))
         self.limit_button.setToolTip(_LIMIT_TIP)
         self.limit_button.clicked.connect(
             lambda _=False: self.speedLimitApplied.emit(self.limit_spin.value())
@@ -1203,28 +1204,28 @@ class TransferPanel(QWidget):
 
         menu = QMenu(self)
         if kind == _ROW_OFFER:
-            menu.addAction("接收", lambda: self.acceptRequested.emit([obj]))
-            menu.addAction("另存到…", lambda: self.saveAsRequested.emit([obj]))
-            menu.addAction("拒收", lambda: self.rejectRequested.emit([obj]))
+            menu.addAction(tr("接收"), lambda: self.acceptRequested.emit([obj]))
+            menu.addAction(tr("另存到…"), lambda: self.saveAsRequested.emit([obj]))
+            menu.addAction(tr("拒收"), lambda: self.rejectRequested.emit([obj]))
             menu.exec(self.table.viewport().mapToGlobal(pos))
             return
         if kind == _ROW_PENDING:
-            menu.addAction("在文件夹中显示", lambda: reveal_in_file_manager(obj))
-            menu.addAction("移出队列", lambda: self.removePendingRequested.emit([obj]))
+            menu.addAction(tr("在文件夹中显示"), lambda: reveal_in_file_manager(obj))
+            menu.addAction(tr("移出队列"), lambda: self.removePendingRequested.emit([obj]))
             menu.exec(self.table.viewport().mapToGlobal(pos))
             return
 
         task = obj
         if os.path.exists(task.local_path or ""):
-            menu.addAction("打开文件", lambda: reveal_in_file_manager(task.local_path))
+            menu.addAction(tr("打开文件"), lambda: reveal_in_file_manager(task.local_path))
         if task.direction == Direction.IN:
-            menu.addAction("打开所在文件夹", lambda: reveal_in_file_manager(task.local_path))
+            menu.addAction(tr("打开所在文件夹"), lambda: reveal_in_file_manager(task.local_path))
         if task.state in (TransferState.ACTIVE, TransferState.PENDING):
-            menu.addAction("取消", lambda: self.app.cancel_transfer(task.uid))
+            menu.addAction(tr("取消"), lambda: self.app.cancel_transfer(task.uid))
         if task.direction == Direction.OUT:
-            menu.addAction("重发", lambda: self.app.resend_transfer(task.uid))
+            menu.addAction(tr("重发"), lambda: self.app.resend_transfer(task.uid))
         menu.addSeparator()
-        menu.addAction("从列表移除", lambda: self._remove(task.uid))
+        menu.addAction(tr("从列表移除"), lambda: self._remove(task.uid))
         menu.exec(self.table.viewport().mapToGlobal(pos))
 
     def _remove(self, uid: str) -> None:

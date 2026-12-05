@@ -52,6 +52,7 @@ from PySide6.QtWidgets import (
 from . import emoticons as emo
 from . import icons
 from .theme import absence_color
+from ..i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -265,7 +266,7 @@ class StatusDot(QWidget):
         self._color = QColor("#9e9e9e")
         self._online = False
         self.setFixedSize(size, size)
-        self.setToolTip("离线")
+        self.setToolTip(tr("离线"))
 
     def set_state(self, online: bool, absence: int = 0, label: str = "") -> None:
         self._online = online
@@ -406,15 +407,15 @@ class EmoticonPicker(QWidget):
         tabs.setSpacing(2)
         self._tab_row = tabs
         add = QToolButton()
-        add.setText("新增分组")
+        add.setText(tr("新增分组"))
         add.setAutoRaise(True)
-        add.setToolTip("新增一个表情分组")
+        add.setToolTip(tr("新增一个表情分组"))
         add.clicked.connect(self._add_group)
         tabs.addWidget(add)
         manage = QToolButton()
-        manage.setText("表情管理…")
+        manage.setText(tr("表情管理…"))
         manage.setAutoRaise(True)
-        manage.setToolTip("修改 / 新增 / 删除 / 移动 / 导入 / 导出分组")
+        manage.setToolTip(tr("修改 / 新增 / 删除 / 移动 / 导入 / 导出分组"))
         manage.clicked.connect(self._open_manager)
         tabs.addWidget(manage)
         tabs.addStretch(1)
@@ -427,7 +428,7 @@ class EmoticonPicker(QWidget):
         self._grid.setSpacing(EMOTICON_GAP)
         outer.addWidget(self._grid_host)
 
-        self.hint = QLabel("点击插入表情；也可直接输入 emoji 或 /: 表情码")
+        self.hint = QLabel(tr("点击插入表情；也可直接输入 emoji 或 /: 表情码"))
         self.hint.setStyleSheet("color:#888;font-size:8pt")
         outer.addWidget(self.hint)
 
@@ -477,7 +478,7 @@ class EmoticonPicker(QWidget):
                 self._make_button(item), position // self._columns, position % self._columns
             )
         if not items:
-            empty = QLabel("这个分组还没有表情，点「表情管理…」导入。")
+            empty = QLabel(tr("这个分组还没有表情，点「表情管理…」导入。"))
             empty.setStyleSheet("color:#888;font-size:8pt")
             self._grid.addWidget(empty, 0, 0, 1, self._columns)
 
@@ -552,7 +553,7 @@ class EmoticonPicker(QWidget):
             return
         error = self._store.add_group(name)
         if error:
-            QMessageBox.information(self, "新增分组", error)
+            QMessageBox.information(self, tr("新增分组"), error)
             return
         self._group = max(0, self._store.index_of(name.strip()))
         self.reload()

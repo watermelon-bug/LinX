@@ -68,6 +68,7 @@ from PySide6.QtWidgets import (
 
 from ..model import groups as groups_mod
 from ..model import share as share_mod
+from ..i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -614,12 +615,12 @@ class IdentityDialog(QDialog):
     def __init__(self, group: dict, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.group = group
-        self.setWindowTitle("请输入群主密码或管理员密码")
+        self.setWindowTitle(tr("请输入群主密码或管理员密码"))
         self.setFixedSize(285, 167)
         self.setModal(True)
         self.setStyleSheet(SMALL_EDIT_QSS)      # 20px 高的框装不下全局的 5px 内边距
 
-        box1 = QGroupBox("请选择您的身份", self)
+        box1 = QGroupBox(tr("请选择您的身份"), self)
         box1.setGeometry(13, 6, 260, 47)
         self.radios = {}
         self._grp = QButtonGroup(self)
@@ -635,15 +636,15 @@ class IdentityDialog(QDialog):
         # 默认停在「成员」—— 原版实测就是这样，虽然窗口标题在问群主/管理员密码
         self.radios[groups_mod.IDENTITY_MEMBER].setChecked(True)
 
-        box2 = QGroupBox("请输入密码:", self)
+        box2 = QGroupBox(tr("请输入密码:"), self)
         box2.setGeometry(14, 61, 257, 51)
-        _label(box2, "密码:", 14, 24, 41)
+        _label(box2, tr("密码:"), 14, 24, 41)
         self.pwd_edit = _pwd(box2, 65, 20, 177, 20)
 
-        self.ok_btn = _button(self, "确定", 46, 132)
+        self.ok_btn = _button(self, tr("确定"), 46, 132)
         self.ok_btn.setDefault(True)
         self.ok_btn.clicked.connect(self._on_ok)
-        self.cancel_btn = _button(self, "取消", 151, 132)
+        self.cancel_btn = _button(self, tr("取消"), 151, 132)
         self.cancel_btn.clicked.connect(self.reject)
 
     def identity(self) -> str:
@@ -654,7 +655,7 @@ class IdentityDialog(QDialog):
 
     def _on_ok(self) -> None:
         if not groups_mod.identity_ok(self.group, self.identity(), self.pwd_edit.text()):
-            QMessageBox.warning(self, self.windowTitle(), "您输入的密码不正确。")
+            QMessageBox.warning(self, self.windowTitle(), tr("您输入的密码不正确。"))
             self.pwd_edit.setFocus()
             self.pwd_edit.selectAll()
             return
@@ -683,40 +684,40 @@ class NewGroupDialog(QDialog):
     def __init__(self, app, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.app = app
-        self.setWindowTitle("新建群")
+        self.setWindowTitle(tr("新建群"))
         self.setFixedSize(774, 550)
         self.setModal(True)
         self.setStyleSheet(SMALL_EDIT_QSS)      # 20px 高的框装不下全局的 5px 内边距
 
         # ---------------- 左：群资料设置 ----------------
-        left = QGroupBox("群资料设置", self)
+        left = QGroupBox(tr("群资料设置"), self)
         left.setGeometry(6, 4, 258, 504)
 
-        _label(left, "群号码:", 12, 21, 50)
+        _label(left, tr("群号码:"), 12, 21, 50)
         self.no_edit = _line(left, 84, 18, 164)
         self.no_edit.setReadOnly(True)          # 原版 ES_READONLY + 浅蓝底
         self.no_edit.setText(groups_mod.new_group_no())
         self.no_edit.setObjectName("groupNoEdit")
 
-        _label(left, "群名称:", 12, 50, 50)
+        _label(left, tr("群名称:"), 12, 50, 50)
         self.name_edit = _line(left, 84, 47, 164)
 
-        _label(left, "群主密码:", 12, 74, 66)
+        _label(left, tr("群主密码:"), 12, 74, 66)
         self.pwd_owner_edit = _pwd(left, 84, 71, 164)
-        _label(left, "密码确定:", 12, 102, 66)
+        _label(left, tr("密码确定:"), 12, 102, 66)
         self.pwd_owner2_edit = _pwd(left, 84, 99, 164)
         _hint(left, TEXT_OWNER_HINT_NEW, 81, 123, 170, 59)
 
-        _label(left, "管理员密码:", 12, 192, 66)
+        _label(left, tr("管理员密码:"), 12, 192, 66)
         self.pwd_admin_edit = _pwd(left, 84, 189, 164)
-        _label(left, "密码确定:", 12, 221, 66)
+        _label(left, tr("密码确定:"), 12, 221, 66)
         self.pwd_admin2_edit = _pwd(left, 84, 218, 164)
         _hint(left, TEXT_ADMIN_HINT, 83, 245, 162, 48)
 
-        _label(left, "群简介:", 12, 300, 50)
+        _label(left, tr("群简介:"), 12, 300, 50)
         self.intro_edit = _multi(left, 84, 302, 164, 42)
 
-        _label(left, "群公告:", 11, 350, 50)
+        _label(left, tr("群公告:"), 11, 350, 50)
         self.notice_edit = _multi(left, 83, 351, 164, 54)
 
         self.searchable_check = QCheckBox(TEXT_SEARCHABLE, left)
@@ -730,13 +731,13 @@ class NewGroupDialog(QDialog):
         self.table = MemberTable(right)
         self.table.setGeometry(6, 19, 483, 443)
 
-        self.refresh_btn = _button(right, "刷新", 59, 475, 62, 20)
+        self.refresh_btn = _button(right, tr("刷新"), 59, 475, 62, 20)
         self.refresh_btn.clicked.connect(self._reload_members)
-        self.all_btn = _button(right, "全选", 149, 475, 62, 20)
+        self.all_btn = _button(right, tr("全选"), 149, 475, 62, 20)
         self.all_btn.clicked.connect(lambda: self.table.set_all(True))
-        self.none_btn = _button(right, "全不选", 240, 475, 62, 20)
+        self.none_btn = _button(right, tr("全不选"), 240, 475, 62, 20)
         self.none_btn.clicked.connect(lambda: self.table.set_all(False))
-        self.inv_btn = _button(right, "反向选择", 332, 475, 62, 20)
+        self.inv_btn = _button(right, tr("反向选择"), 332, 475, 62, 20)
         self.inv_btn.clicked.connect(self.table.invert)
         # 原版四颗是 62x20 紧排；我们的字体装不下「反向选择」，重排一次（§2.86）
         _fit_buttons(
@@ -746,10 +747,10 @@ class NewGroupDialog(QDialog):
 
         # ---------------- 底：确定 / 取消 ----------------
         # 原版这两个按钮**不在正中间**：确定压着左栏的右半、取消压着右栏左半
-        self.ok_btn = _button(self, "确定", 221, 514)
+        self.ok_btn = _button(self, tr("确定"), 221, 514)
         self.ok_btn.setDefault(True)
         self.ok_btn.clicked.connect(self._on_ok)
-        self.cancel_btn = _button(self, "取消", 405, 514)
+        self.cancel_btn = _button(self, tr("取消"), 405, 514)
         self.cancel_btn.clicked.connect(self.reject)
 
         self._self_ips: set[str] = set()
@@ -772,11 +773,11 @@ class NewGroupDialog(QDialog):
             self.name_edit.setFocus()
             return
         if self.pwd_owner_edit.text() != self.pwd_owner2_edit.text():
-            QMessageBox.warning(self, self.windowTitle(), "群主密码两次输入不一致。")
+            QMessageBox.warning(self, self.windowTitle(), tr("群主密码两次输入不一致。"))
             self.pwd_owner2_edit.setFocus()
             return
         if self.pwd_admin_edit.text() != self.pwd_admin2_edit.text():
-            QMessageBox.warning(self, self.windowTitle(), "管理员密码两次输入不一致。")
+            QMessageBox.warning(self, self.windowTitle(), tr("管理员密码两次输入不一致。"))
             self.pwd_admin2_edit.setFocus()
             return
         self.accept()
@@ -810,66 +811,66 @@ class EditGroupDialog(QDialog):
     def __init__(self, group: dict, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.group = group
-        self.setWindowTitle("修改群资料")
+        self.setWindowTitle(tr("修改群资料"))
         self.setFixedSize(514, 373)
         self.setModal(True)
         self.setStyleSheet(SMALL_EDIT_QSS)      # 20px 高的框装不下全局的 5px 内边距
 
         # 左栏
-        _label(self, "群号码:", 37, 25, 42)
+        _label(self, tr("群号码:"), 37, 25, 42)
         self.no_edit = _line(self, 92, 22, 158)
         self.no_edit.setReadOnly(True)
         self.no_edit.setText(str(group.get("no") or ""))
         self.no_edit.setObjectName("groupNoEdit")
 
-        _label(self, "群主:", 49, 54, 30)
+        _label(self, tr("群主:"), 49, 54, 30)
         self.owner_edit = _line(self, 91, 51, 158)
         self.owner_edit.setReadOnly(True)
         self.owner_edit.setText(str(group.get("owner") or ""))
 
-        _label(self, "群资料最近\n修改人:", 25, 78, 57, 33)
+        _label(self, tr("群资料最近\n修改人:"), 25, 78, 57, 33)
         self.modified_by_edit = _line(self, 91, 81, 158)
         self.modified_by_edit.setReadOnly(True)
         self.modified_by_edit.setText(str(group.get("modified_by") or ""))
 
-        _label(self, "群主密码:", 25, 112, 56)
+        _label(self, tr("群主密码:"), 25, 112, 56)
         self.pwd_owner_edit = _pwd(self, 92, 109, 158)
         self.pwd_owner_edit.setText(str(group.get("pwd_owner") or ""))
         _hint(self, TEXT_OWNER_HINT_EDIT, 91, 135, 414, 21)
 
-        _label(self, "管理员密码:", 16, 163, 69)
+        _label(self, tr("管理员密码:"), 16, 163, 69)
         self.pwd_admin_edit = _pwd(self, 92, 160, 158)
         self.pwd_admin_edit.setText(str(group.get("pwd_admin") or ""))
         _hint(self, TEXT_ADMIN_HINT, 92, 186, 402, 21)
 
-        _label(self, "群简介:", 37, 217, 44)
+        _label(self, tr("群简介:"), 37, 217, 44)
         self.intro_edit = _multi(self, 91, 214, 164, 60)
         self.intro_edit.setPlainText(str(group.get("intro") or ""))
 
         # 右栏
-        _label(self, "群名称:", 262, 24, 50)
+        _label(self, tr("群名称:"), 262, 24, 50)
         self.name_edit = _line(self, 331, 22, 164)
         self.name_edit.setText(str(group.get("name") or ""))
 
-        _label(self, "创建时间:", 262, 54, 57)
+        _label(self, tr("创建时间:"), 262, 54, 57)
         self.created_edit = _line(self, 331, 51, 164)
         self.created_edit.setReadOnly(True)
         self.created_edit.setText(str(group.get("created_at") or ""))
 
-        _label(self, "修改时间:", 262, 84, 57)
+        _label(self, tr("修改时间:"), 262, 84, 57)
         self.modified_edit = _line(self, 331, 81, 164)
         self.modified_edit.setReadOnly(True)
         self.modified_edit.setText(str(group.get("modified_at") or ""))
 
-        _label(self, "密码确定:", 262, 109, 62)
+        _label(self, tr("密码确定:"), 262, 109, 62)
         self.pwd_owner2_edit = _pwd(self, 331, 106, 164)
         self.pwd_owner2_edit.setText(str(group.get("pwd_owner") or ""))
 
-        _label(self, "密码确定:", 262, 163, 62)
+        _label(self, tr("密码确定:"), 262, 163, 62)
         self.pwd_admin2_edit = _pwd(self, 331, 160, 164)
         self.pwd_admin2_edit.setText(str(group.get("pwd_admin") or ""))
 
-        _label(self, "群公告:", 262, 214, 50)
+        _label(self, tr("群公告:"), 262, 214, 50)
         self.notice_edit = _multi(self, 329, 213, 164, 62)
         self.notice_edit.setPlainText(str(group.get("notice") or ""))
 
@@ -878,10 +879,10 @@ class EditGroupDialog(QDialog):
         self.searchable_check.setChecked(bool(group.get("searchable")))
         _hint(self, TEXT_SEARCHABLE_HINT_EDIT, 50, 307, 438, 21)
 
-        self.ok_btn = _button(self, "确定", 152, 337)
+        self.ok_btn = _button(self, tr("确定"), 152, 337)
         self.ok_btn.setDefault(True)
         self.ok_btn.clicked.connect(self._on_ok)
-        self.cancel_btn = _button(self, "取消", 320, 337)
+        self.cancel_btn = _button(self, tr("取消"), 320, 337)
         self.cancel_btn.clicked.connect(self.reject)
 
         self.name_edit.setFocus()
@@ -892,10 +893,10 @@ class EditGroupDialog(QDialog):
             self.name_edit.setFocus()
             return
         if self.pwd_owner_edit.text() != self.pwd_owner2_edit.text():
-            QMessageBox.warning(self, self.windowTitle(), "群主密码两次输入不一致。")
+            QMessageBox.warning(self, self.windowTitle(), tr("群主密码两次输入不一致。"))
             return
         if self.pwd_admin_edit.text() != self.pwd_admin2_edit.text():
-            QMessageBox.warning(self, self.windowTitle(), "管理员密码两次输入不一致。")
+            QMessageBox.warning(self, self.windowTitle(), tr("管理员密码两次输入不一致。"))
             return
         self.accept()
 
@@ -922,20 +923,20 @@ class ManageMembersDialog(QDialog):
         super().__init__(parent)
         self.app = app
         self.group = group
-        self.setWindowTitle("管理群成员")
+        self.setWindowTitle(tr("管理群成员"))
         self.setFixedSize(607, 520)
         self.setModal(True)
 
         self.table = MemberTable(self)
         self.table.setGeometry(11, 21, 495, 429)
 
-        self.refresh_btn = _button(self, "刷新", 518, 16, 62, 20)
+        self.refresh_btn = _button(self, tr("刷新"), 518, 16, 62, 20)
         self.refresh_btn.clicked.connect(self._reload)
-        self.all_btn = _button(self, "全选", 518, 70, 62, 20)
+        self.all_btn = _button(self, tr("全选"), 518, 70, 62, 20)
         self.all_btn.clicked.connect(lambda: self.table.set_all(True))
-        self.none_btn = _button(self, "全不选", 518, 141, 62, 20)
+        self.none_btn = _button(self, tr("全不选"), 518, 141, 62, 20)
         self.none_btn.clicked.connect(lambda: self.table.set_all(False))
-        self.inv_btn = _button(self, "反向选择", 518, 208, 62, 20)
+        self.inv_btn = _button(self, tr("反向选择"), 518, 208, 62, 20)
         self.inv_btn.clicked.connect(self.table.invert)
         # 62px 装不下「反向选择」（§2.86）：按文字放宽，右边界留在窗口内
         # ★ 1.9.10：上限从 80 抬到 82 —— 真窗口平台（微软雅黑 9pt）下
@@ -946,9 +947,9 @@ class ManageMembersDialog(QDialog):
         for btn in (self.refresh_btn, self.all_btn, self.none_btn, self.inv_btn):
             btn.setFixedWidth(min(82, max(62, btn.sizeHint().width())))
 
-        self.invite_btn = _button(self, "向选择的\n用户发送\n加群邀请", 519, 264, 62, 59)
+        self.invite_btn = _button(self, tr("向选择的\n用户发送\n加群邀请"), 519, 264, 62, 59)
         self.invite_btn.clicked.connect(self._invite)
-        self.kick_btn = _button(self, "向选择的\n用户发送\n退群消息", 521, 369, 62, 59)
+        self.kick_btn = _button(self, tr("向选择的\n用户发送\n退群消息"), 521, 369, 62, 59)
         self.kick_btn.clicked.connect(self._kick)
         # 多行按钮同样按最长那行放宽（§2.86）
         for btn in (self.invite_btn, self.kick_btn):
@@ -958,21 +959,21 @@ class ManageMembersDialog(QDialog):
         #   用户反馈"选了群主还是没反应"，日志显示成员管理开出来了、
         #   但 `_invite` 从没被调用过。这两颗按钮是多行小字，位置又贴着
         #   表格下沿，很容易被当成"标签"而不是按钮。提示写明动作顺序。
-        self.hint = QLabel("先勾选左边的人 → 再点「向选择的用户发送加群邀请」", self)
+        self.hint = QLabel(tr("先勾选左边的人 → 再点「向选择的用户发送加群邀请」"), self)
         self.hint.setGeometry(11, 430, 480, 18)
         self.hint.setStyleSheet("color:#666;")
 
         note = QLabel(TEXT_MEMBER_NOTE_MANAGE, self)
         note.setGeometry(11, 456, 402, 21)
 
-        self.ok_btn = _button(self, "确定", 174, 484)
+        self.ok_btn = _button(self, tr("确定"), 174, 484)
         self.ok_btn.setDefault(True)
         # ★★ 1.9.69（§2.223）：用户实测「勾了人 → 点确定 → 什么都没发生」。
         #   原版里「确定」只是关闭，邀请必须点右边那颗多行按钮 —— 但这颗按钮
         #   又小又贴着表格，绝大多数人以为"确定"就是提交。现在：
         #   **确定时，勾了但还不在群里的人，直接发邀请**（与右键那颗按钮同一套实现）。
         self.ok_btn.clicked.connect(self._on_ok)
-        self.exit_btn = _button(self, "退出", 321, 484)
+        self.exit_btn = _button(self, tr("退出"), 321, 484)
         self.exit_btn.clicked.connect(self.reject)
 
         self._reload()
@@ -1038,7 +1039,7 @@ class ManageMembersDialog(QDialog):
             self.group.get("wire_gid", ""), self.table.rowCount(),
         )
         if not ips:
-            QMessageBox.information(self, self.windowTitle(), "先勾上要邀请的人。")
+            QMessageBox.information(self, self.windowTitle(), tr("先勾上要邀请的人。"))
             return
         self._send_invites(ips)
 
@@ -1100,7 +1101,7 @@ class ManageMembersDialog(QDialog):
         ips = set(self.table.checked_ips())
         log.info("退群：勾选 %s；群=%s", sorted(ips) or "（空）", self.group.get("name", ""))
         if not ips:
-            QMessageBox.information(self, self.windowTitle(), "先勾上要移出群的人。")
+            QMessageBox.information(self, self.windowTitle(), tr("先勾上要移出群的人。"))
             return
 
         # ★★ 1.9.70（§2.224）：**真发报文**。
@@ -1138,8 +1139,8 @@ class ManageMembersDialog(QDialog):
         else:
             QMessageBox.warning(
                 self, self.windowTitle(),
-                "退群通知一条都没发出去。\n\n"
-                "请确认群标识正常、且对方在线（详见 linx.log）。",
+                tr("退群通知一条都没发出去。\n\n"
+                "请确认群标识正常、且对方在线（详见 linx.log）。"),
             )
 
 
@@ -1334,9 +1335,9 @@ class GroupShareSettingsDialog(QDialog):
         ):
             btn = _button(self, text, x, 418, w, 23)
             btn.clicked.connect(slot)
-        ok = _button(self, "确定", 600, 455, 80, 23)
+        ok = _button(self, tr("确定"), 600, 455, 80, 23)
         ok.clicked.connect(self.accept)
-        cancel = _button(self, "退出", 690, 455, 80, 23)
+        cancel = _button(self, tr("退出"), 690, 455, 80, 23)
         cancel.clicked.connect(self.reject)
         self._reload()
 
@@ -1481,18 +1482,18 @@ class GroupShareDialog(QDialog):
         self.hint.setStyleSheet("color:#888;")
         self.hint.setVisible(False)
 
-        self.setting_btn = _button(self, "设置我的群共享文件", 11, 450, 128, 23)
+        self.setting_btn = _button(self, tr("设置我的群共享文件"), 11, 450, 128, 23)
         self.setting_btn.clicked.connect(self._settings)
-        self.all_btn = _button(self, "全选", 159, 451, 63)
+        self.all_btn = _button(self, tr("全选"), 159, 451, 63)
         self.all_btn.clicked.connect(lambda: self.check_all(True))
-        self.none_btn = _button(self, "全不选", 254, 451, 63)
+        self.none_btn = _button(self, tr("全不选"), 254, 451, 63)
         self.none_btn.clicked.connect(lambda: self.check_all(False))
-        self.refresh_btn = _button(self, "刷新", 371, 451, 63)
+        self.refresh_btn = _button(self, tr("刷新"), 371, 451, 63)
         # ★ 1.8.7：刷新不只是重画本地表 —— 先向群里要一次清单再重填。
         self.refresh_btn.clicked.connect(self._refresh)
-        self.down_btn = _button(self, "下载", 474, 451, 63)
+        self.down_btn = _button(self, tr("下载"), 474, 451, 63)
         self.down_btn.clicked.connect(self._download)
-        self.exit_btn = _button(self, "退出", 572, 451, 63)
+        self.exit_btn = _button(self, tr("退出"), 572, 451, 63)
         self.exit_btn.clicked.connect(self.close)
 
         # 双击目录后的层级栈（根层为空），见 :meth:`_on_double_click`。

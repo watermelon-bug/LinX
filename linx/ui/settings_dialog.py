@@ -75,6 +75,7 @@ from . import hotkey as _hotkey
 from .widgets import make_number_spin
 from . import icons
 from .theme import SKINS, skin_labels
+from ..i18n import tr
 
 #: 导航栏宽度（原版实测约 150px，行高 42px）
 NAV_WIDTH = 150
@@ -181,7 +182,7 @@ class SettingsDialog(QDialog):
         self._pending: dict = {}
 
         self.setObjectName("settingsDialog")
-        self.setWindowTitle("设置")
+        self.setWindowTitle(tr("设置"))
         self.resize(760, 620)
         self.setMinimumSize(660, 520)
 
@@ -232,12 +233,12 @@ class SettingsDialog(QDialog):
         # ---- 底部：确定 / 取消（原版是居中的两颗系统按钮）----
         row = QHBoxLayout()
         row.addStretch(1)
-        cancel = QPushButton("取消")
+        cancel = QPushButton(tr("取消"))
         cancel.setObjectName("settingsAction")
         cancel.setMinimumWidth(96)
         cancel.clicked.connect(self.reject)
         row.addWidget(cancel)
-        ok = QPushButton("确定")
+        ok = QPushButton(tr("确定"))
         ok.setObjectName("settingsAction")
         ok.setMinimumWidth(96)
         ok.setDefault(True)
@@ -320,41 +321,41 @@ class SettingsDialog(QDialog):
         row = QWidget()
         row_layout = QHBoxLayout(row)
         row_layout.setContentsMargins(0, 0, 0, 0)
-        self.auto_start = QCheckBox("开机自动运行此程序")
-        self.tray_left_click_show = QCheckBox("左键单击托盘图标打开主界面")
+        self.auto_start = QCheckBox(tr("开机自动运行此程序"))
+        self.tray_left_click_show = QCheckBox(tr("左键单击托盘图标打开主界面"))
         row_layout.addWidget(self.auto_start)
         row_layout.addWidget(self.tray_left_click_show)
         row_layout.addStretch(1)
         form.addRow("", row)
 
-        self.start_minimized = QCheckBox("开机自动运行时，程序自动最小化")
+        self.start_minimized = QCheckBox(tr("开机自动运行时，程序自动最小化"))
         form.addRow("", self.start_minimized)
 
-        self.run_minimized = QCheckBox("双击运行程序时，程序自动最小化")
+        self.run_minimized = QCheckBox(tr("双击运行程序时，程序自动最小化"))
         form.addRow("", self.run_minimized)
 
-        self.close_to_tray = QCheckBox("关闭主面板时，不退出程序,最小化到任务栏")
+        self.close_to_tray = QCheckBox(tr("关闭主面板时，不退出程序,最小化到任务栏"))
         form.addRow("", self.close_to_tray)
 
-        self.minimize_on_idle = QCheckBox("程序运行过程中，占用内存自动最小化")
+        self.minimize_on_idle = QCheckBox(tr("程序运行过程中，占用内存自动最小化"))
         form.addRow("", self.minimize_on_idle)
         form.addRow("", _hint("复写版暂不做内存监测，勾选仅保存。"))
 
-        self.auto_check_update = QCheckBox("自动检查最新版本")
+        self.auto_check_update = QCheckBox(tr("自动检查最新版本"))
         form.addRow("", self.auto_check_update)
         form.addRow("", _hint("复写版纯局域网运行，暂不联网检查更新，勾选仅保存。"))
 
-        self.auto_hide_dock = QCheckBox("主面板自动停靠隐藏")
+        self.auto_hide_dock = QCheckBox(tr("主面板自动停靠隐藏"))
         form.addRow("", self.auto_hide_dock)
 
-        self.no_dock_bottom = QCheckBox("主面板不自动停靠在下方")
+        self.no_dock_bottom = QCheckBox(tr("主面板不自动停靠在下方"))
         form.addRow("", self.no_dock_bottom)
 
-        self.always_on_top = QCheckBox("主面板始终保持在其它窗口前端")
+        self.always_on_top = QCheckBox(tr("主面板始终保持在其它窗口前端"))
         form.addRow("", self.always_on_top)
 
         # ---- 保存聊天记录 + 路径（真实 db 路径，只读）----
-        self.save_history = QCheckBox("保存聊天记录")
+        self.save_history = QCheckBox(tr("保存聊天记录"))
         self.history_path = QLineEdit()
         self.history_path.setReadOnly(True)
         from ..store.config import data_dir  # 局部导入避免循环
@@ -366,7 +367,7 @@ class SettingsDialog(QDialog):
         history_pick.clicked.connect(
             lambda: _open_in_file_manager(os.path.dirname(self.history_path.text()))
         )
-        history_pick.setToolTip("打开聊天记录所在文件夹")
+        history_pick.setToolTip(tr("打开聊天记录所在文件夹"))
         history_row = QWidget()
         hr = QHBoxLayout(history_row)
         hr.setContentsMargins(0, 0, 0, 0)
@@ -377,7 +378,7 @@ class SettingsDialog(QDialog):
         # ---- 系统工作目录（真实路径 + 打开）----
         self.work_dir = QLineEdit(str(data_dir()))
         self.work_dir.setReadOnly(True)
-        open_dir = QPushButton("打开")
+        open_dir = QPushButton(tr("打开"))
         open_dir.setStyleSheet(PATH_PICK_QSS)
         # 宽度按**实际字宽**算（§2.61：判字号/裁字要量字宽，别照抄原版像素）。
         open_dir.setFixedWidth(max(44, open_dir.sizeHint().width()))
@@ -395,8 +396,8 @@ class SettingsDialog(QDialog):
         cfg_row = QWidget()
         cr = QHBoxLayout(cfg_row)
         cr.setContentsMargins(0, 0, 0, 0)
-        self.cfg_registry = QRadioButton("注册表")
-        self.cfg_xml = QRadioButton("XML配置文件")
+        self.cfg_registry = QRadioButton(tr("注册表"))
+        self.cfg_xml = QRadioButton(tr("XML配置文件"))
         cr.addWidget(self.cfg_registry)
         cr.addWidget(self.cfg_xml)
         cr.addStretch(1)
@@ -410,24 +411,24 @@ class SettingsDialog(QDialog):
         # ---- 热键（截图 4 框；截图热键框与个性设置页共用同一字段）----
         self.hotkey_show_window = QLineEdit()
         self.hotkey_show_window.setToolTip(
-            "全局热键，如 Ctrl+Alt+X；清空 = 不启用。保存后立即生效。"
+            tr("全局热键，如 Ctrl+Alt+X；清空 = 不启用。保存后立即生效。")
         )
         form.addRow("提取消息、打开窗口热键：", self.hotkey_show_window)
 
         self.hotkey_boss_key = QLineEdit()
         self.hotkey_boss_key.setToolTip(
-            "老板键：一键隐藏/显示本程序所有窗口。如 Ctrl+Alt+B；清空 = 不启用。"
+            tr("老板键：一键隐藏/显示本程序所有窗口。如 Ctrl+Alt+B；清空 = 不启用。")
         )
         form.addRow("老板键(隐藏显示所有窗口)：", self.hotkey_boss_key)
 
         self.hotkey_recent = QLineEdit()
-        self.hotkey_recent.setToolTip("按下切换到「最近联系人」列表；清空 = 不启用。")
+        self.hotkey_recent.setToolTip(tr("按下切换到「最近联系人」列表；清空 = 不启用。"))
         form.addRow("最近联系人热键：", self.hotkey_recent)
 
         self.system_screenshot_hotkey = QLineEdit()
         self.system_screenshot_hotkey.setReadOnly(True)
         self.system_screenshot_hotkey.setToolTip(
-            "与「个性设置」页的截图热键是同一项，请到那一页修改。"
+            tr("与「个性设置」页的截图热键是同一项，请到那一页修改。")
         )
         form.addRow("截图热键：", self.system_screenshot_hotkey)
 
@@ -456,7 +457,7 @@ class SettingsDialog(QDialog):
             (self.icon_hide, "隐身图标"),
             (self.icon_msg, "消息图标"),
         ):
-            line.setPlaceholderText("（自绘图标，暂不支持自定义位图）")
+            line.setPlaceholderText(tr("（自绘图标，暂不支持自定义位图）"))
             form.addRow(label, line)
 
         return _scrollable(page)
@@ -476,25 +477,25 @@ class SettingsDialog(QDialog):
         # ★ 1.5.12：文案照用户要求改 —— 默认「Enter 只换行」，发送走按钮或 Alt+S。
         #   第二项是原版行为，留给习惯回车就发的人自己打开。
         self.send_with_enter = QComboBox()
-        self.send_with_enter.addItem("Enter 只换行，「发送」按钮或 Alt+S 发送", False)
-        self.send_with_enter.addItem("Enter 直接发送，Shift+Enter 换行", True)
+        self.send_with_enter.addItem(tr("Enter 只换行，「发送」按钮或 Alt+S 发送"), False)
+        self.send_with_enter.addItem(tr("Enter 直接发送，Shift+Enter 换行"), True)
         form.addRow("发送快捷键：", self.send_with_enter)
 
-        self.close_after_send = QCheckBox("发送后关闭聊天窗口")
+        self.close_after_send = QCheckBox(tr("发送后关闭聊天窗口"))
         form.addRow("", self.close_after_send)
 
-        self.clear_input_after_close = QCheckBox("关闭后清空输入框内容")
+        self.clear_input_after_close = QCheckBox(tr("关闭后清空输入框内容"))
         form.addRow("", self.clear_input_after_close)
 
-        self.release_after_close = QCheckBox("关闭时释放聊天窗口资源（省内存）")
+        self.release_after_close = QCheckBox(tr("关闭时释放聊天窗口资源（省内存）"))
         form.addRow("", self.release_after_close)
 
-        self.notify_on_open = QCheckBox("对方打开消息时通知我（已读回执）")
+        self.notify_on_open = QCheckBox(tr("对方打开消息时通知我（已读回执）"))
         form.addRow("", self.notify_on_open)
         form.addRow("", _hint("置 READCHECKOPT，对方读完回一条回执。部分老客户端不支持。"))
 
         self.download_dir = QLineEdit()
-        pick = QPushButton("浏览…")
+        pick = QPushButton(tr("浏览…"))
         pick.clicked.connect(self._pick_download_dir)
         pick_row = QWidget()
         pick_layout = QHBoxLayout(pick_row)
@@ -510,10 +511,10 @@ class SettingsDialog(QDialog):
         self.download_hint = _hint("")
         form.addRow("", self.download_hint)
 
-        self.open_folder_after_receive = QCheckBox("接收完成后打开所在文件夹")
+        self.open_folder_after_receive = QCheckBox(tr("接收完成后打开所在文件夹"))
         form.addRow("", self.open_folder_after_receive)
 
-        self.auto_accept_files = QCheckBox("自动接收所有文件（不弹确认框）")
+        self.auto_accept_files = QCheckBox(tr("自动接收所有文件（不弹确认框）"))
         form.addRow("", self.auto_accept_files)
         form.addRow("", _hint("⚠ 开启后任何人都能往你机器上写文件，仅在完全可信的内网使用。"))
 
@@ -580,15 +581,15 @@ class SettingsDialog(QDialog):
     def _page_group(self) -> QWidget:
         page, form = self._form_page()
 
-        self.dedupe_by_host = QCheckBox("同一台机器只显示一条（推荐）")
+        self.dedupe_by_host = QCheckBox(tr("同一台机器只显示一条（推荐）"))
         form.addRow("", self.dedupe_by_host)
         form.addRow("", _hint("多网卡机器会对每个网卡广播一次，原版会因此重复显示同一个用户。"))
 
-        self.enable_multicast = QCheckBox("同时使用组播发现（224.0.0.1）")
+        self.enable_multicast = QCheckBox(tr("同时使用组播发现（224.0.0.1）"))
         form.addRow("", self.enable_multicast)
         form.addRow("", _hint("有些交换机会拦广播但不拦组播；两个都开兼容性最好。"))
 
-        self.auto_group = QCheckBox("我的好友组下成员自动分组")
+        self.auto_group = QCheckBox(tr("我的好友组下成员自动分组"))
         form.addRow("", self.auto_group)
         form.addRow("", _hint(
             "对应原版右键菜单里那一项。开着按对端**自己声明的组名**建子分组"
@@ -612,31 +613,31 @@ class SettingsDialog(QDialog):
 
         # 「保存聊天记录」挪到系统设置页（原版就在那儿），这里不再重复。
 
-        self.show_images_in_history = QCheckBox("聊天记录中显示图片")
+        self.show_images_in_history = QCheckBox(tr("聊天记录中显示图片"))
         form.addRow("", self.show_images_in_history)
 
-        self.show_input_state = QCheckBox("显示对方「正在输入」")
+        self.show_input_state = QCheckBox(tr("显示对方「正在输入」"))
         form.addRow("", self.show_input_state)
 
-        self.sound_enabled = QCheckBox("新消息提示音")
+        self.sound_enabled = QCheckBox(tr("新消息提示音"))
         form.addRow("", self.sound_enabled)
 
-        self.do_not_disturb = QCheckBox("勿扰模式（不弹消息框）")
+        self.do_not_disturb = QCheckBox(tr("勿扰模式（不弹消息框）"))
         form.addRow("", self.do_not_disturb)
         form.addRow("", _hint(
             "开启后收到消息不再自动弹出聊天窗、不弹提示框、不响提示音，"
             "只在好友列表上打未读角标 —— 消息照收照存，点开就能看到。"
         ))
 
-        self.knock_enabled = QCheckBox("允许窗口抖动")
+        self.knock_enabled = QCheckBox(tr("允许窗口抖动"))
         form.addRow("", self.knock_enabled)
 
         # ---- 截图（教程"一、开始截图"方式二 + 原版字符串 18696/18698/18700）----
         self.screenshot_hotkey = QLineEdit()
-        self.screenshot_hotkey.setPlaceholderText("如 Ctrl+Alt+A；留空 = 不启用")
+        self.screenshot_hotkey.setPlaceholderText(tr("如 Ctrl+Alt+A；留空 = 不启用"))
         self.screenshot_hotkey.setToolTip(
-            "截图热键：设置后全局生效（程序在托盘时也能按）。"
-            "格式：修饰键 + 主键，如 Ctrl+Alt+A、F9"
+            tr("截图热键：设置后全局生效（程序在托盘时也能按）。"
+            "格式：修饰键 + 主键，如 Ctrl+Alt+A、F9")
         )
         form.addRow("截图热键：", self.screenshot_hotkey)
         form.addRow("", _hint(
@@ -645,15 +646,15 @@ class SettingsDialog(QDialog):
         if not _hotkey.supported():
             self.screenshot_hotkey.setEnabled(False)
             self.screenshot_hotkey.setToolTip(
-                "截图热键仅 Windows 支持，当前平台不生效（配置会保留）。"
+                tr("截图热键仅 Windows 支持，当前平台不生效（配置会保留）。")
             )
 
-        self.screenshot_hide_window = QCheckBox("截图时隐藏当前窗口")
+        self.screenshot_hide_window = QCheckBox(tr("截图时隐藏当前窗口"))
         form.addRow("", self.screenshot_hide_window)
 
         self.screenshot_hide_delay_ms = QSpinBox()
         self.screenshot_hide_delay_ms.setRange(0, 3000)
-        self.screenshot_hide_delay_ms.setSuffix(" 毫秒")
+        self.screenshot_hide_delay_ms.setSuffix(tr(" 毫秒"))
         form.addRow("隐藏窗口等待时间：", self.screenshot_hide_delay_ms)
         form.addRow("", _hint(
             "教程注：「会有一个等待当前窗口隐藏的时间，这个时间是可以自定义的」。"
@@ -670,7 +671,7 @@ class SettingsDialog(QDialog):
         #   钉住之后**只从这块网卡收发**（广播 / 组播 / 组播套接字全跟着走），
         #   界面显示的"我的 IP"也用它。空 = 自动（真实内网段优先）。
         self.bind_ip = QComboBox()
-        self.bind_ip.addItem("自动（推荐）", "")
+        self.bind_ip.addItem(tr("自动（推荐）"), "")
         try:
             from ..net.transport import list_interfaces
 
@@ -693,27 +694,27 @@ class SettingsDialog(QDialog):
 
         self.refresh_interval = QSpinBox()
         self.refresh_interval.setRange(0, 600)
-        self.refresh_interval.setSuffix(" 秒（0 = 关闭）")
+        self.refresh_interval.setSuffix(tr(" 秒（0 = 关闭）"))
         form.addRow("定时重新广播：", self.refresh_interval)
         form.addRow("", _hint("默认关闭。开启后会周期性向局域网重发上线广播，对同网段其他人略有打扰。"))
 
         self.offline_timeout = QSpinBox()
         self.offline_timeout.setRange(30, 3600)
-        self.offline_timeout.setSuffix(" 秒")
+        self.offline_timeout.setSuffix(tr(" 秒"))
         form.addRow("离线判定超时：", self.offline_timeout)
         form.addRow("", _hint("对方崩溃或断网时不会发下线广播，只能靠超时清理。原版经常残留「幽灵好友」。"))
 
-        self.ipmsg_compatible = QCheckBox("兼容飞鸽传书（IPMsg）协议")
+        self.ipmsg_compatible = QCheckBox(tr("兼容飞鸽传书（IPMsg）协议"))
         form.addRow("", self.ipmsg_compatible)
 
-        self.legacy_encoding = QCheckBox("与老版本通信时使用 GBK 编码")
+        self.legacy_encoding = QCheckBox(tr("与老版本通信时使用 GBK 编码"))
         form.addRow("", self.legacy_encoding)
         form.addRow("", _hint(
             "**默认必须开着**：原版（Delphi 版）用 A 版 Win32 API 拼报文，全程 GBK。"
             "关掉它会按 UTF-8 发，对方列表里就是乱码。"
         ))
 
-        self.show_peer_version = QCheckBox("在列表中显示对方版本号")
+        self.show_peer_version = QCheckBox(tr("在列表中显示对方版本号"))
         form.addRow("", self.show_peer_version)
 
         return _scrollable(page)
@@ -756,7 +757,7 @@ class SettingsDialog(QDialog):
     def _page_personal(self) -> QWidget:
         page, form = self._form_page()
 
-        self.compact_profile = QCheckBox("显示清爽资料（隐藏签名等次要信息）")
+        self.compact_profile = QCheckBox(tr("显示清爽资料（隐藏签名等次要信息）"))
         form.addRow("", self.compact_profile)
 
         form.addRow("", _hint(
@@ -792,13 +793,13 @@ class SettingsDialog(QDialog):
     def _page_spam(self) -> QWidget:
         page, form = self._form_page()
 
-        self.notify_peer_online = QCheckBox("不提示好友上线")
+        self.notify_peer_online = QCheckBox(tr("不提示好友上线"))
         form.addRow("", self.notify_peer_online)
 
-        self.notify_peer_offline = QCheckBox("不提示好友下线")
+        self.notify_peer_offline = QCheckBox(tr("不提示好友下线"))
         form.addRow("", self.notify_peer_offline)
 
-        self.use_auto_reply = QCheckBox("启用自动回复")
+        self.use_auto_reply = QCheckBox(tr("启用自动回复"))
         form.addRow("", self.use_auto_reply)
 
         self.auto_reply_text = QLineEdit()
@@ -830,10 +831,10 @@ class SettingsDialog(QDialog):
         ))
 
         row1 = QHBoxLayout()
-        export_cfg = QPushButton("导出设置…")
+        export_cfg = QPushButton(tr("导出设置…"))
         export_cfg.clicked.connect(self._export_settings)
         row1.addWidget(export_cfg)
-        import_cfg = QPushButton("导入设置…")
+        import_cfg = QPushButton(tr("导入设置…"))
         import_cfg.clicked.connect(self._import_settings)
         row1.addWidget(import_cfg)
         row1.addStretch(1)
@@ -1105,7 +1106,7 @@ class SettingsDialog(QDialog):
         if port_changed:
             QMessageBox.information(
                 self,
-                "端口已更改",
+                tr("端口已更改"),
                 f"新端口将在下次启动时生效。\n\n重启前请先退出当前实例，"
                 f"否则端口 {self.port.value()} 仍被占用。",
             )
@@ -1177,14 +1178,14 @@ class SettingsDialog(QDialog):
         )
         if target:
             self.app.export_settings(target)
-            QMessageBox.information(self, "导出完成", target)
+            QMessageBox.information(self, tr("导出完成"), target)
 
     def _import_settings(self) -> None:
         source, _ = QFileDialog.getOpenFileName(self, "导入设置", "", "JSON (*.json)")
         if source:
             self.app.import_settings(source)
             self._load_from_settings()
-            QMessageBox.information(self, "导入完成", "已导入设置。")
+            QMessageBox.information(self, tr("导入完成"), tr("已导入设置。"))
 
     def _backup(self) -> None:
         target, _ = QFileDialog.getSaveFileName(
@@ -1192,7 +1193,7 @@ class SettingsDialog(QDialog):
         )
         if target:
             self.app.backup_history(target)
-            QMessageBox.information(self, "备份完成", target)
+            QMessageBox.information(self, tr("备份完成"), target)
 
     def _restore(self) -> None:
         source, _ = QFileDialog.getOpenFileName(
@@ -1201,21 +1202,21 @@ class SettingsDialog(QDialog):
         if not source:
             return
         if QMessageBox.question(
-            self, "确认还原", "还原会用备份文件覆盖当前的聊天数据，确定继续吗？"
+            self, tr("确认还原"), tr("还原会用备份文件覆盖当前的聊天数据，确定继续吗？")
         ) == QMessageBox.Yes:
             self.app.restore_history(source)
-            QMessageBox.information(self, "还原完成", "数据已还原。")
+            QMessageBox.information(self, tr("还原完成"), tr("数据已还原。"))
 
     def _clear_history(self) -> None:
         if QMessageBox.warning(
             self,
-            "确认清空",
-            "将删除**全部**聊天记录（联系人和设置保留）。此操作不可撤销。",
+            tr("确认清空"),
+            tr("将删除**全部**聊天记录（联系人和设置保留）。此操作不可撤销。"),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         ) == QMessageBox.Yes:
             self.app.history.clear_history()
-            QMessageBox.information(self, "已清空", "聊天记录已删除。")
+            QMessageBox.information(self, tr("已清空"), tr("聊天记录已删除。"))
 
 
 # --------------------------------------------------------------------------

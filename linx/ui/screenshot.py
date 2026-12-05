@@ -59,6 +59,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from ..i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -425,7 +426,7 @@ class ScreenshotOverlay(QWidget):
             self.saved.emit(target)
             self.close()
         else:
-            QMessageBox.warning(self, "保存失败", "无法写入文件，请换个位置试试。")
+            QMessageBox.warning(self, tr("保存失败"), tr("无法写入文件，请换个位置试试。"))
 
     # -- 绘制 -----------------------------------------------------------
 
@@ -778,7 +779,7 @@ class ScreenshotPreview(QDialog):
         send_label: str = "发送",
     ):
         super().__init__(parent)
-        self.setWindowTitle("编辑图片")
+        self.setWindowTitle(tr("编辑图片"))
         self._base = image
         self._image = image.copy()
         self._fg = QColor(self.PEN_COLORS[0])    # 前景色（左键设置）
@@ -823,7 +824,7 @@ class ScreenshotPreview(QDialog):
             btn.setFlat(True)
             btn.setCheckable(True)
             btn.setToolTip(
-                "形状的填充模式；不填充时按住 Ctrl 拖动 = 渐变填充"
+                tr("形状的填充模式；不填充时按住 Ctrl 拖动 = 渐变填充")
             )
             btn.clicked.connect(lambda _=False, k=key: self._set_fill(k))
             bar.addWidget(btn)
@@ -836,17 +837,17 @@ class ScreenshotPreview(QDialog):
             btn.clicked.connect(lambda _=False, w=width: self._set_width(w))
             bar.addWidget(btn)
 
-        undo = QPushButton("撤销标注")
+        undo = QPushButton(tr("撤销标注"))
         undo.clicked.connect(self._undo)
         bar.addWidget(undo)
 
         bar.addStretch(1)
 
-        save = QPushButton("保存…")
+        save = QPushButton(tr("保存…"))
         save.clicked.connect(self._save)
         bar.addWidget(save)
 
-        copy = QPushButton("复制到剪贴板")
+        copy = QPushButton(tr("复制到剪贴板"))
         copy.clicked.connect(self._copy)
         bar.addWidget(copy)
 
@@ -1180,9 +1181,9 @@ class ScreenshotPreview(QDialog):
             return
         if self._image.save(target, "PNG"):
             self._saved_path = target
-            QMessageBox.information(self, "已保存", target)
+            QMessageBox.information(self, tr("已保存"), target)
         else:
-            QMessageBox.warning(self, "保存失败", "无法写入文件，请换个位置试试。")
+            QMessageBox.warning(self, tr("保存失败"), tr("无法写入文件，请换个位置试试。"))
 
     def _accept(self) -> None:
         self.accept()

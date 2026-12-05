@@ -1,0 +1,102 @@
+# -*- coding: utf-8 -*-
+"""本地化基础设施（README.dev §2.232）。
+
+钉三件事：
+
+1. **中文模式必须恒等** —— 1400 条用例都断言中文文案，`tr()` 在 zh 下必须原样返回；
+2. **缺 key 回退原文** —— 没翻的句子不能变成空白；
+3. **词典不许有死 key** —— `en.json` 里的每个 key 都得在源码里真的被 `tr("…")` 用过，
+   否则改一句文案就会悄悄留下一条永远用不到的译文。
+
+跑法::
+
+    python -m unittest tests.test_i18n -q
+"""
+
+from __future__ import annotations
+
+import ast
+import glob
+import json
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from linx.i18n import (  # noqa: E402
+    LANGUAGES,
+    available_languages,
+    current_language,
+    on_change,
+    set_language,
+    tr,
+)
+
+
+class TestTranslate(unittest.TestCase):
+    def tearDown(self) -> None:
+        set_language("zh", notify=False)
+
+    def test_chinese_is_identity(self) -> None:
+        set_language("zh", notify=False)
+        for text in ("发送", "群成员", "", "没翻的句子"):
+            self.assertEqual(tr(text), text, "中文模式下 tr() 必须原样返回")
+
+    def test_english_uses_table(self) -> None:
+        # 不写死某条（词典会随抽取进度增删），直接拿表里第一条来对
+        set_language("en", notify=False)
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        table = json.load(
+            open(os.path.join(here, "linx", "i18n", "en.json"), encoding="utf-8")
+        )
+        key = next(k for k in table if not k.startswith("_"))
+        self.assertEqual(tr(key), table[key])
+
+    def test_missing_key_falls_back(self) -> None:
+        set_language("en", notify=False)
+        self.assertEqual(tr("这句一定没翻"), "这句一定没翻", "缺 key 要回退原文")
+
+    def test_unknown_language_falls_back_to_chinese(self) -> None:
+        self.assertEqual(set_language("klingon", notify=False), "zh")
+        self.assertEqual(current_language(), "zh")
+
+    def test_language_list(self) -> None:
+        langs = dict(available_languages())
+        self.assertIn("zh", langs)
+        self.assertIn("en", langs)
+        self.assertEqual(langs["zh"], LANGUAGES["zh"])
+
+    def test_on_change_fires(self) -> None:
+        seen: list[str] = []
+        on_change(seen.append)
+        set_language("en")
+        set_language("zh")
+        self.assertIn("en", seen)
+        self.assertIn("zh", seen)
+
+
+class TestDictionaryHygiene(unittest.TestCase):
+    def test_every_key_is_used_in_source(self) -> None:
+        """`en.json` 里不许有死 key（改了中文原文就得同步改词典）。"""
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        path = os.path.join(here, "linx", "i18n", "en.json")
+        table = json.load(open(path, encoding="utf-8"))
+        used: set[str] = set()
+        for p in glob.glob(os.path.join(here, "linx", "**", "*.py"), recursive=True):
+            try:
+                tree = ast.parse(open(p, encoding="utf-8").read())
+            except SyntaxError:                       # pragma: no cover
+                continue
+            for node in ast.walk(tree):
+                if (isinstance(node, ast.Call)
+                        and isinstance(node.func, ast.Name) and node.func.id == "tr"
+                        and node.args and isinstance(node.args[0], ast.Constant)
+                        and isinstance(node.args[0].value, str)):
+                    used.add(node.args[0].value)
+        dead = [k for k in table if not k.startswith("_") and k not in used]
+        self.assertEqual(dead, [], f"en.json 里有源码中已不存在的 key：{dead[:5]}")
+
+
+if __name__ == "__main__":
+    unittest.main()

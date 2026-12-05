@@ -23,6 +23,7 @@ from PySide6.QtCore import QMimeData, QUrl
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QMessageBox
 
 from . import emoticons as emo
+from ..i18n import tr
 
 #: 文本区右键菜单（原版 3 项，中间各一条分隔线）。**逐字照抄**现有单聊窗，
 #: 助记符 ``(&C)`` 不能省 —— 界面上它显示成带下划线的字母。
@@ -87,7 +88,7 @@ def copy_image_bitmap(uid: str, view, parent=None) -> None:
     """「复制成图片格式」= 位图进剪贴板（CF_DIB），可粘进 Word / 画图。"""
     image = view.image_bitmap(uid)
     if image.isNull():
-        QMessageBox.warning(parent, "复制图片", "这张图片读不出位图，复制不了。")
+        QMessageBox.warning(parent, tr("复制图片"), tr("这张图片读不出位图，复制不了。"))
         return
     QApplication.clipboard().setImage(image)
 
@@ -96,7 +97,7 @@ def show_image_content(uid: str, view, parent=None) -> None:
     """「查看和编辑图片内容」= 原版那个「编辑图片」窗口（看图 + 标注 + 另存）。"""
     image = view.image_bitmap(uid)
     if image.isNull():
-        QMessageBox.warning(parent, "查看图片", "这张图片读不出位图，打不开。")
+        QMessageBox.warning(parent, tr("查看图片"), tr("这张图片读不出位图，打不开。"))
         return
     from .screenshot import ScreenshotPreview
 
@@ -112,7 +113,7 @@ def show_image_content(uid: str, view, parent=None) -> None:
         except RuntimeError:
             pass
     dlg = ScreenshotPreview(image, parent, send_label="关闭")
-    dlg.setWindowTitle("查看和编辑图片内容")
+    dlg.setWindowTitle(tr("查看和编辑图片内容"))
     view._image_content_dialog = dlg       # 不挂引用会被 GC 掉，窗口闪一下就没了
     dlg.show()
     dlg.raise_()
@@ -148,7 +149,7 @@ def save_image_as(uid: str, view, parent=None) -> None:
             shutil.copyfile(path, target)
             ok = True
         except OSError as exc:
-            QMessageBox.warning(parent, "另存图片", f"保存失败：{exc}")
+            QMessageBox.warning(parent, tr("另存图片"), f"保存失败：{exc}")
             return
     # 成功不弹框（原版也是静默的）：文件已经在用户选的位置了
 
@@ -162,7 +163,7 @@ def add_image_to_faces(uid: str, view, parent=None) -> None:
     path = view.image_path(uid)
     image = view.image_bitmap(uid)
     if image.isNull():
-        QMessageBox.warning(parent, "添加到表情库", "这张图片读不出位图，加不进去。")
+        QMessageBox.warning(parent, tr("添加到表情库"), tr("这张图片读不出位图，加不进去。"))
         return
     source = path
     if os.path.splitext(path)[1].lower() not in emo.FACE_EXTENSIONS:
@@ -171,13 +172,13 @@ def add_image_to_faces(uid: str, view, parent=None) -> None:
             tmp_dir, os.path.splitext(os.path.basename(path))[0] + ".png"
         )
         if not image.save(source, "PNG"):
-            QMessageBox.warning(parent, "添加到表情库", "转成 PNG 失败，加不进去。")
+            QMessageBox.warning(parent, tr("添加到表情库"), tr("转成 PNG 失败，加不进去。"))
             return
     added, failed = emo.store().add_faces([source], 0)
     if added:
-        QMessageBox.information(parent, "添加到表情库", "已添加到「默认」表情组。")
+        QMessageBox.information(parent, tr("添加到表情库"), tr("已添加到「默认」表情组。"))
     elif failed:
-        QMessageBox.warning(parent, "添加到表情库", "添加失败：图片可能已损坏。")
+        QMessageBox.warning(parent, tr("添加到表情库"), tr("添加失败：图片可能已损坏。"))
 
 
 def _popup(parent, view, entries, handlers, enabled, pos) -> None:
