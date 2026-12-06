@@ -17,7 +17,7 @@
 - **共享**：把自己的目录共享给同网段的人浏览、下载
 - **好友**：自动发现（广播/组播）、分组、备注、个性签名、离开状态
 - **界面**：多套皮肤、字体、托盘常驻、贴顶自动收起、全局截图热键
-- **跨平台**：Windows 10/11、Linux
+- **跨平台**：Windows 10/11、Linux（x86-64 / ARM64）
 
 ## 下载
 
@@ -26,7 +26,8 @@
 | 平台 | 文件 | 说明 |
 |---|---|---|
 | Windows | `LinX.exe`（目录版，需连 `_internal/` 一起解压） | 解压即用，绿色版 |
-| Linux | `LinX-linux.tar.gz` | 解压后 `./LinX`，需要 glibc ≥ 2.39（Ubuntu 24.04 及以上） |
+| Linux x86-64 | `LinX-linux.tar.gz` | 解压后 `./LinX`，需要 glibc ≥ 2.39（Ubuntu 24.04 及以上） |
+| Linux ARM64 | `LinX-linux-arm64.tar.gz` | aarch64，要求同上；由 CI 在 arm64 runner 上构建 |
 
 数据（聊天记录、配置、日志、接收到的文件）默认写在**程序所在目录**，整个文件夹可以拷走。
 
@@ -46,6 +47,9 @@ python main.py
 ```bash
 python packaging/build.py --out dist --windowed     # 目录版
 python packaging/build.py --onefile                 # 单文件版（冷启动慢，不推荐）
+
+# ARM64 包必须在 aarch64 机器上打（PyInstaller 不支持交叉编译）。
+# 打 v* tag 时 CI 会自动构建并挂到对应 Release；也可手动触发 ci.yml 并填 release_tag。
 ```
 
 新包只写入一份默认中文的 `settings.json`，**不会**把上一版的数据带进新产物；
