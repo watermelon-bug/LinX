@@ -340,6 +340,18 @@ class LinxEngine:
         #: 声明的 MAC。只放内存、不落库 —— 群窗口成员列表显示
         #: ``名字(MAC) (主机)`` 用，跟原版那两行对齐（§2.85）。
         self._group_macs: dict[str, str] = {}
+        #: ★ 1.9.91（§2.254）：每个群**被踢出去的人**，记 MAC（主）与 IP（兜底）。
+        #:   ``{wire_gid: {"mac": {MAC...}, "ip": {IP...}}}``。
+        #:   没有它，被踢者还在每 5 秒发 ``0xC6``、再发条群消息，就被
+        #:   ``_on_group_presence`` / ``_on_group_wire`` 无条件 ``add_members``
+        #:   加回来 —— 用户实测「退群消息退了个寂寞」。
+        #:   内存态：重启后清空，被踢者要回来得群主重新邀请（本来就是原版语义）。
+        self._group_kicked: dict[str, dict[str, set[str]]] = {}
+        #: ★ 1.9.92（§2.255）：**我已退出/被踢**的群（wire_gid）。
+        #:   组播没法屏蔽，退群后还会收到这个 gid 的群消息；没有这份记录，
+        #:   `_on_group_wire` 见 `group is None` 就 `attach_wire` 把群重建回来
+        #:   （用户实测"退群了还能收到群消息"）。重新接受邀请时清掉。
+        self._left_groups: set[str] = set()
 
         self._wire()
 
@@ -1127,6 +1139,12 @@ class LinxEngine:
         self._note_group_seq(wire_gid, seq)
         if str(mac or "").strip():
             self._group_macs[ip] = str(mac).upper()
+        # ★ 1.9.92：已退/被踢的群，别人的 C6 也不该把它重建回来。
+        if (wire_gid or "").strip().lower() in self._left_groups:
+            return
+        # ★ 1.9.91：被踢出的人还每 5 秒发 C6 心跳 —— 不许他靠心跳回加。
+        if self._is_kicked(wire_gid, ip, mac):
+            return
         registry = self.groups()
         group = groups_mod.find_by_wire(registry, wire_gid)
         if group is None:
@@ -1528,8 +1546,7 @@ class LinxEngine:
         if len(wire) == 8:
             seq = self._next_group_seq(wire)
             sent = self.service.send_group_leave(wire, seq)
-        groups_mod.remove(self.groups(), group_id)
-        self.callbacks.emit("groups_changed", group)
+        self._remove_group(group_id, f"已退出群「{group.get('name', '')}」")
         return sent
 
     def _on_group_share_download(self, gid: str, key: str, ip: str) -> None:
@@ -1872,13 +1889,25 @@ class LinxEngine:
         「原版群 <gid>」占位条目并写上 ``wire_gid``；用户想改名去「修改群资料」，
         改名不会丢 ``wire_gid``。
         """
+        # ★ 1.9.91：被踢的人再发一条群消息就把自己加回来了 —— 用户实测
+        #   「原版往群里发了个消息，两个复刻版群成员里都出现了原版用户」。
+        #   被踢名单命中时不建群、不加人，但**消息照收照显示**（组播本来
+        #   就屏蔽不了，原版也照样能看到对方说话）。
+        gid = (msg.gid or "").strip().lower()
+        # ★ 1.9.92：我已退/被踢的群，组播报文照收但**不建群、不显示** ——
+        #   否则一条别人的群消息就把刚退掉的群重建回来（"退群了还能收到消息"）。
+        if gid in self._left_groups:
+            return
+        kicked = self._is_kicked(gid, ip, msg.key)
         registry = self.groups()
-        group = groups_mod.find_by_wire(registry, msg.gid)
+        group = groups_mod.find_by_wire(registry, gid)
         changed = False
         if group is None:
-            group = groups_mod.attach_wire(registry, msg.gid, ip)
+            if kicked:
+                return
+            group = groups_mod.attach_wire(registry, gid, ip)
             changed = True
-        elif groups_mod.add_members(group, [ip]):
+        elif not kicked and groups_mod.add_members(group, [ip]):
             changed = True
         if changed:
             self.settings.chat_groups = registry
@@ -2000,6 +2029,8 @@ class LinxEngine:
             if ok:
                 sent += 1
                 groups_mod.remove_members(group, [ip])
+                # ★ 1.9.91：记进踢出名单，挡住他接下来的 C6 / 群消息回加。
+                self._kick_members(wire, [ip], [mac])
                 self.settings.chat_groups = self.groups()
                 self.callbacks.emit("groups_changed", group)
             else:
@@ -2011,13 +2042,101 @@ class LinxEngine:
             )
         return sent, failed
 
+    def _kick_members(
+        self, wire_gid: str, ips: Iterable[str], macs: Iterable[str] = ()
+    ) -> None:
+        """把成员记进群的踢出名单（按 MAC + IP 双记，任命中即视为被踢）。"""
+        wire = (wire_gid or "").strip().lower()
+        if len(wire) != 8:
+            return
+        bucket = self._group_kicked.setdefault(wire, {"mac": set(), "ip": set()})
+        for mac in macs:
+            value = str(mac or "").strip().upper()
+            if value:
+                bucket["mac"].add(value)
+        for ip in ips:
+            value = str(ip or "").strip()
+            if value:
+                bucket["ip"].add(value)
+
+    def _is_kicked(
+        self, wire_gid: str, ip: str = "", mac: str = ""
+    ) -> bool:
+        """这个来源是不是被踢出过该群 —— 是则不再把 TA 加回成员表。"""
+        bucket = self._group_kicked.get((wire_gid or "").strip().lower()) or {}
+        value = str(mac or "").strip().upper()
+        if value and value in bucket.get("mac", set()):
+            return True
+        value = str(ip or "").strip()
+        return bool(value and value in bucket.get("ip", set()))
+
+    def _remove_group(self, group_id: str, reason: str) -> None:
+        """把整个群从本地移除并广播 ``groups_changed``（被踢/退群共用）。"""
+        registry = self.groups()
+        group = groups_mod.find(registry, group_id)
+        if group is None:
+            return
+        wire = str(group.get("wire_gid") or "").strip().lower()
+        if wire:
+            self._left_groups.add(wire)
+        groups_mod.remove(registry, group_id)
+        self.settings.chat_groups = registry
+        self.callbacks.emit("groups_changed", group)
+        self.callbacks.emit("log", reason)
+
+    def _resolve_leaver_ip(
+        self, group: dict, source_ip: str, envelope_mac: str, text: str
+    ) -> str:
+        """从 ``0xC8`` 的**离开者身份**反查成员 IP —— 绝不能拿报文源 IP 当离开者。
+
+        ★ 1.9.90（§2.253）：退群通知的源 IP 是**发通知的人**，不是离开的人。
+          自己退群时两者恰好一致，所以旧版一直没露馅；但群管理
+          「向选择的用户发送退群消息」是**群主替被踢的人发** ——
+          源 IP = 群主，离开者的 host/MAC 写在正文和封套里（§2.106 两处
+          MAC 逐字节相同）。旧版 ``remove_members(group, [源IP])``
+          于是把群主摘掉、把真正被踢的 deepos 留在群里（用户实测）。
+
+        反查顺序（命中即止）：
+          ① 正文/封套的 MAC → ``_group_macs`` / ``peer_macs`` 的 IP→MAC 表；
+          ② 正文的主机名 → ``service.peers`` 里同主机的成员；
+          ③ 若已知源 IP 的 MAC 且与离开者 MAC **不同** ⇒ 这是别人代发、
+             离开者身份没学到 ⇒ 谁也不摘（宁可不动，也别误摘群主）；
+          ④ 都没有线索（自退群 / 老报文）⇒ 回退源 IP，兼容旧行为。
+        """
+        host, body_mac, _sentence = gmsg.parse_leave_text(text)
+        leaver_mac = (body_mac or envelope_mac or "").strip().upper()
+        members = list(group.get("members") or [])
+        peer_macs = getattr(self.service, "peer_macs", None) or {}
+
+        if leaver_mac:
+            for table in (self._group_macs, peer_macs):
+                for member_ip in members:
+                    if (table.get(member_ip) or "").strip().upper() == leaver_mac:
+                        return member_ip
+        if host:
+            peers = getattr(self.service, "peers", None) or {}
+            low = host.strip().lower()
+            for member_ip in members:
+                peer = peers.get(member_ip)
+                peer_host = str(getattr(peer, "host", "") or "").strip().lower()
+                if peer_host and peer_host == low:
+                    return member_ip
+
+        source_mac = (
+            self._group_macs.get(source_ip) or peer_macs.get(source_ip) or ""
+        ).strip().upper()
+        if leaver_mac and source_mac and source_mac != leaver_mac:
+            return ""
+        return source_ip
+
     def _on_group_member_leave(
         self, wire_gid: str, seq: int, ip: str, mac: str, text: str
     ) -> None:
         """收到**群成员退群通知**（``0xC8``，§2.98）。
 
         明文（``dist_v112`` 抓包实测）：``(PC-PEER)(1A1B1C1D1E1F) 离开了此群.``
-        —— 主机名和 MAC 都是**离开的那个人**的，和报文发送方一致。
+        —— 主机名和 MAC 都是**离开的那个人**的。注意 ``ip``（报文源）在
+        "群主踢人"时是**群主**，离开者要靠 :meth:`_resolve_leaver_ip` 反查。
 
         做两件事：
           ① 把这个人从成员表摘掉（否则群窗口成员列表里一直挂着个不在的人；
@@ -2030,15 +2149,40 @@ class LinxEngine:
         group = groups_mod.find_by_wire(registry, wire_gid)
         if group is None:
             return
-        changed = groups_mod.remove_members(group, [ip]) > 0
-        if str(mac or "").strip():
-            self._group_macs.pop(ip, None)
         host, leaver_mac, _sentence = gmsg.parse_leave_text(text)
+        leaver_mac = (leaver_mac or mac or "").strip().upper()
+
+        # ★ 1.9.91（§2.254）：离开者**是我** ⇒ 我是被踢的，得把整个群退掉。
+        #   旧版只尝试从成员表摘"离开者"，可我自己的 IP 根本不在我这份成员表里
+        #   （表里只放别人）⇒ 一动不动、群还在、还每 5 秒发 C6 说自己在线，
+        #   群主那边又把我加回来 —— 用户实测「两个复刻版用户还在群里」。
+        #   原版收到指向自己的退群通知就是退群，照做。
+        my_mac = primary_mac().strip().upper()
+        my_host = str(getattr(self.service, "host_name", "") or "").strip().lower()
+        # MAC 是主判据；主机名只在正文没带 MAC 时才兜底 —— 局域网里两台机器
+        # 重名很常见，光凭 host 就自退会把无辜的人误踢出群。
+        if (leaver_mac and my_mac and leaver_mac == my_mac) or (
+            not leaver_mac and host and my_host
+            and host.strip().lower() == my_host
+        ):
+            self._kick_members(wire_gid, [], [leaver_mac])
+            self._remove_group(
+                group["id"], f"你已被移出群「{group.get('name', '')}」"
+            )
+            return
+
+        leaver_ip = self._resolve_leaver_ip(group, ip, mac, text)
+        # 踢出名单先记上 —— 就算这次没摘掉（成员表对不上），之后他的
+        # C6 心跳 / 群消息也别想把自己加回来。
+        self._kick_members(wire_gid, [leaver_ip], [leaver_mac])
+        changed = bool(leaver_ip) and groups_mod.remove_members(group, [leaver_ip]) > 0
+        if changed and str(mac or "").strip():
+            self._group_macs.pop(leaver_ip, None)
         self.callbacks.emit(
             "log",
             f"群 {wire_gid} 成员退群："
             f"{host or leaver_mac or ip}（{leaver_mac or mac or '未知MAC'}）"
-            f" @{ip}",
+            f" @{leaver_ip or ip}",
         )
         if changed:
             self.settings.chat_groups = registry
@@ -2084,6 +2228,9 @@ class LinxEngine:
         慢慢长出来。所以这里只把发邀请的那位（群主）记进去，
         后续每收到一条群消息，:meth:`_on_group_wire` 会把发言人补进成员表。
         """
+        # 重新接受邀请 = 重新入群：清掉"已退出/被踢"标记，否则群消息
+        # 会被 `_on_group_wire` 当成已退群一律丢掉（§2.255）。
+        self._left_groups.discard((invite.wire_gid or "").strip().lower())
         registry = self.groups()
         group = groups_mod.find_by_wire(registry, invite.wire_gid)
         if group is None:

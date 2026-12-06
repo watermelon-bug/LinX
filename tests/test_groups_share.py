@@ -320,6 +320,155 @@ class TestGroupEngine(_EngineCase):
         )
         self.assertEqual(len(self.engine.groups()), before)
 
+    def test_kick_notice_removes_leaver_not_datagram_sender(self) -> None:
+        """★★ 群主「向选择的用户发送退群消息」：摘的是**被踢的人**，不是发通知的人。
+
+        用户实测：群管理里勾人发退群消息，原版那边群员退了，复刻版里
+        `deepos` 还挂在群里。根因是 0xC8 的**源 IP = 群主**（谁发报文谁就是
+        源），而"离开的人"写在正文/封套的 MAC 里。旧版直接
+        ``remove_members(group, [源IP])`` ⇒ 把群主摘了、被踢的 deepos 留下。
+
+        这里把源 IP 与离开者 MAC 故意错开，钉死必须按 MAC 反查成员。
+        """
+        owner_ip = "192.168.1.30"       # 发通知的群主（= 报文源 IP）
+        leaver_ip = "192.168.1.31"      # 被踢的 deepos
+        leaver_mac = "00155D0DEEAD"
+        leaver_host = "DEEPOS-PC"
+
+        group = self.make_group(members=(owner_ip, leaver_ip, BOB))
+        # 复刻版从 deepos 的 0xC6 上报 / 入站封套里学到过它的 MAC 与主机名
+        self.engine._group_macs[leaver_ip] = leaver_mac      # noqa: SLF001
+        self.engine.service.peers[leaver_ip] = Peer(
+            ip=leaver_ip, host=leaver_host, name="deepos"
+        )
+        self.engine.service.peer_macs[leaver_ip] = leaver_mac
+
+        text = f"({leaver_host})({leaver_mac}) 离开了此群."
+        # 关键：ip 传群主（源），mac/text 携带离开者身份
+        self.engine._on_group_member_leave(
+            WIRE_GID, 30108792, owner_ip, leaver_mac, text
+        )
+
+        self.assertNotIn(leaver_ip, group["members"], "被踢的 deepos 必须摘掉")
+        self.assertIn(owner_ip, group["members"], "发通知的群主不能被误摘")
+        self.assertIn(BOB, group["members"])
+
+    def test_leave_notice_falls_back_to_sender_ip_when_mac_unknown(self) -> None:
+        """反查不到离开者 MAC 时退回源 IP —— 自退群场景（源=离开者）仍要能摘。"""
+        group = self.make_group(members=(ALICE, BOB))
+        # 不登记任何 MAC ⇒ 反查不到，只能按源 IP
+        self.engine._on_group_member_leave(
+            WIRE_GID, 30108793, ALICE, "AABBCCDDEEFF", "(PC-A)(AABBCCDDEEFF) 离开了此群."
+        )
+        self.assertEqual(group["members"], [BOB])
+
+    def test_kicked_member_cannot_come_back_via_presence_or_message(self) -> None:
+        """★★ 被踢的人靠 C6 心跳 / 群消息把自己加回来 ——「退了个寂寞」。
+
+        用户实测：本机踢掉原版用户后，原版过一会在自己那边又出现了；
+        再往群里发一条消息，两个复刻版的群成员列表里都出现了原版用户。
+        根因是 `_on_group_presence` / `_on_group_wire` 无条件 add_members。
+        """
+        owner_ip = "192.168.1.40"
+        kicked_ip = "192.168.1.41"
+        kicked_mac = "00155D0FBEEF"
+
+        group = self.make_group(members=(owner_ip, kicked_ip))
+        self.engine._group_macs[kicked_ip] = kicked_mac      # noqa: SLF001
+
+        # 群主代发针对 kicked_ip 的退群通知
+        self.engine._on_group_member_leave(
+            WIRE_GID, 30108794, owner_ip, kicked_mac,
+            f"(KICKED)({kicked_mac}) 离开了此群.",
+        )
+        self.assertNotIn(kicked_ip, group["members"])
+
+        # 心跳回加：必须挡住
+        self.engine._on_group_presence(
+            WIRE_GID, 30108795, kicked_ip, kicked_mac
+        )
+        self.assertNotIn(kicked_ip, group["members"], "C6 心跳把被踢的人加回来了")
+
+        # 群消息回加：必须挡住
+        self.engine._on_group_wire(
+            GroupMessage(
+                command=gmsg.CMD_GROUP_TEXT,
+                key=kicked_mac, sender_name="kicked", sender_host="KICKED",
+                packet_no=1, gid=WIRE_GID, seq=30108796,
+                text="kicked: 我还在", kind="text", raw_payload=b"",
+            ),
+            kicked_ip,
+        )
+        self.assertNotIn(kicked_ip, group["members"], "群消息把被踢的人加回来了")
+
+    def test_being_kicked_removes_the_whole_group_locally(self) -> None:
+        """★★ 收到指向**自己 MAC** 的退群通知 = 我被踢了 ⇒ 整个群退掉。
+
+        用户实测：本机向 deepos 虚机发退群消息，原版那边退了，deepos 这个
+        复刻版还挂在群里 —— 因为旧版只尝试从"我的成员表"摘我自己，
+        可我的成员表里压根没有我自己，于是一动不动、还继续发 C6。
+        """
+        from linx.net.transport import primary_mac as _pmac
+        from unittest.mock import patch
+
+        owner_ip = "192.168.1.50"
+        my_mac = _pmac().strip().upper() or "AABBCCDDEEFF"
+        group = self.make_group(members=(owner_ip, BOB))
+
+        with patch("linx.core.engine.primary_mac", return_value=my_mac):
+            self.engine._on_group_member_leave(
+                WIRE_GID, 30108797, owner_ip, my_mac,
+                f"(ME)({my_mac}) 离开了此群.",
+            )
+        self.assertNotIn(group["id"], [g["id"] for g in self.engine.groups()],
+                         "被踢后整个群要从本地移除")
+
+    def test_left_group_is_not_recreated_by_later_multicast(self) -> None:
+        """★★ 1.9.92（§2.255）：退群后同 gid 的组播不许把群重建回来。
+
+        组播在网络层屏蔽不了 —— 用户实测「踢出群了还能收到群消息」。
+        客户端能做的、也必须做的，是**收到但不显示、不建群**：别人一条
+        群文本或一条 C6 心跳过来，`group is None` 就 `attach_wire` 的话，
+        刚退掉的群立刻复活。
+        """
+        group = self.make_group(members=(ALICE, BOB))
+        with patch.object(self.engine.service, "send_group_leave", return_value=True):
+            self.assertTrue(self.engine.leave_group(group["id"]))
+        self.assertIn(WIRE_GID.lower(), self.engine._left_groups)
+
+        self.wire_in(WIRE_GID, "退群了还能收到我", seq=41001)
+        self.assertIsNone(
+            groups_mod.find_by_wire(self.engine.groups(), WIRE_GID),
+            "退群后一条组播消息把群重建回来了",
+        )
+        self.engine._on_group_presence(WIRE_GID, 41002, ALICE, "AABBCCDDEEFF")
+        self.assertIsNone(
+            groups_mod.find_by_wire(self.engine.groups(), WIRE_GID),
+            "退群后一条 C6 心跳把群重建回来了",
+        )
+        self.assertEqual(self.engine.groups(), [])
+
+    def test_reaccept_invite_clears_left_group(self) -> None:
+        """重新接受邀请 = 重新入群：已退标记必须清掉，否则真消息全被丢。"""
+        from linx.protocol import group_invite as gi
+
+        group = self.make_group(members=(ALICE,))
+        with patch.object(self.engine.service, "send_group_leave", return_value=True):
+            self.engine.leave_group(group["id"])
+        self.assertIn(WIRE_GID.lower(), self.engine._left_groups)
+
+        inv = gi.GroupInvite(
+            wire_gid=WIRE_GID, number="1000000000", name="991",
+            owner_mac="AABBCCDDEEFF", seq=1,
+        )
+        self.engine.accept_group_invite(inv, ALICE)
+        self.assertNotIn(WIRE_GID.lower(), self.engine._left_groups)
+        self.wire_in(WIRE_GID, "重新入群后的第一条", seq=41003)
+        self.assertIsNotNone(
+            groups_mod.find_by_wire(self.engine.groups(), WIRE_GID),
+            "重新入群后正常群消息必须能进群",
+        )
+
     def test_sends_one_datagram_to_the_group(self) -> None:
         """群消息**只发一份到组播**，不再按成员逐个单播（1.8.0）。"""
         group = self.make_group(members=(ALICE, BOB))

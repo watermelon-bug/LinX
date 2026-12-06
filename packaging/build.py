@@ -35,7 +35,7 @@ PACKAGING = os.path.join(ROOT, "packaging")
 sys.path.insert(0, ROOT)
 
 APP_NAME = "LinX"
-APP_VERSION = "1.9.89"
+APP_VERSION = "1.9.92"
 APP_PUBLISHER = "LinX Contributors"
 #: ★ 1.9.37（§2.185）：**用户可见**文案，不许出现「飞秋」（项目铁律，1.9.7 起）。
 #: 它会被写进 exe 的 VersionInfo（FileDescription），而 Windows 的通知气泡

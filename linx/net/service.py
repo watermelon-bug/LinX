@@ -3149,7 +3149,13 @@ class LinxService:
             #   直接 return，现象就是"别人邀请我加群，本版一声不响"。
             self._try_group_invite(data, addr)
             return
-        if self._is_own_group_key(msg.key):
+        # ★ 1.9.92（§2.255）：``0xC8`` **不能**按封套 MAC 当"自己的回声"丢掉。
+        #   退群通知的封套 MAC 按原版语义是**离开那个人**的（§2.106 两处 MAC
+        #   逐字节相同）。群主踢人时，发和被踢的是两台机器：被踢者收到那条
+        #   0xC8 的 key 正好**就是它自己的 MAC** —— 在这里被当成回声丢掉后，
+        #   引擎永远看不到"我被踢了"，群还在、还继续发 C6（用户实测 deepos
+        #   虚机就是这个现象）。普通群消息/邀请仍按原规则丢回声。
+        if msg.command != gmsg.CMD_GROUP_LEAVE and self._is_own_group_key(msg.key):
             return          # 自己的回声（原版同样这么丢，§2.89 规则 c）
 
         # ★★ 1.8.21：``0xC9``（群资料完整版）**能被 `parse_datagram` 解开** ——

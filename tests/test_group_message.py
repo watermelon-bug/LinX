@@ -503,6 +503,34 @@ class TestServiceWiring(unittest.TestCase):
         self._feed(TestLeaveNotice.RAW, "172.29.71.211")
         self.assertEqual(len(hits), 1)
 
+    def test_leave_notice_addressed_to_my_mac_is_not_dropped_as_echo(self) -> None:
+        """★★ 1.9.92（§2.255）：指向**自己 MAC** 的 ``0xC8`` 不是回声。
+
+        群主「向选择的用户发送退群消息」时，封套 MAC 与正文 MAC 都是
+        **被踢者**的（原版样本两处逐字节相同，§2.106）。被踢的这台机器
+        收到后 ``_is_own_group_key(key)`` 必然为真 —— 旧版在这一句直接
+        return，引擎永远看不到"我被踢了"，于是群还在、还每 5 秒发 C6，
+        群主那边又把它加回来（用户实测 deepos 虚机 1.9.91 仍不自退）。
+
+        这里故意用 ``svc.group_identity`` 当 key 构一条退群通知，钉死它
+        必须送到 ``on_group_member_leave``；普通群文本的回声过滤由
+        :meth:`test_own_identity_is_dropped` 继续守着。
+        """
+        hits: list[tuple] = []
+        self.svc.on_group_member_leave = lambda *a: hits.append(a)
+        mine = self.svc.group_identity
+        raw = build_datagram(
+            "群主", "OWNER-PC", mine, "ee13fa0e", 30108801,
+            gmsg.build_leave_text("ME-PC", mine),
+            command=gmsg.CMD_GROUP_LEAVE, font_mark="",
+        )
+        self._feed(raw, "172.29.71.211")
+        self.assertEqual(len(hits), 1, "指向自己 MAC 的退群通知必须送达引擎")
+        gid, seq, ip, mac, text = hits[0]
+        self.assertEqual((gid, seq, ip, mac), ("ee13fa0e", 30108801, "172.29.71.211", mine))
+        self.assertEqual(text, f"(ME-PC)({mine}) 离开了此群.")
+        self.assertEqual(self.got, [], "退群通知不是聊天内容，不许进消息区")
+
 
 if __name__ == "__main__":
     unittest.main()
