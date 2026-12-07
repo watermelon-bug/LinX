@@ -3161,30 +3161,74 @@ class TestUISmoke(unittest.TestCase):
             win.show()
             win.move(100, 0)
             win._docked = False
-            # 贴顶 + 鼠标在屏幕别处 → 收起（窗口上移，留 3px 边条）
+            # 贴顶 + 鼠标在屏幕别处 → 收起（压成 3px 边条，位置不动）
+            before_h = win.height()
             with patch("linx.ui.main_window.QCursor.pos",
                        return_value=QPoint(600, 400)):
                 win._dock_tick()
             self.assertTrue(win._docked)
-            self.assertLess(win.y(), -10, "收起后窗口主体应在屏幕外")
+            self.assertEqual(win.height(), win._DOCK_EDGE, "收起后应只剩 3px 边条")
+            self.assertEqual(win.y(), 0, "收起不应再靠负坐标，位置留原地")
 
-            # 鼠标移到屏幕上沿 → 滑回
+            # 鼠标移到屏幕上沿 → 滑回，高度恢复
             with patch("linx.ui.main_window.QCursor.pos",
                        return_value=QPoint(120, 1)):
                 win._dock_tick()
             self.assertFalse(win._docked)
-            self.assertEqual(win.y(), 0)
+            self.assertEqual(win.height(), before_h, "展开要恢复原高度")
 
             # 关掉开关（或"不自动停靠"）→ 收起状态被强制复位
             win._docked = True
-            win.move(100, -200)
+            win._apply_dock_size(True)
+            self.assertEqual(win.height(), win._DOCK_EDGE)
             s.no_dock_bottom = True
             win._dock_tick()
             self.assertFalse(win._docked)
-            self.assertEqual(win.y(), 0)
+            self.assertGreater(win.height(), win._DOCK_EDGE, "关掉开关必须把高度还原")
         finally:
             s.auto_hide_dock, s.no_dock_bottom = old_dock, old_bottom
             win._docked = False
+            win._apply_dock_size(False)
+            win.move(100, 100)
+
+    def test_wayland_dock_uses_focus_and_enter_event(self) -> None:
+        """Wayland 没有全局光标：靠失焦收起，靠 enterEvent 展开。
+
+        用户 2026-12-07 反馈"linux 下自动停靠隐藏没起作用"——旧实现用 move()
+        把窗口推出屏幕，Wayland 的 xdg-shell 根本不允许，必须走 resize 这条路。
+        """
+        from unittest.mock import patch
+
+        win = self.window
+        s = self.app.settings
+        old_dock, old_bottom, old_wayland = s.auto_hide_dock, s.no_dock_bottom, win._wayland
+        try:
+            s.auto_hide_dock = True
+            s.no_dock_bottom = False
+            win._wayland = True
+            win.show()
+            win.move(100, 0)
+            win._docked = False
+            win._apply_dock_size(False)
+
+            before_h = win.height()
+            with patch.object(type(win), "isActiveWindow", return_value=False):
+                win._dock_tick()
+            self.assertTrue(win._docked, "Wayland 下失焦应当收起")
+            self.assertEqual(win.height(), win._DOCK_EDGE)
+
+            # 鼠标进入那条边条 → enterEvent 直接展开（不依赖全局光标）
+            from PySide6.QtCore import QPointF
+            from PySide6.QtGui import QEnterEvent
+
+            win.enterEvent(QEnterEvent(QPointF(5, 1), QPointF(5, 1), QPointF(5, 1)))
+            self.assertFalse(win._docked)
+            self.assertEqual(win.height(), before_h)
+        finally:
+            s.auto_hide_dock, s.no_dock_bottom = old_dock, old_bottom
+            win._wayland = old_wayland
+            win._docked = False
+            win._apply_dock_size(False)
             win.move(100, 100)
 
     # ------------------------------------------------------------------

@@ -23,6 +23,7 @@ import logging
 log = logging.getLogger("linx.ui")
 import os
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -43,7 +44,15 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QAction, QCloseEvent, QColor, QCursor, QKeySequence, QPalette
+from PySide6.QtGui import (
+    QAction,
+    QCloseEvent,
+    QColor,
+    QCursor,
+    QGuiApplication,
+    QKeySequence,
+    QPalette,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -121,7 +130,8 @@ class LinxTitleBar(QFrame):
         self._drag_from: Optional[QPoint] = None
         self.setObjectName("linxTitleBar")
         self.setFixedHeight(20)
-        self.setCursor(Qt.OpenHandCursor)
+        # 标题栏不再用 OpenHandCursor：用户 2026-12-07 反馈"鼠标移到最上方变手掌"
+        # 会让人以为那里可点击。拖动能力保留，只是不再用光标暗示。
 
         row = QHBoxLayout(self)
         row.setContentsMargins(2, 0, 11, 0)
@@ -231,8 +241,15 @@ class LinxTitleBar(QFrame):
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.LeftButton:
+            # ★ 1.9.93：Wayland 下 `move()` 会被合成器忽略（客户端无权定位窗口），
+            #   必须交给 `startSystemMove()` 让合成器接管拖动，否则整个窗口拖不动。
+            if getattr(self._win, "_wayland", False):
+                handle = self._win.windowHandle()
+                if handle is not None:
+                    handle.startSystemMove()
+                    super().mousePressEvent(event)
+                    return
             self._drag_from = event.globalPosition().toPoint() - self._win.frameGeometry().topLeft()
-            self.setCursor(Qt.ClosedHandCursor)
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
@@ -242,7 +259,6 @@ class LinxTitleBar(QFrame):
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         self._drag_from = None
-        self.setCursor(Qt.OpenHandCursor)
         super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
@@ -251,6 +267,14 @@ class LinxTitleBar(QFrame):
         else:
             self._win.showMaximized()
         super().mouseDoubleClickEvent(event)
+
+
+def _is_wayland_session() -> bool:
+    """当前是否跑在 Wayland 会话上（窗口定位、全局光标查询都会受限）。"""
+    try:
+        return QGuiApplication.platformName().lower().startswith("wayland")
+    except Exception:                                        # noqa: BLE001
+        return False
 
 
 def _topmost_insert_after(on: bool):
@@ -368,12 +392,21 @@ class MainWindow(QMainWindow):
 
         # 「主面板自动停靠隐藏」（§2.33 系统设置页那颗勾选，用户 2026-10-17
         # 点名要真功能）：主面板贴住屏幕**顶部**时自动收起（只留 3px 边条），
-        # 鼠标移到屏幕上沿滑回。轮询光标比 enter/leave 事件稳（收起后窗口
-        # 大部分在屏幕外，leave/enter 语义会乱）。勾选即时生效（tick 里读配置）。
+        # 鼠标移回上沿滑出。勾选即时生效（tick 里读配置）。
+        #
+        # ★★ 1.9.93（§2.256）：收起方式从"把窗口移到负坐标"改成**压缩窗口高度**。
+        #   旧实现 ``move(x, -(h-3))`` 在两个地方不成立：
+        #     * Wayland：xdg-shell 不允许客户端定位窗口，move() 直接被忽略；
+        #     * 部分 X11 窗口管理器：会把负坐标夹回可见区域。
+        #   两者表现都是"勾了自动停靠隐藏，一点反应都没有"（用户 2026-12-07 实测）。
+        #   resize 是所有平台都允许的操作，贴顶时边条自然落在屏幕上沿。
         self._docked = False
         #: 当前是否处于"置顶"状态（收起时置顶，边条才不会被最大化的窗口盖住）
         self._topmost = False
-        from PySide6.QtCore import QTimer
+        #: 收起前的 (最小高度, 最大高度, 高度)——展开时原样恢复
+        self._dock_saved: Optional[tuple[int, int, int]] = None
+        #: Wayland 没有全局光标查询，"贴顶收起"改由失焦触发（见 _dock_tick）
+        self._wayland = _is_wayland_session()
 
         self._dock_timer = QTimer(self)
         self._dock_timer.setInterval(120)
@@ -433,6 +466,62 @@ class MainWindow(QMainWindow):
         self._topmost = bool(on)
         return True
 
+    def _screen_top(self) -> int:
+        """屏幕工作区上沿（有顶栏的桌面上是顶栏下沿，没有就是 0）。"""
+        screen = self.screen()
+        try:
+            return int(screen.availableGeometry().top()) if screen else 0
+        except Exception:                                    # noqa: BLE001
+            return 0
+
+    def _at_screen_top(self) -> bool:
+        """面板是否已经贴到屏幕（或工作区）上沿。
+
+        旧实现写死 ``y() <= 1`` —— GNOME 这类有顶栏的桌面上，窗口常常停在
+        y=27 而不是 0，条件永远不成立，功能自然"没反应"。
+        """
+        return self.y() <= max(1, self._screen_top()) + 2
+
+    def _pointer_on_edge(self) -> bool:
+        """鼠标是否停在收起后的 3px 边条上（触发展开）。"""
+        if self._wayland:
+            # Wayland 拿不到全局坐标，只能靠窗口自己的进入状态
+            return self.underMouse()
+        return QCursor.pos().y() <= self._screen_top() + 4
+
+    def _pointer_left_panel(self) -> bool:
+        """鼠标是否已离开面板（触发收起）。"""
+        if self._wayland:
+            # Wayland 没有全局光标；改由"失焦"触发，见 _dock_tick
+            return not self.isActiveWindow()
+        cursor = QCursor.pos()
+        return (not self.frameGeometry().contains(cursor)) and cursor.y() > 4
+
+    def _apply_dock_size(self, docked: bool) -> None:
+        """把窗口压成 3px 边条 / 恢复原高度。
+
+        ★ 用 resize 而不是 move：resize 在 Windows / X11 / Wayland 上都被允许，
+          而"把窗口放到屏幕外"在 Wayland 必然失败、在部分 X11 WM 上会被夹回来。
+        """
+        if docked:
+            if self._dock_saved is None:
+                self._dock_saved = (
+                    self.minimumHeight(), self.maximumHeight(), self.height(),
+                )
+            self.setMinimumHeight(0)
+            self.setMaximumHeight(self._DOCK_EDGE)
+            self.resize(self.width(), self._DOCK_EDGE)
+            return
+        if self._dock_saved is None:
+            # 不是我们收起的（例如测试直接改了状态）——只把高度上限放开
+            self.setMaximumHeight(16777215)
+            return
+        min_h, max_h, height = self._dock_saved
+        self._dock_saved = None
+        self.setMaximumHeight(max_h)
+        self.setMinimumHeight(min_h)
+        self.resize(self.width(), max(height, min_h))
+
     def _dock_tick(self) -> None:
         s = self.app.settings
         if not (getattr(s, "auto_hide_dock", False) and not getattr(s, "no_dock_bottom", False)):
@@ -445,19 +534,17 @@ class MainWindow(QMainWindow):
                 self._set_topmost(False)
             if self._docked:
                 self._docked = False
-                self.move(self.x(), 0)
+                self._apply_dock_size(False)
             return
-        cursor = QCursor.pos()
-        inside = self.frameGeometry().contains(cursor)
         if self._docked:
-            if cursor.y() <= 4:
+            if self._pointer_on_edge():
                 self._undock()
             return
-        if self.y() <= 1 and not inside and cursor.y() > 4:
+        if self._at_screen_top() and self._pointer_left_panel():
             # 贴顶 + 鼠标不在面板上 → 收起。收起时**置顶**：否则边条会被
             # 最大化的窗口盖住，用户既看不见也没法把鼠标"移到边条上"（§2.39）。
-            self.move(self.x(), -(self.height() - self._DOCK_EDGE))
             self._docked = True
+            self._apply_dock_size(True)
             self._set_topmost(True)
 
     def _undock(self, keep_topmost: bool = True) -> None:
@@ -468,12 +555,22 @@ class MainWindow(QMainWindow):
         :meth:`changeEvent` —— 面板被点中、成为前台窗口之后它自然就在上面了，
         那时再撤掉置顶才不会反过来挡住用户干别的事。
         """
-        self.move(self.x(), 0)
+        self._apply_dock_size(False)
         self._docked = False
         if keep_topmost:
             self._set_topmost(True)
         self.show()
         self.raise_()
+
+    def enterEvent(self, event) -> None:  # noqa: N802
+        """鼠标进入面板（尤其是那条 3px 边条）→ 立刻展开。
+
+        轮询在 Wayland 上拿不到全局光标，enterEvent 是那条路上唯一可靠的
+        展开信号；其它平台也用它把响应从 120ms 降到即时。
+        """
+        super().enterEvent(event)
+        if self._docked:
+            self._undock()
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt 命名
         """面板被激活（用户点了它）→ 撤掉置顶（§2.40）。
@@ -3404,45 +3501,96 @@ class MainWindow(QMainWindow):
         self._restarting = True
 
         program, args = _restart_command()
+        args = list(args)
         if "--wait-port" not in args:
-            args = list(args) + ["--wait-port", "20"]
+            # 8 秒够 OS 收尾；20 秒会让用户看着"没反应"（窗口是在等待之后才建的）
+            args += ["--wait-port", "8"]
+        # ★ 1.9.94（§2.258）：握手令牌。新实例把窗口建好后写标记文件，
+        #   我们见到标记才退；见不到就恢复旧实例，绝不留下空桌面。
+        token = _new_restart_token()
+        if "--restart-token" in args:
+            idx = args.index("--restart-token")
+            del args[idx:idx + 2]
+        args += ["--restart-token", token]
+        restart_log = os.path.join(data_dir(), "linx-restart.log")
 
         # ① 旧进程先停引擎、释放 UDP 2425 / TCP 2425，并把设置落盘。
         #    这里只 stop 不 shutdown：数据库要等退出信号再关，避免新进程
         #    启动时撞上尚未完全关闭的 SQLite 句柄。
         try:
-            self.app.stop(persist_settings=True)
-            log.info("重启应用：旧实例已释放端口并保存设置")
+            # ★ 1.9.95（§2.259）：必须连数据库一起关 —— 只停引擎的话，新实例
+            #   一上来建表就撞 "database is locked"，然后旧实例等握手、新实例
+            #   卡在错误框，双方死锁（用户在 Linux 上看到的就是这个）。
+            self.app.prepare_restart()
+            log.info("重启应用：旧实例已释放端口、关闭数据库并保存设置")
         except Exception:                                    # noqa: BLE001
             log.exception("重启前停止引擎失败，仍将继续拉起新实例")
 
         # ② 拉起新进程。失败就把老实例的引擎重新拉起来，绝不让用户卡在
         #    "端口已释放、程序还在、但收不到消息"的半死状态。
-        started = False
-        try:
-            started = bool(QProcess.startDetached(program, args, os.getcwd()))
-        except Exception:                                    # noqa: BLE001
-            log.exception("拉起新进程失败")
+        started, proc = _spawn_detached(program, args, os.getcwd(), restart_log)
         if not started:
-            QMessageBox.warning(
-                self, tr("重启应用"),
-                tr("没能启动新进程，请手动退出后重新打开程序。"),
-            )
-            try:
-                self.app.start()
-            except Exception:                                # noqa: BLE001
-                log.exception("恢复旧实例引擎失败")
-            self._restarting = False
+            self._restart_failed(tr("没能启动新进程"), restart_log)
             return False
-        log.info("重启应用：已拉起 %s %s", program, args)
+        log.info(
+            "重启应用：已拉起 %s %s（pid=%s），等待新实例握手",
+            program, args, getattr(proc, "pid", "-"),
+        )
 
-        # ★★ 1.9.65（§2.219）：**不能在菜单回调里直接 quit**。
-        #   菜单项的动作跑在 QMenu 的**嵌套事件循环**里，这时 `QApplication.quit()`
-        #   只退得掉菜单那个循环，主循环照跑 —— 用户看到的现象正是
-        #   "起了新的，老的不退"（两个进程同时占 2425，新的还会因端口被占降级）。
-        #   所以先让菜单收起，再在下一轮事件循环里真退，并挂一个看门狗兜底。
-        QTimer.singleShot(0, self._quit_for_restart)
+        # 等新实例的握手标记（窗口真的建出来了）。旧实例**先不退** ——
+        # 这正是"退出后没有新窗口"的止血点。
+        self._restart_proc = proc
+        self._restart_token = token
+        self._restart_log = restart_log
+        self._restart_deadline = time.monotonic() + 20.0
+        QTimer.singleShot(250, self._restart_wait)
         return True
+
+    def _restart_wait(self) -> None:
+        """轮询新实例的握手标记；见到→旧实例退出，进程死了/超时→恢复旧实例。"""
+        token = getattr(self, "_restart_token", "")
+        marker = _restart_marker_path(token) if token else ""
+        proc = getattr(self, "_restart_proc", None)
+        if marker and os.path.exists(marker):
+            try:
+                os.remove(marker)
+            except OSError:
+                pass
+            log.info(
+                "重启应用：新实例已就绪（pid=%s），旧实例退出",
+                getattr(proc, "pid", "-"),
+            )
+            # 这里已经在定时器回调里（不在菜单的嵌套事件循环里），直接退即可
+            self._quit_for_restart()
+            return
+        code = proc.poll() if proc is not None else None
+        if proc is not None and code is not None:
+            self._restart_failed(
+                tr("新进程启动后退出（退出码 {0}）").format(code),
+                getattr(self, "_restart_log", ""),
+            )
+            return
+        if time.monotonic() >= getattr(self, "_restart_deadline", 0.0):
+            self._restart_failed(
+                tr("新进程 20 秒内没有完成启动"),
+                getattr(self, "_restart_log", ""),
+            )
+            return
+        QTimer.singleShot(250, self._restart_wait)
+
+    def _restart_failed(self, reason: str, log_path: str) -> None:
+        """重启失败：恢复旧引擎 + 如实告知日志位置，绝不让用户剩个空桌面。"""
+        log.error("重启应用失败：%s（子进程日志：%s）", reason, log_path or "-")
+        QMessageBox.warning(
+            self, tr("重启应用"),
+            tr("新进程没有启动成功：{0}\n\n请手动退出后重新打开程序；"
+               "若反复出现，把日志发给开发者：\n{1}").format(reason, log_path or "-"),
+        )
+        try:
+            self.app.cancel_restart()      # 重开数据库 + 重启引擎
+        except Exception:                                    # noqa: BLE001
+            log.exception("恢复旧实例引擎失败")
+        self._restarting = False
 
     def _quit_for_restart(self) -> None:
         """重启流程里的"真退出"：先兜底看门狗，再走正常退出路径。"""
@@ -3560,12 +3708,14 @@ class MainWindow(QMainWindow):
     def _toggle_auto_hide_dock(self, checked: bool) -> None:
         """气泡菜单第 2 项：主面板自动停靠隐藏。
 
-        原版是"贴到屏幕边缘后自动收起、鼠标移到边上再滑出来"。复写版做成
-        **最小化到托盘**——跨平台行为一致，也不会因为贴边判定把窗口卡住。
+        主面板贴住屏幕顶部时自动收起成 3px 边条，鼠标移回上沿再滑出；
+        收起靠压缩窗口高度实现，Windows / X11 / Wayland 都能生效。
         """
         self.app.update_settings(auto_hide_dock=bool(checked))
+        if not checked and self._docked:
+            self._undock(keep_topmost=False)
         self._on_log(
-            tr("主面板自动停靠隐藏：开（关闭窗口将最小化到托盘）")
+            tr("主面板自动停靠隐藏：开（面板贴顶后自动收起）")
             if checked
             else tr("主面板自动停靠隐藏：关")
         )
@@ -3822,6 +3972,70 @@ def _restart_command() -> tuple[str, list[str]]:
     if getattr(sys, "frozen", False):
         return sys.executable, list(sys.argv[1:])
     return sys.executable, [os.path.abspath(sys.argv[0])] + list(sys.argv[1:])
+
+
+def _new_restart_token() -> str:
+    """每次重启一个随机令牌，用来把"新实例就绪"和别的启动区分开。"""
+    return os.urandom(6).hex()
+
+
+def _restart_marker_path(token: str) -> str:
+    """握手标记文件：新实例写、旧实例等（两边都由 data_dir() 算，路径一致）。"""
+    return os.path.join(data_dir(), f".restart-{token}.ok")
+
+
+def _spawn_detached(program: str, args: list[str], workdir: str,
+                    log_path: str = ""):
+    """拉起重启用的新进程，返回 ``(是否成功, Popen 句柄或 None)``。
+
+    ★ 1.9.93（§2.257）：POSIX 不走 ``QProcess.startDetached``，改走
+      ``subprocess.Popen(..., start_new_session=True)``：
+
+      * Qt 的 startDetached 只是 fork/exec，新进程仍与旧进程同属**一个会话**。
+        旧进程退出、终端关闭或会话回收时，新进程会被一起发 SIGHUP ——
+        用户实测 Linux 下"重启应用"的结果是**只剩退出、没有新窗口**。
+      * ``start_new_session`` 让新进程独立成为会话首进程，旧进程怎么退都
+        带不走它。
+
+    Windows 继续用 Qt 的实现（能正确继承桌面/窗口站），但拿不到句柄，
+    只能信返回值 —— 所以调用方只在有句柄时才做存活校验。
+    """
+    cmd = [program] + list(args)
+    if os.name == "nt":
+        try:
+            result = QProcess.startDetached(program, list(args), workdir)
+            # PySide6 这个重载返回 (ok, pid) 元组；bool(元组) 恒为 True，
+            # 直接 bool() 会把"启动失败"当成功（旧代码的坑）。
+            ok = bool(result[0]) if isinstance(result, tuple) else bool(result)
+            return ok, None
+        except Exception:                                    # noqa: BLE001
+            log.exception("拉起新进程失败（Windows）：%s", cmd)
+            return False, None
+    frozen = bool(getattr(sys, "frozen", False))
+    # ★ 1.9.94：打包版原来的 stdout/stderr 是 DEVNULL —— 新进程一崩，什么线索
+    #   都不留，用户只能看到"退出后没起来"。改为落到 linx-restart.log。
+    sink = None
+    try:
+        if log_path:
+            sink = open(log_path, "ab")
+            sink.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} spawn =====\n".encode())
+            sink.flush()
+        proc = subprocess.Popen(
+            cmd,
+            cwd=workdir or None,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL if frozen else None,
+            stderr=(sink if sink is not None else (subprocess.DEVNULL if frozen else None)),
+            start_new_session=True,
+            close_fds=True,
+        )
+    except OSError:
+        log.exception("拉起新进程失败（POSIX）：%s", cmd)
+        return False, None
+    finally:
+        if sink is not None:
+            sink.close()          # 子进程已 dup 走 fd，父进程关掉不影响它
+    return proc.poll() is None, proc
 
 
 def _iter_actions(menu: QMenu) -> list[QAction]:

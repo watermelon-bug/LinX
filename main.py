@@ -130,6 +130,11 @@ def install_crash_handlers(log_path: str) -> None:
         # 已经是致命错误，尽力提示用户日志位置后退出
         if "--quiet" not in sys.argv:
             sys.stderr.write(f"\n程序遇到错误，详情见：\n  {crash_path}\n  {log_path}\n")
+        # ★ 1.9.95：被「重启应用」拉起的新实例一旦启动失败，必须立刻硬退。
+        #   否则 Qt 收尾/错误框会让它挂在那儿，旧实例要干等 20 秒握手 ——
+        #   用户看到的现象就是"重启后一直没反应"。
+        if "--restart-token" in sys.argv:
+            os._exit(1)
 
     sys.excepthook = _excepthook
 
@@ -169,6 +174,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--port", type=int, default=None, help="覆盖监听端口（默认取配置）")
     parser.add_argument("--wait-port", type=float, default=0.0,
                         help="启动前等待端口释放的最长秒数（重启时由程序自己传入）")
+    # ★ 1.9.94（§2.258）：重启握手令牌。新实例把窗口建好之后写一个标记文件，
+    #   旧实例看到标记才退出 —— 否则"新进程起来又立刻死"会让用户面对空桌面。
+    parser.add_argument("--restart-token", default="", help=argparse.SUPPRESS)
     parser.add_argument("--name", default=None, help="覆盖用户名")
     parser.add_argument("--no-tray", action="store_true", help="不创建系统托盘图标")
     parser.add_argument("--minimized", action="store_true", help="启动后直接最小化")
@@ -207,6 +215,29 @@ def _port_probe(port: int) -> tuple[bool, str, OSError | None]:
         # 连接被拒 / 超时都说明没有活监听；其他 OSError 也按"可启动"处理，
         # 真正的绑定结果稍后由 LinxEngine.start() 给出权威判定。
         return True, "", exc
+
+
+def restart_marker_path(token: str) -> str:
+    """重启握手标记文件的位置（新旧实例必须算出同一个路径）。"""
+    return os.path.join(data_dir(), f".restart-{token}.ok")
+
+
+def write_restart_marker(token: str) -> None:
+    """窗口建好后落标记：``<数据目录>/.restart-<token>.ok``。
+
+    内容带 pid 与时间戳，方便旧实例在日志里对上是谁接的班。
+    """
+    if not token:
+        return
+    path = restart_marker_path(token)
+    try:
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(f"{os.getpid()}\n{time.time():.3f}\n{sys.argv}\n")
+        logging.getLogger("linx").info(
+            "重启握手：新实例已就绪 token=%s pid=%s", token, os.getpid()
+        )
+    except OSError:
+        logging.getLogger("linx").exception("重启握手标记写入失败（token=%s）", token)
 
 
 def wait_for_port_free(port: int, seconds: float) -> bool:
@@ -424,6 +455,9 @@ def run_gui(args: argparse.Namespace) -> int:
         window.show()
     else:
         logging.getLogger("linx").info("已最小化到托盘启动")
+
+    # 窗口已经建好（最小化启动也算就绪）→ 告诉旧实例"可以退了"
+    write_restart_marker(args.restart_token)
 
     if not started:
         QMessageBox.warning(

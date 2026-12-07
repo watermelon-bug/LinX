@@ -275,6 +275,29 @@ class LinxApp(QObject):
         self.logged.emit(f"{APP_DISPLAY_NAME} v{__version__} 已启动")
         return True
 
+    def prepare_restart(self) -> None:
+        """重启前：停引擎并**关掉数据库**，把 SQLite 锁彻底交给新实例。
+
+        ★★ 1.9.95（§2.259）：只 ``stop()`` 不关库的话，新实例一上来
+        ``History()`` 就要建表，拿不到写锁 → ``database is locked``（默认等
+        5 秒后抛）→ 卡在错误框里；旧实例又等不到握手标记 ⇒ 两边一起卡死，
+        用户看到的就是"旧程序没了、新窗口没有"（2026-12-07 实测根因）。
+        """
+        self.stop(persist_settings=True)
+        try:
+            self.history.close()
+        except Exception:                                    # noqa: BLE001
+            log.exception("重启前关闭数据库失败（新实例可能撞锁）")
+
+    def cancel_restart(self) -> bool:
+        """重启失败回滚：原地重开数据库，再把引擎拉起来。"""
+        try:
+            self.history.reopen()
+        except Exception:                                    # noqa: BLE001
+            log.exception("重启回滚时重开数据库失败")
+            return False
+        return self.start()
+
     def stop(self, *, persist_settings: bool = True) -> None:
         self.presence.stop()
         if self._refresh_timer is not None:

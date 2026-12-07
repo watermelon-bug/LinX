@@ -181,15 +181,40 @@ class History:
 
     def close(self) -> None:
         with self._lock:
+            conn = self._conn
+            if conn is None:
+                return          # 可重复调用（重启 / 退出可能各调一次）
+            self._conn = None
             try:
-                self._conn.commit()
+                conn.commit()
             except sqlite3.Error:
                 pass
-            self._conn.close()
+            conn.close()
+
+    def reopen(self) -> None:
+        """重新打开同一个库文件（重启失败回滚用）。已打开则什么也不做。
+
+        ★ 1.9.95（§2.259）：重启前必须把库关掉，否则新实例 ``_init_schema()``
+          会撞 ``database is locked``；回滚时又得原地重开，**不能换对象** ——
+          引擎和界面都持有这个 ``History`` 的引用。
+        """
+        with self._lock:
+            if self._conn is not None:
+                return
+            self._conn = sqlite3.connect(self.path, check_same_thread=False)
+            self._conn.row_factory = sqlite3.Row
+            try:
+                self._conn.execute("PRAGMA journal_mode=WAL")
+                self._conn.execute("PRAGMA synchronous=NORMAL")
+            except sqlite3.Error:
+                pass
+            self._init_schema()
 
     def flush(self) -> None:
         """把 WAL 里的改动落盘。程序退出前调用一次即可。"""
         with self._lock:
+            if self._conn is None:
+                return
             try:
                 self._conn.commit()
                 self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
