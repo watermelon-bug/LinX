@@ -947,6 +947,36 @@ def image_write_dir(download_dir: str) -> str:
     return fallback
 
 
+def _is_foreign_default_recv_dir(path: str) -> bool:
+    """判断这个收件目录是不是"**另一个安装目录**自动生成的默认值"。
+
+    绿色版默认收件目录跟着程序走（``<exe>/data/Received Files``，1.9.98 之前
+    是 ``<exe>/接收文件``）。用户把整个文件夹拷到别处后，``settings.json`` 里
+    记的仍是**旧位置**的绝对路径 —— 于是"接收目录没跟着程序走"（用户
+    2026-12-10 报障）。
+
+    :return: True 表示可以安全地重新指到当前程序的默认目录。
+    """
+    raw = (path or "").strip().rstrip("\\/")
+    if not raw:
+        return False
+    base = os.path.basename(raw)
+    if base not in (RECV_DIR_NAME, _OLD_RECV_DIR_NAME):
+        return False
+    parent = os.path.dirname(raw)
+    owners = [parent]
+    if os.path.basename(parent) == DATA_SUBDIR_NAME:
+        owners.append(os.path.dirname(parent))
+    for owner in owners:
+        if (
+            os.path.exists(os.path.join(owner, "LinX.exe"))
+            or os.path.exists(os.path.join(owner, "LinX"))
+            or os.path.isdir(os.path.join(owner, "_internal"))
+        ):
+            return True
+    return False
+
+
 def _ensure_download_dir(inst: "Settings") -> None:
     """确定本次运行到底往哪儿收文件（见 :meth:`Settings.load` 里的说明）。
 
@@ -969,6 +999,13 @@ def _ensure_download_dir(inst: "Settings") -> None:
         moved = _rename_recv_dir(target)
         if moved != target:
             target = inst.download_dir = moved
+    if target and _is_foreign_default_recv_dir(target):
+        # ★ 1.9.99：旧安装目录留下的默认值 → 重新跟随当前程序所在目录。
+        #   只认"目录名是 Received Files / 接收文件 且旁边就是程序本体"的情况，
+        #   用户自己挑的目录（哪怕同名）原样保留。
+        inst._download_dir_moved_from = target
+        inst.download_dir = _pick_default_download_dir()
+        return
     if target and _is_legacy_download_dir(target):
         # ★ 1.9.7（§2.147）**按值迁移**：老配置里存的是旧默认目录，用户从来没挑过它。
         #   不迁的话，"绿色版把收到的文件放在程序目录"这条规则对老用户永远不生效。

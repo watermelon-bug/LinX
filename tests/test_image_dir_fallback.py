@@ -286,5 +286,46 @@ class TestInlineImageSaveDegrade(unittest.TestCase):
             self.assertFalse(os.path.exists(old), "旧目录不该还留着")
 
 
+    def test_recv_dir_from_old_install_follows_current_program(self) -> None:
+        """★★ 1.9.99：``settings.json`` 里记着**旧安装目录**的默认收件路径时，
+        必须重新指到当前程序旁 —— 用户报障"接收目录没跟着程序走"。
+
+        判定依据：目录名是 ``Received Files``（或旧的 ``接收文件``），且旁边就是
+        程序本体（``LinX.exe`` / ``_internal``）。整块文件夹拷走后旧路径失效/错位，
+        只有这种情况才自动跟随。
+        """
+        import tempfile
+
+        from linx.store import config as cfg
+
+        old_install = tempfile.mkdtemp(prefix="linx_old_")
+        self.addCleanup(lambda: __import__("shutil").rmtree(old_install, ignore_errors=True))
+        os.makedirs(os.path.join(old_install, "data", "Received Files"))
+        with open(os.path.join(old_install, "LinX.exe"), "w", encoding="utf-8") as fh:
+            fh.write("x")
+
+        inst = cfg.Settings()
+        inst.download_dir = os.path.join(old_install, "data", "Received Files")
+        cfg._ensure_download_dir(inst)  # noqa: SLF001
+
+        self.assertEqual(inst.download_dir, cfg._pick_default_download_dir())  # noqa: SLF001
+
+    def test_custom_recv_dir_is_not_rewritten(self) -> None:
+        """用户自己挑的目录（哪怕就叫 Received Files）必须原样保留。"""
+        import tempfile
+
+        from linx.store import config as cfg
+
+        custom = tempfile.mkdtemp(prefix="linx_custom_")
+        self.addCleanup(lambda: __import__("shutil").rmtree(custom, ignore_errors=True))
+        mine = os.path.join(custom, "Received Files")
+        os.makedirs(mine)
+
+        inst = cfg.Settings()
+        inst.download_dir = mine
+        cfg._ensure_download_dir(inst)  # noqa: SLF001
+        self.assertEqual(inst.download_dir, mine)
+
+
 if __name__ == "__main__":
     unittest.main()
