@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """打包不再迁移上一版数据（用户 2026-12-05 要求）。
 
-原先的「60 秒不回答默认迁移」提示、`--migrate` / `--no-data` 参数、
-`_carry_over_data()` 全部删除；新包只写一份默认中文的 `settings.json`。
+★ 1.10.0（用户 2026-12-10）：连"默认 settings.json"也不再写了 ——
+`Settings.language` 的默认值本来就是 ``"zh"``，那份文件没有任何效果，只会让
+人误以为发布包里带着"用户配置"。现在产物只有 ``_internal`` + 可执行文件。
 
 跑法::
 
@@ -12,7 +13,6 @@
 from __future__ import annotations
 
 import inspect
-import json
 import os
 import sys
 import tempfile
@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.join(
 ))
 
 import build as build_mod  # noqa: E402
+from linx.store.config import Settings  # noqa: E402
 
 
 class TestNoMigration(unittest.TestCase):
@@ -35,23 +36,19 @@ class TestNoMigration(unittest.TestCase):
         ):
             self.assertNotIn(name, src, f"打包脚本还留着迁移痕迹：{name}")
 
-    def test_default_settings_are_chinese(self) -> None:
-        with tempfile.TemporaryDirectory() as root:
-            app = os.path.join(root, "LinX")
-            os.makedirs(app)
-            build_mod._write_default_settings(root, False)  # noqa: SLF001
-            path = os.path.join(app, "settings.json")
-            with open(path, encoding="utf-8") as fh:
-                data = json.load(fh)
-            self.assertEqual(data, {"language": "zh"})
-            self.assertFalse(os.path.exists(os.path.join(app, "linx.db")))
+    def test_packaging_does_not_ship_settings(self) -> None:
+        """产物里不该有 settings.json —— 它由程序首次运行自己生成。"""
+        src = inspect.getsource(build_mod)
+        self.assertNotIn("_write_default_settings", src)
+        self.assertNotIn("settings.json", src)
 
-    def test_onefile_settings_land_next_to_exe(self) -> None:
+    def test_default_language_is_chinese_without_any_file(self) -> None:
+        """没有 settings.json 时，程序默认就是中文（这才是不写它的底气）。"""
         with tempfile.TemporaryDirectory() as root:
-            build_mod._write_default_settings(root, True)  # noqa: SLF001
-            path = os.path.join(root, "settings.json")
-            with open(path, encoding="utf-8") as fh:
-                self.assertEqual(json.load(fh)["language"], "zh")
+            inst = Settings.load(os.path.join(root, "settings.json"))
+            self.assertEqual(inst.language, "zh")
+            self.assertFalse(os.path.exists(os.path.join(root, "settings.json")),
+                             "只读配置不该凭空创建文件")
 
 
 if __name__ == "__main__":

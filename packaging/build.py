@@ -35,7 +35,7 @@ PACKAGING = os.path.join(ROOT, "packaging")
 sys.path.insert(0, ROOT)
 
 APP_NAME = "LinX"
-APP_VERSION = "1.9.99"
+APP_VERSION = "1.10.0"
 APP_PUBLISHER = "LinX Contributors"
 #: ★ 1.9.37（§2.185）：**用户可见**文案，不许出现「飞秋」（项目铁律，1.9.7 起）。
 #: 它会被写进 exe 的 VersionInfo（FileDescription），而 Windows 的通知气泡
@@ -266,7 +266,6 @@ def build(onefile: bool, windowed: bool, clean: bool,
 
     elapsed = time.time() - started
     print(f"\n[完成] 耗时 {elapsed:.1f}s")
-    _write_default_settings(dist_dir, onefile)
     _report_size(dist_dir, onefile)
     return 0
 
@@ -346,22 +345,6 @@ def _report_size(dist_dir: str, onefile: bool) -> None:
         )
     _ = onefile
 
-
-def _write_default_settings(dist_dir: str, onefile: bool) -> None:
-    """新包只写一份默认中文配置，**不迁移任何上一版数据**。
-
-    目录版配置在 exe 旁；单文件版按绿色版约定放在 exe 同级。旧聊天记录、
-    群、共享设置都不再自动带过来，用户自己备份/还原。
-    """
-    target = dist_dir if onefile else os.path.join(dist_dir, APP_NAME)
-    if not os.path.isdir(target):
-        return
-    path = os.path.join(target, "settings.json")
-    if os.path.exists(path):
-        return
-    with open(path, "w", encoding="utf-8", newline="") as fh:
-        json.dump({"language": "zh"}, fh, ensure_ascii=False, indent=2)
-    print(f"[配置] 已写入 {path}：language=zh（不迁移旧数据）")
 
 
 def main(argv: list[str] | None = None) -> int:
