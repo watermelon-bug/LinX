@@ -19,6 +19,9 @@ linx.log
 linx-crash.log
 unknown_cmd/
 接收文件/
+# 1.9.98：绿色版运行期文件统一在 data/ 下
+/data/
+/Received Files/
 _wheels/
 _tmp_probe_home/
 _pycache_/

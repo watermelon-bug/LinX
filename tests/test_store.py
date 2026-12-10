@@ -418,5 +418,56 @@ class TestSettings(unittest.TestCase):
         self.assertTrue(s.dedupe_by_host)
 
 
+
+class TestRuntimeFilesLiveInDataSubdir(unittest.TestCase):
+    """★★ 1.9.98：运行期文件全部收进 ``<exe目录>/data``，发版目录保持干净。
+
+    用户 2026-12-10 截图：exe 旁边除了 ``_internal / skins / LinX.exe /
+    settings.json``，还躺着 linx.db(-shm/-wal)、linx.log、linx-crash.log、
+    接收文件 —— 分不清哪些是程序的、哪些是自己的数据。
+    """
+
+    def setUp(self) -> None:
+        import tempfile
+
+        from linx.store import config as cfg
+
+        self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(self._tmp.cleanup)
+        self.home = self._tmp.name
+        self._old_home = os.environ.get(cfg.HOME_ENV)
+        os.environ[cfg.HOME_ENV] = self.home
+        cfg._reset_home_cache()  # noqa: SLF001
+        self.cfg = cfg
+
+    def tearDown(self) -> None:
+        if self._old_home is None:
+            os.environ.pop(self.cfg.HOME_ENV, None)
+        else:
+            os.environ[self.cfg.HOME_ENV] = self._old_home
+        self.cfg._reset_home_cache()  # noqa: SLF001
+
+    def test_runtime_files_are_contained(self) -> None:
+        for name in ("linx.db", "linx.log", "linx-crash.log"):
+            with open(os.path.join(self.home, name), "w", encoding="utf-8") as fh:
+                fh.write("x")
+        with open(os.path.join(self.home, "settings.json"), "w", encoding="utf-8") as fh:
+            fh.write("{}")
+
+        target = self.cfg.data_dir()
+        self.assertEqual(os.path.basename(target), self.cfg.DATA_SUBDIR_NAME)
+        for name in ("linx.db", "linx.log", "linx-crash.log"):
+            self.assertTrue(os.path.exists(os.path.join(target, name)), f"{name} 应搬进 data/")
+            self.assertFalse(os.path.exists(os.path.join(self.home, name)), f"{name} 不该留在根目录")
+        self.assertTrue(
+            os.path.exists(os.path.join(self.home, "settings.json")),
+            "settings.json 属于随包文件，必须留在 exe 目录",
+        )
+
+    def test_receive_dir_lives_under_data(self) -> None:
+        target = self.cfg.data_dir()
+        self.assertEqual(os.path.dirname(self.cfg._default_download_dir()), target)  # noqa: SLF001
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

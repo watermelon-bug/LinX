@@ -35,7 +35,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from linx.core.engine import EngineCallbacks, LinxEngine  # noqa: E402
 from linx.protocol import inline_image  # noqa: E402
 from linx.store import config as cfg  # noqa: E402
-from linx.store.config import Settings  # noqa: E402
+from linx.store.config import RECV_DIR_NAME, Settings  # noqa: E402
 from linx.store.history import History  # noqa: E402
 
 #: 够 ``guess_mime`` 认出 PNG 就行（落盘时后缀按 magic 判，不看名字）
@@ -104,7 +104,7 @@ class TestEnsureDownloadDir(unittest.TestCase):
         """
         default = cfg._default_download_dir()  # noqa: SLF001
         self.assertEqual(os.path.dirname(default), cfg.data_dir())
-        self.assertEqual(os.path.basename(default), "接收文件")
+        self.assertEqual(os.path.basename(default), RECV_DIR_NAME)
         for word in ("飞秋", "feiq", "FeiQ"):
             self.assertNotIn(word, default, f"目录名里还在用旧品牌：{default}")
 
@@ -257,6 +257,33 @@ class TestInlineImageSaveDegrade(unittest.TestCase):
             any("仍无法保存" in line for line in self.logs),
             f"两次都失败要说清楚，实际日志：{self.logs}",
         )
+
+
+    def test_old_chinese_recv_dir_is_renamed_in_place(self) -> None:
+        """★★ 1.9.98：旧的中文收件目录原地改成 ``Received Files``，文件不丢。
+
+        用户 2026-12-10 要求收件目录改英文名；老用户目录里可能已经躺着
+        收过的文件，所以只能 rename，绝不能"新建一个空目录换个名字"。
+        """
+        import tempfile
+
+        from linx.store import config as cfg
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            old = os.path.join(tmp, "接收文件")
+            os.makedirs(old)
+            leftover = os.path.join(old, "a.txt")
+            with open(leftover, "w", encoding="utf-8") as fh:
+                fh.write("x")
+
+            inst = cfg.Settings()
+            inst.download_dir = old
+            cfg._ensure_download_dir(inst)  # noqa: SLF001
+
+            self.assertEqual(os.path.basename(inst.download_dir), cfg.RECV_DIR_NAME)
+            self.assertTrue(os.path.exists(os.path.join(inst.download_dir, "a.txt")),
+                            "旧目录里的文件必须跟着走")
+            self.assertFalse(os.path.exists(old), "旧目录不该还留着")
 
 
 if __name__ == "__main__":

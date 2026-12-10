@@ -150,6 +150,9 @@ class EngineCallbacks:
     typing: Optional[Callable[[str, bool], None]] = None
     """对方正在输入 / 停止输入"""
 
+    open_chat: Optional[Callable[[str, str], None]] = None
+    """对方双击我们（``OPEN_YOU`` 0x77）：(对方 IP, 报头名字)"""
+
     file_offer: Optional[Callable[[str, list[Attachment], int], None]] = None
     """收到文件邀约（对方 IP, 附件清单, 原报文号）"""
 
@@ -368,6 +371,7 @@ class LinxEngine:
         self.service.on_message = self._on_message
         self.service.on_message_read = self._on_message_read
         self.service.on_typing = lambda ip, t: cb.emit("typing", ip, t)
+        self.service.on_open_chat = lambda ip, name: cb.emit("open_chat", ip, name)
         self.service.on_file_request = self._on_file_offer
         self.service.on_inline_image = self._on_inline_image
         self.service.on_inline_image_data = self._on_inline_image_data

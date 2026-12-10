@@ -73,12 +73,17 @@ def setup_logging(verbose: bool, quiet: bool = False) -> str:
     # 工作目录落在哪儿必须留痕：绿色版（exe 旁边）和回落（用户目录）看起来
     # 都"能用"，但用户找不到自己的聊天记录时，只靠猜是猜不出来的（§2.77）。
     logger = logging.getLogger("linx.store")
-    portable = os.path.normcase(os.path.abspath(log_dir)) == os.path.normcase(
-        os.path.abspath(app_dir())
-    )
-    logger.info(
-        "工作目录：%s（%s）", log_dir, "可执行文件所在目录" if portable else "系统用户目录"
-    )
+    norm = lambda p: os.path.normcase(os.path.abspath(p))  # noqa: E731
+    base = norm(app_dir())
+    # ★ 1.9.98：运行期文件搬进 <exe>/data 之后，这里要能说出"是哪一个"，
+    #   否则日志只写"系统用户目录"，用户找不到自己的聊天记录。
+    if norm(log_dir) == base:
+        where = "可执行文件所在目录"
+    elif norm(os.path.dirname(norm(log_dir))) == base:
+        where = "可执行文件旁的 data 目录"
+    else:
+        where = "系统用户目录"
+    logger.info("工作目录：%s（%s）", log_dir, where)
     for src in MIGRATED_FILES:
         logger.info("已从老位置复制到工作目录：%s", src)
     MIGRATED_FILES.clear()

@@ -2284,6 +2284,7 @@ class MainWindow(QMainWindow):
         self.app.messageReceived.connect(self._on_message)
         self.app.messageUpdated.connect(self._on_message_update)
         self.app.typingChanged.connect(self._on_typing)
+        self.app.chatOpenRequested.connect(self._on_open_chat_requested)
         self.app.fileOffer.connect(self._on_file_offer)
         self.app.transferUpdated.connect(self._on_transfer)
         self.app.logged.connect(self._on_service_log)
@@ -2568,6 +2569,16 @@ class MainWindow(QMainWindow):
 
         if self.app.settings.sound_enabled and not dnd:
             QApplication.beep()
+
+    def _on_open_chat_requested(self, ip: str) -> None:
+        """对方双击我们（``OPEN_YOU`` 0x77）→ 把他的聊天窗弹出来。
+
+        ★ 1.9.97（§2.262）：飞秋双击联系人会发 0x77，等对面也开窗。
+        以前这条落在"暂未处理的命令"里，用户看到的是"双击了没反应"。
+        勿扰模式下不抢焦点（与收消息一致），窗口仍会建出来。
+        """
+        dnd = bool(self.app.settings.do_not_disturb)
+        self.open_chat(ip, focus=not dnd)
 
     def _toggle_dnd(self, checked: bool) -> None:
         """「设置成勿扰不弹消息框模式」（原版菜单项原文）。
@@ -3581,15 +3592,25 @@ class MainWindow(QMainWindow):
     def _restart_failed(self, reason: str, log_path: str) -> None:
         """重启失败：恢复旧引擎 + 如实告知日志位置，绝不让用户剩个空桌面。"""
         log.error("重启应用失败：%s（子进程日志：%s）", reason, log_path or "-")
-        QMessageBox.warning(
-            self, tr("重启应用"),
-            tr("新进程没有启动成功：{0}\n\n请手动退出后重新打开程序；"
-               "若反复出现，把日志发给开发者：\n{1}").format(reason, log_path or "-"),
-        )
+        restored = False
         try:
-            self.app.cancel_restart()      # 重开数据库 + 重启引擎
+            restored = bool(self.app.cancel_restart())   # 重开数据库 + 重启引擎
         except Exception:                                    # noqa: BLE001
             log.exception("恢复旧实例引擎失败")
+        if not restored:
+            # 引擎没救回来：必须明说，否则界面活着、消息全发不出去
+            log.error("重启失败且引擎未能恢复，当前实例已无法收发消息")
+            QMessageBox.warning(
+                self, tr("重启应用"),
+                tr("新进程没有启动成功，旧实例的收发引擎也没能恢复。\n\n"
+                   "请退出程序后重新打开；日志：\n{0}").format(log_path or "-"),
+            )
+        else:
+            QMessageBox.warning(
+                self, tr("重启应用"),
+                tr("新进程没有启动成功：{0}\n\n旧实例已恢复收发，可继续使用。\n"
+                   "若反复出现，把日志发给开发者：\n{1}").format(reason, log_path or "-"),
+            )
         self._restarting = False
 
     def _quit_for_restart(self) -> None:

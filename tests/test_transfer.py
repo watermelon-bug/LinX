@@ -698,5 +698,82 @@ def _pull_request(
         conn.close()
 
 
+
+class TestPrimaryMacSelection(unittest.TestCase):
+    """★★ 1.9.97（§2.263）：身份 MAC 的选择顺序必须是 有线 → 无线 → 虚拟。
+
+    用户现场实测：同一台机器先后报过三个 MAC，飞秋缓存里同一 IP 挂着
+    三条不同身份，于是要求公钥验证（0x72）并拒绝投递消息。
+    """
+
+    def _pick(self, ifaces, egress=""):
+        """ifaces: [(名字, [IPv4...], MAC, up)]，返回选中的 MAC。"""
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from linx.net import transport as tp
+
+        addrs, stats = {}, {}
+        for name, ips, mac, up in ifaces:
+            addrs[name] = [
+                SimpleNamespace(family=socket.AF_INET, address=ip) for ip in ips
+            ] + [SimpleNamespace(family=17, address=mac)]
+            stats[name] = SimpleNamespace(isup=up)
+        fake_psutil = SimpleNamespace(
+            AF_LINK=17,
+            net_if_addrs=lambda: addrs,
+            net_if_stats=lambda: stats,
+        )
+        with patch.object(tp, "_HAS_PSUTIL", True), \
+             patch.object(tp, "psutil", fake_psutil), \
+             patch.object(tp, "_egress_ip", lambda: egress):
+            return tp.primary_mac()
+
+    def test_wired_wins_over_wifi_and_virtual(self) -> None:
+        mac = self._pick([
+            ("eth0", ["192.168.1.10"], "AAAAAAAAAAAA", True),
+            ("wlan0", ["192.168.1.11"], "BBBBBBBBBBBB", True),
+            ("vethernet (default switch)", ["172.28.0.1"], "CCCCCCCCCCCC", True),
+        ])
+        self.assertEqual(mac, "AAAAAAAAAAAA")
+
+    def test_unplugged_wired_falls_back_to_wifi(self) -> None:
+        """网线没插 ⇒ 有线只剩 169.254 链路本地地址 ⇒ 必须用无线。"""
+        mac = self._pick([
+            ("eth0", ["169.254.59.22"], "AAAAAAAAAAAA", True),
+            ("wlan0", ["192.168.1.11"], "BBBBBBBBBBBB", True),
+        ])
+        self.assertEqual(mac, "BBBBBBBBBBBB")
+
+    def test_down_interface_is_skipped(self) -> None:
+        mac = self._pick([
+            ("eth0", ["192.168.1.10"], "AAAAAAAAAAAA", False),
+            ("wlan0", ["192.168.1.11"], "BBBBBBBBBBBB", True),
+        ])
+        self.assertEqual(mac, "BBBBBBBBBBBB")
+
+    def test_virtual_is_last_resort(self) -> None:
+        mac = self._pick([
+            ("vethernet (default switch)", ["172.28.0.1"], "CCCCCCCCCCCC", True),
+        ])
+        self.assertEqual(mac, "CCCCCCCCCCCC")
+
+    def test_prefers_egress_interface_within_same_kind(self) -> None:
+        mac = self._pick([
+            ("eth0", ["192.168.1.10"], "AAAAAAAAAAAA", True),
+            ("eth1", ["10.0.0.5"], "DDDDDDDDDDDD", True),
+        ], egress="10.0.0.5")
+        self.assertEqual(mac, "DDDDDDDDDDDD", "同是有线时优先默认出口那块")
+
+    def test_nothing_connected_falls_back_to_uuid(self) -> None:
+        from unittest.mock import patch
+
+        from linx.net import transport as tp
+
+        with patch.object(tp, "mac_candidates", lambda: []), \
+             patch("uuid.getnode", return_value=0x1234567890AB):
+            self.assertEqual(tp.primary_mac(), "1234567890AB")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

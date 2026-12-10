@@ -78,7 +78,7 @@ class TestReceiveDir(unittest.TestCase):
             cfg.data_dir(),
             "接收目录必须跟 settings.json / linx.db 在同一个目录",
         )
-        self.assertEqual(os.path.basename(default), "接收文件")
+        self.assertEqual(os.path.basename(default), cfg.RECV_DIR_NAME)
 
     def test_default_receive_dir_is_not_the_downloads_folder(self) -> None:
         """不许再往用户「下载」文件夹里塞（用户明确要求）。"""

@@ -51,6 +51,7 @@ class LinxApp(QObject):
     messageReceived = Signal(object)     # Message
     messageUpdated = Signal(object)      # Message（状态变化）
     typingChanged = Signal(str, bool)    # peer_ip, typing
+    chatOpenRequested = Signal(str)      # 对方双击我们，要弹出聊天窗（0x77）
     fileOffer = Signal(str, list, int)   # peer_ip, [Attachment], packet_no
     shareListChanged = Signal(str, list)  # peer_ip, [共享条目]（§2.83）
     shareError = Signal(str, str)        # peer_ip, 错误码（§2.84：要密码/密码错）
@@ -132,7 +133,14 @@ class LinxApp(QObject):
             #   跟它说话就完全静默 —— 只靠入站报文喂 last_seen，一个安安静静
             #   挂着的原版会在 180s 后被误判离线。定期重广播 BR_ENTRY，
             #   原版回 ANSENTRY，last_seen 就续上了。
-            refresh_callback=self.engine.heartbeat,
+            # ★ 诊断用：``LINX_NO_HEARTBEAT=1`` 关掉周期重广播（配合
+            #   ``LINX_NO_ANNOUNCE=1`` 可模拟"广播被交换机隔离、只剩单播"的现场）。
+            refresh_callback=(
+                None
+                if os.environ.get("LINX_NO_HEARTBEAT", "").strip().lower()
+                in ("1", "true", "yes", "on")
+                else self.engine.heartbeat
+            ),
         )
         self._refresh_timer: Optional[QTimer] = None
         #: 检查「图片收不全」的定时器（§2.165）。收图走引擎的接收线程，
@@ -154,6 +162,7 @@ class LinxApp(QObject):
             peer_updated=self._emit_peer_updated,
             message=self._emit_message,
             typing=lambda ip, t: self.typingChanged.emit(ip, t),
+            open_chat=lambda ip, _name: self.chatOpenRequested.emit(ip),
             file_offer=lambda ip, atts, pno: self.fileOffer.emit(ip, atts, pno),
             share_list=lambda ip, entries: self.shareListChanged.emit(ip, entries),
             share_error=lambda ip, code: self.shareError.emit(ip, code),
@@ -290,12 +299,25 @@ class LinxApp(QObject):
             log.exception("重启前关闭数据库失败（新实例可能撞锁）")
 
     def cancel_restart(self) -> bool:
-        """重启失败回滚：原地重开数据库，再把引擎拉起来。"""
+        """重启失败回滚：重开数据库 → 重建引擎 → 重新监听端口。
+
+        ★ 1.9.96（§2.260）：回滚**不允许静默半途而废**。``reopen()`` 万一失败
+        （库被删/被别的进程占着），旧实现直接 return False，引擎就一直是停的
+        —— 界面还在，飞秋发消息却永远失败（用户 2026-12-09 实测）。现在退一步
+        新建 History 并重建引擎绑定，尽量把服务拉回来；只有连这步都失败才放弃，
+        由调用方明确告知用户"退出重开"。
+        """
         try:
             self.history.reopen()
         except Exception:                                    # noqa: BLE001
-            log.exception("重启回滚时重开数据库失败")
-            return False
+            log.exception("重启回滚：原地重开数据库失败，尝试重建 History 与引擎")
+            try:
+                path = getattr(self.history, "path", "") or None
+                self.history = History(path)
+                self._init_runtime()        # 引擎持有 history 引用，必须重建
+            except Exception:                                # noqa: BLE001
+                log.exception("重启回滚：重建数据库/引擎失败，引擎保持停止")
+                return False
         return self.start()
 
     def stop(self, *, persist_settings: bool = True) -> None:

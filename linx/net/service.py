@@ -277,7 +277,9 @@ def _take_chunk_payload(
 #: 这两条在原版正常运行时**每次上线/每次群消息都来**，以前每包一行
 #: "暂未处理的命令" + 前 10 份落盘，会把 ``unknown_cmd/`` 刷满 ——
 #: 真正的新命令就被淹了（§2.94 那条取证通道的意义也就没了）。
-KNOWN_IGNORED_COMMANDS: frozenset[int] = frozenset({0x00CD, 0x00D8})
+KNOWN_IGNORED_COMMANDS: frozenset[int] = frozenset({0x0000, 0x00CD, 0x00D8})
+#: ``0x0000``（NOOPERATION）：飞秋 3.0.0.2 启动/重扫网络时会连发几条空操作，
+#: 无业务含义（实测 4 连发，附加段为空），以前每包一行日志 + 落盘，纯噪音。
 
 
 class LinxService:
@@ -546,6 +548,10 @@ class LinxService:
         self.on_message_read: Optional[Callable[[str, int], None]] = None
         """(对方IP, 报文号) —— 对方已读"""
         self.on_typing: Optional[Callable[[str, bool], None]] = None
+        #: 对端双击我们（``OPEN_YOU`` 0x77）：(对方IP, 报头里的名字)。
+        #: ★ 1.9.97（§2.262）：飞秋双击联系人会发这条，指望对方把聊天窗弹出来；
+        #:   以前落在"暂未处理的命令"里，用户体验是"点了没反应"。
+        self.on_open_chat: Optional[Callable[[str, str], None]] = None
         self.on_file_request: Optional[Callable[[str, list[Attachment], int], None]] = None
         """(对方IP, 附件清单, 原报文号) —— 对方发来文件邀约"""
         #: 内嵌图片（截图）：附件是**单张图片**且没有正文时走这条，
@@ -778,6 +784,11 @@ class LinxService:
         self._local_ips.add("127.0.0.1")
         self._running = True
         self.log(f"服务已启动，端口 {self._port}，本机地址 {sorted(self._local_ips)}")
+        # ★ 1.9.97（§2.263）：把线上身份标识打出来 —— 多网卡机器上 MAC 一旦
+        #   漂移，飞秋就会当成"换了个人"（缓存里同 IP 两条不同 MAC），
+        #   现场排障时这行是唯一能直接对照的东西。
+        if self.feiq_compat_ver:
+            self.log(f"飞秋身份标识（Ver 段）：{self.packet_version}")
         # ★★ 1.9.76（§2.230）：测试里起的服务**不许向真实局域网广播**。
         #   以前每跑一次 `tests.test_loopback` / `test_engine`，这台机器就会以
         #   夹具身份（`A` / `ha`）往 255.255.255.255 喊一次上线，退出再喊下线 ——
@@ -1082,6 +1093,32 @@ class LinxService:
             f"{packet.sender_host}:{packet.command}:"
         ).encode(encoding, errors="replace")
         return head + raw_extra
+
+    def reply_pubkey_request(self, remote_ip: str, packet_no: int) -> bool:
+        """应答对端的 ``GETPUBKEY(0x72)``：回一条空的 ``ANSPUBKEY(0x73)``。
+
+        ★ 1.9.96（§2.261）：飞秋 3.0.0.2 会周期性发 0x72，并挂 1500ms 重发
+        定时器（``RETRYMSEC_STR=1500``）；**收不到应答就判"用户已下线"**，
+        用户实测两台物理机之间 15 分钟重发 30+ 包、消息始终发不出去。
+
+        语义还没定案（"取公钥"和"存活探测"两种解释都成立），所以这里先回
+        **同报文号、空载荷**的 0x73：不假设任何密钥格式，只让对端走出重发循环。
+        它接下来发什么，会被 ``unknown_cmd/`` 原样落盘 —— 那才是定案依据。
+
+        :return: 有没有真的把回包发出去（测试/排障用）。
+        """
+        try:
+            p = self._build(
+                Command.ANSPUBKEY,
+                sender_name=self.user_name,
+                sender_host=self.host_name,
+                packet_no=packet_no,
+                peer_ip=remote_ip,
+            )
+            return self._send_to(remote_ip, self._wire(p, remote_ip))
+        except OSError:
+            log.warning("应答 0x72 失败（%s）", remote_ip, exc_info=True)
+            return False
 
     def send_knock(self, peer: Peer) -> Message:
         """窗口抖动（飞秋 ``IPMSG_KNOCK`` 0xD1）。"""
@@ -2386,6 +2423,24 @@ class LinxService:
                 # 这条的附加段是 ``000000c6|15235767#`` 这样的水位串，1.8.19 及以前
                 # 会把它写进好友昵称（用户报的"标题栏乱码"就是它，§2.108）。
                 self._upsert_peer(packet, remote_ip)
+            elif base == int(Command.OPEN_YOU):
+                # ★ 1.9.97（§2.262）：对端双击了我们 → 把聊天窗弹出来。
+                #   飞秋自己会开窗，但"对面也弹"是它的对等语义；我们不弹，
+                #   用户看到的是"双击了没反应"。勿扰/最小化等策略交给 UI。
+                self._upsert_peer(packet, remote_ip)
+                if self.on_open_chat is not None:
+                    self.on_open_chat(remote_ip, packet.sender_name)
+            elif base == int(Command.GETPUBKEY):
+                # ★ 1.9.96（§2.261）：见 reply_pubkey_request 的说明。
+                #   先 upsert（它确实是活着的），再回一条 0x73。
+                self._upsert_peer(packet, remote_ip)
+                if base not in self._ignored_logged:
+                    self._ignored_logged.add(base)
+                    self.log(
+                        f"对端请求公钥/探活 {packet.command_label} 来自 {remote_ip}"
+                        f"（已回 0x73，等待对方下一步）"
+                    )
+                self.reply_pubkey_request(remote_ip, packet.packet_no)
             elif base in KNOWN_IGNORED_COMMANDS:
                 # ★ 1.9.66（§2.220）：已经弄清、但不需要处理 —— 只报一次，
                 #   不落盘、不每包刷日志（否则 unknown_cmd 会被它俩占满）。
@@ -2393,7 +2448,7 @@ class LinxService:
                     self._ignored_logged.add(base)
                     self.log(
                         f"已知命令 {packet.command_label} 来自 {remote_ip}"
-                        f"（群号通知/上线应答一类，不再记录与落盘）"
+                        f"（语义已查清、不需要处理，不再记录与落盘）"
                     )
             else:
                 # 未实现的命令不应中断流程，只记录。

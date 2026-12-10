@@ -18,6 +18,7 @@ import os
 import queue
 import select
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -125,34 +126,189 @@ def split_target(target: str) -> tuple[str, Optional[int]]:
 # --------------------------------------------------------------------------
 
 
+def _egress_ip() -> str:
+    """取"默认出口"用的本机 IP（UDP connect 不真的发包）。取不到返回空串。"""
+    import socket as _socket
+
+    sock = _socket.socket(_socket.AF_INET, _socket.SOCK_DGRAM)
+    try:
+        sock.connect(("8.8.8.8", 80))
+        return str(sock.getsockname()[0])
+    except OSError:
+        return ""
+    finally:
+        sock.close()
+
+
+def _mac_of(addrs) -> str:
+    """从 psutil 的一组地址里挑出 12 位 MAC；没有就返回空串。"""
+    link = getattr(psutil, "AF_LINK", None)
+    for a in addrs:
+        if link is not None and a.family != link:
+            continue
+        mac = "".join(c for c in (a.address or "") if c.isalnum()).upper()
+        if len(mac) == 12 and mac != "0" * 12:
+            return mac
+    return ""
+
+
+#: 虚拟网卡的名称特征。**必须先判虚拟**：Windows 的 `vEthernet (WLAN)`
+#: 同时含 "wlan"，先判无线就会把 Hyper-V 虚拟网卡当成无线网卡。
+_VIRTUAL_HINTS = (
+    "vethernet", "hyper-v", "vmware", "virtualbox", "vbox", "virtual",
+    "docker", "veth", "virbr", "br-", "tap", "tun", "wsl", "loopback",
+    "npcap", "zerotier", "tailscale", "wireguard", "utun", "ppp",
+    "bluetooth", "蓝牙", "拨号", "vpn", "pseudo",
+)
+
+#: 无线网卡特征（中文 Windows 叫「WLAN」/「无线网络连接」，英文是 Wi-Fi/Wireless）
+_WIFI_HINTS = ("wi-fi", "wifi", "wlan", "wireless", "802.11", "无线", "airport")
+
+#: 分类 → 优先级。有线最优先，其次无线，最后才用虚拟网卡。
+_KIND_RANK = {"wired": 0, "wifi": 1, "virtual": 2}
+
+_macos_port_cache: Optional[dict[str, str]] = None
+
+
+def _sysfs_kind(name: str) -> Optional[str]:
+    """Linux：从 /sys/class/net 读网卡类型；非 Linux 返回 None。
+
+    * 存在 ``wireless`` 目录 ⇒ 无线；
+    * 没有 ``device`` 链接 ⇒ 不是物理设备（veth / bridge / tun / docker0 …）；
+    * 其余 ⇒ 有线。
+    """
+    base = os.path.join("/sys/class/net", name)
+    if not os.path.isdir(base):
+        return None
+    if os.path.exists(os.path.join(base, "wireless")):
+        return "wifi"
+    if not os.path.exists(os.path.join(base, "device")):
+        return "virtual"
+    return "wired"
+
+
+def _macos_port_map() -> dict[str, str]:
+    """macOS：``networksetup -listallhardwareports`` 的 设备→端口名 映射。
+
+    macOS 上 ``en0`` 可能是 Wi-Fi 也可能是有线（取决于机型），只能靠它区分。
+    """
+    global _macos_port_cache
+    if _macos_port_cache is not None:
+        return _macos_port_cache
+    mapping: dict[str, str] = {}
+    if sys.platform == "darwin":
+        try:
+            out = subprocess.run(
+                ["networksetup", "-listallhardwareports"],
+                capture_output=True, text=True, timeout=3,
+            ).stdout
+            port = ""
+            for line in out.splitlines():
+                if line.startswith("Hardware Port:"):
+                    port = line.split(":", 1)[1].strip()
+                elif line.startswith("Device:"):
+                    dev = line.split(":", 1)[1].strip()
+                    if dev:
+                        mapping[dev] = port
+        except (OSError, subprocess.SubprocessError):
+            pass
+    _macos_port_cache = mapping
+    return mapping
+
+
+def _macos_kind(name: str) -> Optional[str]:
+    port = _macos_port_map().get(name)
+    if not port:
+        return None
+    low = port.lower()
+    if "wi-fi" in low or "airport" in low:
+        return "wifi"
+    if any(k in low for k in ("ethernet", "lan", "thunderbolt", "usb")):
+        return "wired"
+    return None
+
+
+def iface_kind(name: str) -> str:
+    """把网卡名归类成 ``wired`` / ``wifi`` / ``virtual``。
+
+    判据顺序：Linux sysfs → macOS networksetup → 名称特征（Windows 靠它，
+    psutil 在 Windows 上给的是"以太网 / WLAN / vEthernet (...)"这类友好名）。
+    """
+    kind = _sysfs_kind(name)
+    if kind:
+        return kind
+    kind = _macos_kind(name)
+    if kind:
+        return kind
+    low = name.lower()
+    if any(k in low for k in _VIRTUAL_HINTS):
+        return "virtual"
+    if any(k in low for k in _WIFI_HINTS):
+        return "wifi"
+    return "wired"
+
+
+def mac_candidates() -> list[tuple[int, int, str, str]]:
+    """按优先级列出可用的 (级别, 是否出口, 名字, MAC)。
+
+    **"可用"的定义**：网卡 up，且有一个"真的连上了"的 IPv4 ——
+    ``169.254.x.x`` 是没拿到 DHCP 的链路本地地址（网线没插 / 没连热点），
+    这种网卡不算可用，必须跳到下一优先级。这正是用户要的语义：
+    有线没插网线 → 用无线；无线也没连 → 才退到虚拟网卡。
+    """
+    if not _HAS_PSUTIL:
+        return []
+    egress = _egress_ip()
+    try:
+        addrs_map = psutil.net_if_addrs()          # type: ignore[union-attr]
+        stats = psutil.net_if_stats()              # type: ignore[union-attr]
+    except Exception:                              # noqa: BLE001 - 取不到就当没有
+        return []
+    out: list[tuple[int, int, str, str]] = []
+    for name, addrs in addrs_map.items():
+        st = stats.get(name)
+        if st is not None and not st.isup:
+            continue
+        v4 = [
+            a.address for a in addrs
+            if a.family == socket.AF_INET and a.address
+            and not str(a.address).startswith(("127.", "169.254."))
+        ]
+        if not v4:
+            continue                               # 没插线 / 没连热点
+        mac = _mac_of(addrs)
+        if not mac:
+            continue
+        out.append((_KIND_RANK[iface_kind(name)], 0 if egress in v4 else 1,
+                    name.lower(), mac))
+    out.sort()
+    return out
+
+
 def primary_mac() -> str:
     """取本机主网卡的 MAC，返回 12 位大写十六进制（无分隔符）。
 
     用途：填充飞秋 Ver 段里的网卡标识
     （实测原版发的是 ``1_lbt6_0#128#<MAC>#0#0#0#4000#9``）。
 
-    选择策略：优先带 IPv4 的非回环网卡 —— 那才是真正用来通信的网卡；
-    取不到时退回 ``uuid.getnode()``（它是一个稳定的本机标识，即使拿到的
-    不是真实 MAC，用在这里也足够）。全失败返回空串。
-    """
-    if _HAS_PSUTIL:
-        link = getattr(psutil, "AF_LINK", None)
-        #: 先记住"有 IPv4 的网卡名"，用于筛掉虚拟/未启用的适配器
-        wanted: set[str] = {i.name for i in list_interfaces()}
-        best: str = ""
-        for name, addrs in psutil.net_if_addrs().items():  # type: ignore[union-attr]
-            for a in addrs:
-                if link is None or a.family != link:
-                    continue
-                mac = "".join(c for c in (a.address or "") if c.isalnum()).upper()
-                if len(mac) != 12 or mac == "0" * 12:
-                    continue
-                if name in wanted:
-                    return mac
-                best = best or mac
-        if best:
-            return best
+    ★★ 1.9.97（§2.263）：飞秋拿 MAC 当**身份锚点**（FeiqCfg 原话「mac 地址与
+    用户名双向绑定」）。旧实现取"第一个有 IPv4 的网卡"，多网卡实体机上枚举
+    顺序不稳，Ver 段里的 MAC 会跳 —— 用户现场实测同一 IP 在飞秋缓存里躺着
+    三条不同 MAC 的记录，飞秋因此要求公钥验证（``0x72``）并拒绝投递消息。
 
+    现在的选择顺序（用户 2026-12-10 指定）：
+
+    1. **物理有线网卡**（且真的连着：有非 169.254 的 IPv4）；
+    2. 没有、或网线没插 → **无线网卡**（且连着热点）；
+    3. 再没有 → **虚拟网卡**；
+    4. 全都没有 → ``uuid.getnode()`` 兜底。
+
+    同级内优先"默认出口 IP 所属的那块"，再按名字排序 —— 保证同一台机器
+    每次算出来一样。
+    """
+    cands = mac_candidates()
+    if cands:
+        return cands[0][3]
     try:  # 兜底：uuid.getnode() 在拿不到 MAC 时会返回随机值，但格式仍是 12 位
         import uuid
 

@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 import sys
@@ -29,6 +30,8 @@ import tempfile
 import threading
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any, Optional
+
+log = logging.getLogger(__name__)
 
 APP_NAME = "LinX"
 
@@ -93,12 +96,29 @@ _HOME_CACHE: dict[str, Optional[str]] = {}
 #: 已经做过"老数据搬家"的目标目录
 _MIGRATED: set[str] = set()
 
+#: ★ 1.9.98：绿色版"运行时产生"的条目全部收进这个子目录，
+#: 让 exe 目录只剩下发版时的四样东西（_internal / skins / LinX.exe / settings.json）。
+DATA_SUBDIR_NAME = "data"
+
+#: 首次升级时要从 exe 根目录搬进 ``data/`` 的运行期条目。
+#: **故意不包含 settings.json** —— 那是随包发布的，用户要能直接看到/备份。
+_RUNTIME_ENTRIES: tuple[str, ...] = (
+    "linx.db", "linx.db-shm", "linx.db-wal",
+    "linx.log", "linx-crash.log",
+    "unknown_cmd", "qss",
+    "Received Files", "接收文件",
+    "linx-images", "images",
+)
+
+_DATA_DIR_CACHE: dict[str, str] = {}
+
 
 def _reset_home_cache() -> None:
     """清空判定缓存（测试与运行期改了 ``LINX_HOME`` 时用）。"""
     _WRITABLE_CACHE.clear()
     _HOME_CACHE.clear()
     _MIGRATED.clear()
+    _DATA_DIR_CACHE.clear()
     _IMAGE_DIR_CACHE.clear()
 
 
@@ -269,12 +289,57 @@ def config_dir() -> str:
     return _platform_config_dir()
 
 
+def _portable_data_dir(base: str) -> str:
+    """绿色版：把运行期文件统一收进 ``<exe目录>/data``，返回该目录。
+
+    ★ 1.9.98（用户 2026-12-10 要求）：发版目录里只该有
+    ``_internal / skins / LinX.exe / settings.json``；数据库、日志、崩溃日志、
+    收件目录、unknown_cmd 全是跑起来才有的，全塞根目录会让用户分不清
+    "哪些是程序的、哪些是我的数据"。
+
+    首次升级时把根目录里**已存在**的运行期条目搬进来（只 move、不复制，
+    失败就保持旧位置 —— 绝不能搬一半）。搬不动 ``linx.db`` 时整体退回根目录，
+    否则会在 data/ 里新建一个空库，用户看到的将是"聊天记录全没了"。
+    """
+    if base in _DATA_DIR_CACHE:
+        return _DATA_DIR_CACHE[base]
+    target = base
+    if _is_writable(base):
+        data_dir_path = os.path.join(base, DATA_SUBDIR_NAME)
+        try:
+            os.makedirs(data_dir_path, exist_ok=True)
+        except OSError:
+            log.warning("创建数据子目录失败，继续用程序目录：%s", data_dir_path)
+            data_dir_path = ""
+        if data_dir_path and _is_writable(data_dir_path):
+            moved_all = True
+            for name in _RUNTIME_ENTRIES:
+                src = os.path.join(base, name)
+                dst = os.path.join(data_dir_path, name)
+                if not os.path.exists(src) or os.path.exists(dst):
+                    continue
+                try:
+                    shutil.move(src, dst)
+                    log.info("数据搬家：%s → %s", name, DATA_SUBDIR_NAME)
+                except OSError:
+                    log.warning("数据搬家失败（保持原位置）：%s", src, exc_info=True)
+                    if name == "linx.db":
+                        moved_all = False
+            if moved_all:
+                target = data_dir_path
+    _DATA_DIR_CACHE[base] = target
+    return target
+
+
 def data_dir() -> str:
-    """返回数据目录（数据库、聊天记录、日志、皮肤、表情等）。"""
+    """返回数据目录（数据库、聊天记录、日志、收件目录等）。
+
+    绿色版下它是 ``<exe目录>/data``；平台目录模式（没写权限时）不变。
+    """
     portable = _portable_home()
     if portable is not None:
         _migrate_legacy(portable)
-        return portable
+        return _portable_data_dir(portable)
     path = _platform_data_dir()
     _migrate_db_name(path)          # 改名后老库 feiq.db → linx.db
     return path
@@ -349,8 +414,8 @@ class Settings:
     auto_start: bool = False
     start_minimized: bool = False
     double_click_to_tray: bool = False
-    always_on_top: bool = False
-    auto_hide_dock: bool = False
+    always_on_top: bool = True
+    auto_hide_dock: bool = True
     """主窗口停靠边缘时自动隐藏（"主动停靠隐藏"）"""
     save_history: bool = True
     #: —— 下面是原版「系统设置」页的其余勾选项（§2.33 复刻）——
@@ -753,8 +818,14 @@ def _default_user_name() -> str:
         return "LinX 用户"
 
 
-#: 接收目录的**子目录名**。程序名早就改成「邻讯」了，目录名不许再带原产品字样
-RECV_DIR_NAME = "接收文件"
+#: 接收目录的**子目录名**。程序名早就改成「邻讯」了，目录名不许再带原产品字样。
+#: ★ 1.9.98：改成英文 —— 中文目录名在压缩包、命令行、跨系统拷贝时反复出问题
+#:   （乱码 / 编码不一致 / 脚本引用困难），用户 2026-12-10 点名要求英文名。
+RECV_DIR_NAME = "Received Files"
+
+#: 改英文之前的旧目录名。老用户目录里可能已经有文件，必须**原地改名**而不是
+#: 另建一个空目录把旧文件落在那里。
+_OLD_RECV_DIR_NAME = "接收文件"
 
 
 def _default_download_dir() -> str:
@@ -774,6 +845,32 @@ def _default_download_dir() -> str:
 def _fallback_download_dir() -> str:
     """数据目录不可写（装在 Program Files、只读介质）时的兜底接收目录。"""
     return os.path.join(os.path.expanduser("~"), "Downloads", RECV_DIR_NAME)
+
+
+def _rename_recv_dir(path: str) -> str:
+    """把沿用旧中文名的收件目录**原地改名**成英文名，返回最终路径。
+
+    只处理"最后一段正好叫 ``接收文件``"的路径（默认目录、或用户自己挑的
+    同名列）；网络路径不动 —— 对没挂上的 SMB 执行 rename 会卡住启动。
+    改名失败（占用/权限）就保持原路径，绝不让文件落到一个新建的空目录里。
+    """
+    raw = (path or "").strip().rstrip("\\/")
+    if not raw or raw.startswith(("\\\\", "//")):
+        return path
+    if os.path.basename(raw) != _OLD_RECV_DIR_NAME:
+        return path
+    parent = os.path.dirname(raw)
+    new_path = os.path.join(parent, RECV_DIR_NAME)
+    if os.path.exists(new_path):
+        return new_path                      # 已经迁过（或用户自己建过）
+    if not os.path.isdir(raw):
+        return new_path                      # 目录还没建，直接给新名字
+    try:
+        os.rename(raw, new_path)
+        return new_path
+    except OSError:
+        log.warning("收件目录改名失败（保持原名）：%s", raw)
+        return path
 
 
 def _pick_default_download_dir() -> str:
@@ -867,6 +964,11 @@ def _ensure_download_dir(inst: "Settings") -> None:
     网络盘下次挂上来照样能用原来的路径。
     """
     target = (inst.download_dir or "").strip()
+    if target:
+        # ★ 1.9.98：旧的中文收件目录名原地改成英文（文件不搬、路径不丢）
+        moved = _rename_recv_dir(target)
+        if moved != target:
+            target = inst.download_dir = moved
     if target and _is_legacy_download_dir(target):
         # ★ 1.9.7（§2.147）**按值迁移**：老配置里存的是旧默认目录，用户从来没挑过它。
         #   不迁的话，"绿色版把收到的文件放在程序目录"这条规则对老用户永远不生效。

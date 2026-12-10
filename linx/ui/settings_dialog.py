@@ -313,7 +313,7 @@ class SettingsDialog(QDialog):
 
         能接真功能的都接了：开机自启/启动最小化/托盘左键/关闭到托盘/
         置顶/保存聊天记录开关/三组全局热键；纯展示项（工作目录、配置
-        保存位置、XML 路径）显示的是**真实路径**；图标自定义与内存监测、
+        保存位置、JSON 路径）显示的是**真实路径**；图标自定义与内存监测、
         版本检查暂不生效（自绘图标体系 + 纯局域网），存配置并给提示。
         """
         page, form = self._form_page()
@@ -402,12 +402,12 @@ class SettingsDialog(QDialog):
         wr.addWidget(open_dir)
         form.addRow(tr("设置系统工作目录："), work_row)
 
-        # ---- 配置保存位置（注册表 / XML，复写版恒用文件）----
+        # ---- 配置保存位置（注册表 / JSON 文件，复写版恒用文件）----
         cfg_row = QWidget()
         cr = QHBoxLayout(cfg_row)
         cr.setContentsMargins(0, 0, 0, 0)
         self.cfg_registry = QRadioButton(tr("注册表"))
-        self.cfg_xml = QRadioButton(tr("XML配置文件"))
+        self.cfg_xml = QRadioButton(tr("JSON 配置文件"))
         cr.addWidget(self.cfg_registry)
         cr.addWidget(self.cfg_xml)
         cr.addStretch(1)
@@ -416,7 +416,7 @@ class SettingsDialog(QDialog):
 
         self.cfg_xml_path = QLineEdit(self._settings_json_path())
         self.cfg_xml_path.setReadOnly(True)
-        form.addRow(tr("XML配置文件保存路径："), self.cfg_xml_path)
+        form.addRow(tr("JSON 配置文件保存路径："), self.cfg_xml_path)
 
         # ---- 热键（截图 4 框；截图热键框与个性设置页共用同一字段）----
         self.hotkey_show_window = QLineEdit()
@@ -473,7 +473,7 @@ class SettingsDialog(QDialog):
         return _scrollable(page)
 
     def _settings_json_path(self) -> str:
-        """配置文件的真实落盘路径（复写版统一 JSON，"XML配置文件"展示项）。"""
+        """配置文件的真实落盘路径（统一 JSON，"JSON 配置文件"展示项）。"""
         try:
             return str(self.app.settings_manager.path)
         except Exception:  # noqa: BLE001 - 路径拿不到就别让设置窗炸了
