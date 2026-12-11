@@ -4359,8 +4359,8 @@ def _spawn_detached(program: str, args: list[str], workdir: str,
     Windows 继续用 Qt 的实现（能正确继承桌面/窗口站），但拿不到句柄，
     只能信返回值 —— 所以调用方只在有句柄时才做存活校验。
     """
-    cmd = [program] + list(args)
     if os.name == "nt":
+        cmd = [program] + list(args)
         try:
             result = QProcess.startDetached(program, list(args), workdir)
             # PySide6 这个重载返回 (ok, pid) 元组；bool(元组) 恒为 True，
@@ -4377,7 +4377,10 @@ def _spawn_detached(program: str, args: list[str], workdir: str,
     #
     #   解法：用 ``systemd-run --user --scope`` 先给新进程建**新的** cgroup，
     #   再在里面 exec。旧 scope 怎么拆都动不到它。没有 systemd-run 时退回原样。
+    original_program = program
     program, args = _spawn_in_new_scope(program, args)
+    cmd = [program] + list(args)
+    log.info("重启拉起：%s（新 scope=%s）", cmd, program != original_program)
     frozen = bool(getattr(sys, "frozen", False))
     # ★ 1.9.94：打包版原来的 stdout/stderr 是 DEVNULL —— 新进程一崩，什么线索
     #   都不留，用户只能看到"退出后没起来"。改为落到 linx-restart.log。
