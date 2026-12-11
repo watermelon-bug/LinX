@@ -25,6 +25,7 @@ import os
 import signal
 import socket
 import sys
+import threading
 import time
 import traceback
 from typing import NoReturn
@@ -143,33 +144,58 @@ def install_crash_handlers(log_path: str) -> None:
 
     sys.excepthook = _excepthook
 
-    # ★★ 1.10.6→1.10.7（用户 2026-12-11：Linux 下"重启后起来了又闪退"）：
-    #   重启子进程写完握手标记后会被**外部** SIGTERM 杀掉（8 秒保护期挡不住，
-    #   说明对方还在继续发）。我们代码里没有任何地方发 SIGTERM，所以：
-    #   **重启子进程永久忽略 SIGTERM/SIGHUP**，只认界面上的退出（Qt quit 正常
-    #   收集、正常落盘）。每收到一次都记下发送方 —— ppid 与它的 /proc 名字，
-    #   这是没有调试器时唯一能查出"谁在杀我"的办法。
+    # ★★ 1.10.8（用户 2026-12-11：Linux「重启后又消失，帮我查是谁在杀」）：
+    #   只"忽略"信号只能止血，查不出凶手 —— Python 的 signal 处理器拿不到
+    #   发送方 pid。改用 **block + sigwaitinfo**：内核返回 ``si_pid``，就是它。
+    #
+    #   做法仅针对「重启子进程」（argv 带 --restart-token）：
+    #     1. 屏蔽 SIGTERM/SIGHUP（新线程继承同一掩码，Qt 线程也收不到）；
+    #     2. 起一个守护线程 sigwaitinfo 循环，收到就把 **发送方 pid / 进程名 /
+    #        完整命令行** 写进日志，然后继续等（永不退出）。
+    #   正常启动的实例不受影响：SIGTERM 仍是"收尾即退"。
     _restart_child = "--restart-token" in sys.argv
-    _ignored_signals = {"count": 0}
-
-    def _proc_name(pid: int) -> str:
+    if _restart_child:
+        _blocked = {signal.SIGTERM}
+        if hasattr(signal, "SIGHUP"):
+            _blocked.add(signal.SIGHUP)
         try:
-            with open(f"/proc/{pid}/comm", encoding="utf-8", errors="replace") as fh:
-                return fh.read().strip()
-        except OSError:
-            return "?"
+            signal.pthread_sigmask(signal.SIG_BLOCK, _blocked)
+
+            def _sig_watch() -> None:
+                import threading
+
+                log = logging.getLogger("linx")
+                count = 0
+                while True:
+                    try:
+                        info = signal.sigwaitinfo(_blocked)
+                    except InterruptedError:
+                        continue
+                    except Exception:                        # noqa: BLE001
+                        return
+                    count += 1
+                    pid = int(getattr(info, "si_pid", 0) or 0)
+                    comm, cmd = "?", ""
+                    try:
+                        with open(f"/proc/{pid}/comm", encoding="utf-8", errors="replace") as fh:
+                            comm = fh.read().strip()
+                        with open(f"/proc/{pid}/cmdline", "rb") as fh:
+                            cmd = fh.read().replace(b"\x00", b" ").decode("utf-8", "replace").strip()
+                    except OSError:
+                        pass
+                    log.warning(
+                        "重启子进程被外部信号终止请求：信号=%s 发送方 pid=%s[%s] cmd=%s（第 %d 次，已忽略）",
+                        info.si_signo, pid, comm, cmd or "-", count,
+                    )
+
+            threading.Thread(target=_sig_watch, name="linx-signal-watch", daemon=True).start()
+            logging.getLogger("linx").info(
+                "重启子进程已屏蔽 SIGTERM/SIGHUP，并启动发送方监视线程"
+            )
+        except (ValueError, OSError, AttributeError):
+            logging.getLogger("linx").exception("重启子进程信号屏蔽失败，退回忽略模式")
 
     def _on_term(signum, _frame) -> None:
-        if _restart_child:
-            _ignored_signals["count"] += 1
-            ppid = os.getppid()
-            level = logging.WARNING if _ignored_signals["count"] <= 3 else logging.INFO
-            logging.getLogger("linx").log(
-                level,
-                "重启子进程忽略信号 %s（第 %d 次，ppid=%s[%s]）",
-                signum, _ignored_signals["count"], ppid, _proc_name(ppid),
-            )
-            return
         logging.getLogger("linx").info("收到信号 %s，正在退出", signum)
         raise SystemExit(0)
 
