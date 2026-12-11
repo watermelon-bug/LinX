@@ -35,7 +35,7 @@ PACKAGING = os.path.join(ROOT, "packaging")
 sys.path.insert(0, ROOT)
 
 APP_NAME = "LinX"
-APP_VERSION = "1.10.8"
+APP_VERSION = "1.10.9"
 APP_PUBLISHER = "LinX Contributors"
 #: ★ 1.9.37（§2.185）：**用户可见**文案，不许出现「飞秋」（项目铁律，1.9.7 起）。
 #: 它会被写进 exe 的 VersionInfo（FileDescription），而 Windows 的通知气泡
@@ -350,7 +350,7 @@ def _report_size(dist_dir: str, onefile: bool) -> None:
 def _check_optional_deps() -> None:
     """打包前检查可选依赖 —— 缺了不阻断，但必须**说出来**。
 
-    ★ 1.10.8：Linux 打包机少装 psutil，产物里就没有它，而 Windows 包里有 ——
+    ★ 1.10.9：Linux 打包机少装 psutil，产物里就没有它，而 Windows 包里有 ——
     同一个功能在两个平台上表现不一致（Linux 上身份 MAC 退化成 uuid.getnode()，
     多网段广播也退化）。这种"某平台悄悄少一块"最难查，所以在构建期就提示。
     """

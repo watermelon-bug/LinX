@@ -41,6 +41,7 @@ def _chat_window_is_open(host, key: str) -> bool:
 
 import os
 import socket
+import shutil
 import subprocess
 import sys
 import threading
@@ -4294,6 +4295,54 @@ def _restart_marker_path(token: str) -> str:
     return os.path.join(data_dir(), f".restart-{token}.ok")
 
 
+def _spawn_in_new_scope(program: str, args: list[str]) -> tuple[str, list[str]]:
+    """Linux 上把"拉起命令"包进一个新的 systemd scope，避免被旧 scope 连坐。
+
+    背景（真机日志 2026-12-11）：旧实例退出时 ``systemd --user`` 会回收它的
+    cgroup，并给该 cgroup 内所有进程发 SIGTERM；``start_new_session`` 只换会话、
+    不换 cgroup，于是刚起来的新实例在同一毫秒被杀，表现为"重启后闪退"。
+
+    ``systemd-run --user --scope`` 会先建一个新 scope（新 cgroup）再 exec，
+    旧 scope 拆除时与它无关。
+
+    失败条件都退回原命令：非 Linux、没有 systemd-run、没有用户会话总线。
+    """
+    if not sys.platform.startswith("linux"):
+        return program, args
+    if not (os.environ.get("XDG_RUNTIME_DIR") and os.environ.get("DBUS_SESSION_BUS_ADDRESS")):
+        return program, args
+    runner = shutil.which("systemd-run")
+    if not runner or not _systemd_scope_ready(runner):
+        return program, args
+    # --scope：在当前进程树里建新 cgroup 后 exec（scope 单元是瞬态的，
+    # 命令exit后自动回收，不需要 --collect，且部分 systemd 版本不允许二者同用）
+    return runner, ["--user", "--scope", "--quiet", program] + list(args)
+
+
+_SCOPE_PROBE: dict[str, bool] = {}
+
+
+def _systemd_scope_ready(runner: str) -> bool:
+    """真的试一次 ``systemd-run --user --scope true``，能过才用。
+
+    不猜：老发行版、容器、没有 dbus 的用户会话都会让 systemd-run 失败，
+    那种情况下必须原样 spawn，否则"重启"直接变成"起不来"。
+    """
+    if runner in _SCOPE_PROBE:
+        return _SCOPE_PROBE[runner]
+    ok = False
+    try:
+        import subprocess as _sp
+
+        res = _sp.run([runner, "--user", "--scope", "--quiet", "true"],
+                      capture_output=True, timeout=5)
+        ok = res.returncode == 0
+    except Exception:                                       # noqa: BLE001
+        ok = False
+    _SCOPE_PROBE[runner] = ok
+    return ok
+
+
 def _spawn_detached(program: str, args: list[str], workdir: str,
                     log_path: str = ""):
     """拉起重启用的新进程，返回 ``(是否成功, Popen 句柄或 None)``。
@@ -4321,6 +4370,14 @@ def _spawn_detached(program: str, args: list[str], workdir: str,
         except Exception:                                    # noqa: BLE001
             log.exception("拉起新进程失败（Windows）：%s", cmd)
             return False, None
+    # ★★ 1.10.9（2026-12-11 真机日志定位）：Linux 上杀我们的是
+    #   ``/usr/lib/systemd/systemd --user`` —— 旧实例退出时 systemd 回收它的
+    #   cgroup scope，先给该 scope 内**所有**进程发 SIGTERM。``start_new_session``
+    #   只换会话、不换 cgroup，所以新进程仍在旧 scope 里，一起被带走。
+    #
+    #   解法：用 ``systemd-run --user --scope`` 先给新进程建**新的** cgroup，
+    #   再在里面 exec。旧 scope 怎么拆都动不到它。没有 systemd-run 时退回原样。
+    program, args = _spawn_in_new_scope(program, args)
     frozen = bool(getattr(sys, "frozen", False))
     # ★ 1.9.94：打包版原来的 stdout/stderr 是 DEVNULL —— 新进程一崩，什么线索
     #   都不留，用户只能看到"退出后没起来"。改为落到 linx-restart.log。
