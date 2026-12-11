@@ -136,9 +136,10 @@ def test_tray_double_click_opens_alert_chat(daemon):
     if alerts["tray_present"]:
         assert alerts["tray_blinking"] is True
 
+    chat_title = next(r["title"] for r in _json("windows") if r["ip"] == "192.0.2.95")
     out = _json("tray-double")
     assert out["alerts"] == [], "双击后该会话的提醒应清除"
-    assert "Probe" in out["active_title"], out
+    assert out["active_title"] == chat_title, out
 
 
 def test_tray_double_click_restores_docked_main(daemon):

@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+import sys
+
 from typing import Callable, Optional
 
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
@@ -185,7 +187,14 @@ class TrayIcon(QSystemTrayIcon):
         elif reason == QSystemTrayIcon.Trigger:
             # 左键单击：默认无动作；勾了「左键单击托盘图标打开主界面」才响应
             # （§2.33 原版系统设置页同名选项，默认不勾）
-            if getattr(self._left_click_show, "tray_left_click_show", False):
+            #
+            # ★ 1.10.6（用户 2026-12-11：Linux 上双击托盘没反应）：
+            #   Linux 的托盘后端（appindicator / StatusNotifier）**多数不派发
+            #   DoubleClick**，只有 Trigger。所以 Linux 上单击就按"双击"处理，
+            #   否则该功能在这些桌面上等于不存在。
+            if sys.platform.startswith("linux") or getattr(
+                self._left_click_show, "tray_left_click_show", False
+            ):
                 self.activatedDoubleClick.emit()
 
     def set_left_click_show(self, provider) -> None:

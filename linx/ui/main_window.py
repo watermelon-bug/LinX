@@ -426,6 +426,11 @@ class MainWindow(QMainWindow):
         #: 主动显示主窗后的一小段"别急着收起"保护期（双击托盘时鼠标还在托盘角，
         #: 不加这个保护，窗口刚展开就被贴顶逻辑压回 3px 边条）
         self._dock_hold_until = 0.0
+        #: 被"叫出来"之后，**等鼠标第一次移到面板上**再恢复自动收起。
+        #: 固定 2.5 秒保护期不够：双击托盘时鼠标在托盘角，时间一到面板又缩回
+        #: 3px 边条，用户看到的就是"双击了没反应"（2026-12-11 报障）。
+        #: 启动时也置 True —— 重启后的新实例不该一出来就收成一条线。
+        self._dock_wait_enter = True
         self._alert_keys: set[str] = set()
         self._alert_timer = QTimer(self)
         self._alert_timer.setInterval(800)
@@ -648,6 +653,13 @@ class MainWindow(QMainWindow):
             if self._pointer_on_edge():
                 self._undock()
             return
+        if self._dock_wait_enter:
+            if self.frameGeometry().contains(QCursor.pos()):
+                # 鼠标终于进面板了：解除等待，并给 1 秒缓冲（进入后可能马上又离开）
+                self._dock_wait_enter = False
+                self._dock_hold_until = time.monotonic() + 1.0
+            elif not self._docked:
+                return                   # 还没进过面板，保持展开
         if time.monotonic() < self._dock_hold_until:
             return                       # 刚被主动叫出来，先别收
         if self._at_screen_top() and self._pointer_left_panel():
@@ -3690,38 +3702,38 @@ class MainWindow(QMainWindow):
     def _on_tray_double_click(self) -> None:
         """双击托盘：**有闪烁会话就开那个聊天窗**，否则把主界面请出来。
 
-        ★ 1.10.4（用户 2026-12-11）：
-        - 主界面被自动隐藏（贴顶收起 / 收进托盘）或被别的窗口盖住 → 双击托盘
-          应当把它显示并拉到最前；
-        - 如果托盘图标正在闪（有没看的会话）→ 双击直接打开**那个**聊天窗，
-          一次点击就到消息跟前，不用先进主窗再点好友。
+        1.10.5 以前这里有两个坑（2026-12-11 用户报障）：
+        - 展开后只保护 2.5 秒，鼠标还在托盘角，时间一到又缩回 3px 边条，
+          用户看到的就是"双击了没反应"；
+        - 提醒的会话窗口若已不存在，点击被"虚"耗掉，主界面同样不出现。
         """
         if self._alert_keys:
             key = sorted(self._alert_keys)[0]
             self._alert_keys.discard(key)
-            self._show_alert_target(key)
-            if not self._alert_keys and self.tray is not None:
-                self.tray.stop_blinking()
-            return
+            if self._show_alert_target(key):
+                if not self._alert_keys and self.tray is not None:
+                    self.tray.stop_blinking()
+                return
+            # 目标窗口已不在（或根本打不开）→ 当普通"叫出主界面"处理
         self._show_main_window()
 
-    def _show_alert_target(self, key: str) -> None:
-        """打开并激活某个会话的窗口（单聊或群聊）。"""
-        if groups_mod.is_group_session(key):
-            gid = groups_mod.group_id_of(key)
-            win = self.open_group_chat(gid)
-        else:
-            win = self.open_chat(key)
+    def _show_alert_target(self, key: str) -> bool:
+        """打开并激活某个会话的窗口（单聊或群聊）；窗口不存在返回 False。"""
+        win = self._chat_window_for(key)
+        if win is None:
+            return False
         try:
             win.show()
             win.raise_()
             win.activateWindow()
+            return True
         except Exception:                                    # noqa: BLE001
-            pass
+            return False
 
     def _show_main_window(self) -> None:
         """把主界面显示出来并拉到最前（贴顶收起时先展开）。"""
-        self._dock_hold_until = time.monotonic() + 2.5   # 别立刻又收回边条
+        self._dock_wait_enter = True          # 保持展开，直到鼠标移到面板上
+        self._dock_hold_until = time.monotonic() + 2.5
         if self._docked:
             self._undock()                    # 3px 边条 → 正常高度
         if not self.isVisible() or self.isMinimized():
@@ -3823,6 +3835,14 @@ class MainWindow(QMainWindow):
         self._restart_token = token
         self._restart_log = restart_log
         self._restart_deadline = time.monotonic() + 20.0
+        # ★ 1.10.6：Linux 上"只关闭没启动"需要证据 —— 把拉起参数、工作目录、
+        #   子进程 pid、握手标记路径全部记下来；子进程日志单独落到
+        #   data/linx-restart.log（`_spawn_detached` 已重定向）。
+        log.info(
+            "重启应用：诊断 program=%s args=%s cwd=%s pid=%s marker=%s log=%s",
+            program, args, os.getcwd(), getattr(proc, "pid", "-"),
+            _restart_marker_path(token), restart_log,
+        )
         QTimer.singleShot(250, self._restart_wait)
         return True
 

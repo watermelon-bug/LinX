@@ -143,11 +143,27 @@ def install_crash_handlers(log_path: str) -> None:
 
     sys.excepthook = _excepthook
 
+    # ★★ 1.10.6（用户 2026-12-11：Linux 下"重启后起来了又闪退"）：
+    #   重启子进程在写完握手标记后 100~200ms 内会收到 SIGTERM（来自退出中的
+    #   旧实例所在的会话/进程组清理），随即"闪一下就没"。
+    #   子进程在**启动后 8 秒内**忽略 SIGTERM/SIGHUP 并记一行日志：这 8 秒里
+    #   它刚把窗口建出来，不该被任何"收尾动作"带走；之后恢复正常退出语义。
+    _restart_child = "--restart-token" in sys.argv
+    _term_guard_until = time.monotonic() + 8.0 if _restart_child else 0.0
+    _ignored_signals = {"count": 0}
+
     def _on_term(signum, _frame) -> None:
+        if _restart_child and time.monotonic() < _term_guard_until:
+            _ignored_signals["count"] += 1
+            logging.getLogger("linx").warning(
+                "重启子进程保护期内收到信号 %s（第 %d 次，ppid=%s），已忽略",
+                signum, _ignored_signals["count"], os.getppid(),
+            )
+            return
         logging.getLogger("linx").info("收到信号 %s，正在退出", signum)
         raise SystemExit(0)
 
-    for sig in (signal.SIGINT, signal.SIGTERM):
+    for sig in (signal.SIGINT, signal.SIGTERM, getattr(signal, "SIGHUP", signal.SIGTERM)):
         try:
             signal.signal(sig, _on_term)
         except (ValueError, OSError):

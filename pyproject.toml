@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "linx"
-version = "1.10.5"
+version = "1.10.6"
 description = "飞秋(FeiQ)/IPMSG 协议的跨平台开源复写 —— 局域网即时通讯与文件传输"
 readme = "README.md"
 requires-python = ">=3.10"
