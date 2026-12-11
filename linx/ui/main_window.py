@@ -401,9 +401,19 @@ class MainWindow(QMainWindow):
         #   两者表现都是"勾了自动停靠隐藏，一点反应都没有"（用户 2026-12-07 实测）。
         #   resize 是所有平台都允许的操作，贴顶时边条自然落在屏幕上沿。
         self._docked = False
+        #: 收起后"触发展开"的横向余量（px）：贴边手滑很常见，给一点宽容度，
+        #: 但绝不放大到整屏宽度（那样鼠标在屏幕顶部任意位置都会弹面板）。
+        self._DOCK_HIT_MARGIN = 8
+        #: 仍在"等用户看"的会话（任务栏/托盘一直闪到对应聊天窗被激活）
+        #: 主动显示主窗后的一小段"别急着收起"保护期（双击托盘时鼠标还在托盘角，
+        #: 不加这个保护，窗口刚展开就被贴顶逻辑压回 3px 边条）
+        self._dock_hold_until = 0.0
+        self._alert_keys: set[str] = set()
+        self._alert_timer = QTimer(self)
+        self._alert_timer.setInterval(800)
+        self._alert_timer.timeout.connect(self._alert_tick)
         #: 当前是否处于"置顶"状态（收起时置顶，边条才不会被最大化的窗口盖住）
-        self._topmost = False
-        #: 收起前的 (最小高度, 最大高度, 高度)——展开时原样恢复
+        self._topmost = False        #: 收起前的 (最小高度, 最大高度, 高度)——展开时原样恢复
         self._dock_saved: Optional[tuple[int, int, int]] = None
         #: Wayland 没有全局光标查询，"贴顶收起"改由失焦触发（见 _dock_tick）
         self._wayland = _is_wayland_session()
@@ -482,12 +492,25 @@ class MainWindow(QMainWindow):
         """
         return self.y() <= max(1, self._screen_top()) + 2
 
+    def _is_on_dock_edge(self, x: int, y: int) -> bool:
+        """全局坐标 (x, y) 是否落在"收起边条"上：**顶部 + 面板所在的那一段横向范围**。
+
+        ★★ 1.10.2（用户 2026-12-10 报障「鼠标到顶部任何位置都会滑出主界面」）：
+        旧实现只判 ``y <= 屏幕顶 + 4``，完全没管 x —— 收起后整条屏幕顶边都成了
+        展开热区，鼠标在顶部随便一晃面板就弹出来。必须同时限制横向范围。
+        """
+        if y > self._screen_top() + 4:
+            return False
+        geo = self.frameGeometry()
+        return geo.left() - self._DOCK_HIT_MARGIN <= x <= geo.right() + self._DOCK_HIT_MARGIN
+
     def _pointer_on_edge(self) -> bool:
         """鼠标是否停在收起后的 3px 边条上（触发展开）。"""
         if self._wayland:
             # Wayland 拿不到全局坐标，只能靠窗口自己的进入状态
             return self.underMouse()
-        return QCursor.pos().y() <= self._screen_top() + 4
+        pos = QCursor.pos()
+        return self._is_on_dock_edge(pos.x(), pos.y())
 
     def _pointer_left_panel(self) -> bool:
         """鼠标是否已离开面板（触发收起）。"""
@@ -497,6 +520,69 @@ class MainWindow(QMainWindow):
         cursor = QCursor.pos()
         return (not self.frameGeometry().contains(cursor)) and cursor.y() > 4
 
+    def _snap_to_screen_top(self) -> None:
+        """把窗口**上沿对齐到屏幕工作区顶边**，不多不少。
+
+        ★★ 1.10.2（用户 2026-12-10 报障）：贴顶收起时窗口是"伸进屏幕上边里"的 ——
+        窗口 y 是负数或很小的负值，收起后那条 3px 边条其实停在屏幕外，展开回来
+        也把标题栏顶在屏幕外，看着就是"伸进去一截"。所以每次收起/展开都先把 y
+        吸到工作区顶边，再改高度。
+        """
+        try:
+            top = self._screen_top()
+        except Exception:                                    # noqa: BLE001
+            return
+        if self.y() != top:
+            self.move(self.x(), top)
+
+    #: 任务栏相关 Win32 常量
+    _GWL_EXSTYLE = -20
+    _WS_EX_TOOLWINDOW = 0x00000080
+    _WS_EX_APPWINDOW = 0x00040000
+    _SWP_FLAGS = 0x0002 | 0x0001 | 0x0004 | 0x0020   # NOMOVE|NOSIZE|NOZORDER|FRAMECHANGED
+
+    def _set_taskbar_visible(self, visible: bool) -> None:
+        """收起成边条时**不占任务栏**，展开时恢复。
+
+        ★ 1.10.3（用户 2026-12-11 截图）：贴顶收起后任务栏多出一条空白细条 ——
+        3px 窗口仍是顶层窗口，任务栏照常给按钮。
+
+        Windows 上直接改扩展样式 ``WS_EX_TOOLWINDOW``：**不重建窗口**，
+        所以不会闪、不丢焦点（贴顶收起是"鼠标一离开就发生"的动作，
+        用 ``setWindowFlag`` 每次重建会明显难受）。其他平台退回 Qt 的
+        ``Qt.Tool``（会重建一次窗口，但非 Windows 上贴顶收起本来就受限）。
+        """
+        if sys.platform == "win32":
+            try:
+                import ctypes
+
+                user32 = ctypes.windll.user32                    # type: ignore[attr-defined]
+                hwnd = int(self.winId())
+                get_long = getattr(user32, "GetWindowLongPtrW", user32.GetWindowLongW)
+                set_long = getattr(user32, "SetWindowLongPtrW", user32.SetWindowLongW)
+                ex = int(get_long(hwnd, self._GWL_EXSTYLE))
+                if visible:
+                    ex = (ex | self._WS_EX_APPWINDOW) & ~self._WS_EX_TOOLWINDOW
+                else:
+                    ex = (ex | self._WS_EX_TOOLWINDOW) & ~self._WS_EX_APPWINDOW
+                set_long(hwnd, self._GWL_EXSTYLE, ex)
+                # 让任务栏立刻刷新（否则要等窗口下次被激活才生效）
+                user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, self._SWP_FLAGS)
+                return
+            except Exception:                                # noqa: BLE001
+                pass                                             # 退回 Qt 方式
+        was_tool = self.windowType() == Qt.Tool
+        if was_tool == (not visible):
+            return
+        was_visible = self.isVisible()
+        was_topmost = bool(self._topmost)
+        self.setWindowFlag(Qt.Tool, not visible)
+        if was_visible:
+            self.show()
+        self._snap_to_screen_top()
+        if was_topmost:
+            self._set_topmost(True)
+
     def _apply_dock_size(self, docked: bool) -> None:
         """把窗口压成 3px 边条 / 恢复原高度。
 
@@ -504,6 +590,7 @@ class MainWindow(QMainWindow):
           而"把窗口放到屏幕外"在 Wayland 必然失败、在部分 X11 WM 上会被夹回来。
         """
         if docked:
+            self._snap_to_screen_top()
             if self._dock_saved is None:
                 self._dock_saved = (
                     self.minimumHeight(), self.maximumHeight(), self.height(),
@@ -511,6 +598,7 @@ class MainWindow(QMainWindow):
             self.setMinimumHeight(0)
             self.setMaximumHeight(self._DOCK_EDGE)
             self.resize(self.width(), self._DOCK_EDGE)
+            self._set_taskbar_visible(False)     # 边条不该占任务栏
             return
         if self._dock_saved is None:
             # 不是我们收起的（例如测试直接改了状态）——只把高度上限放开
@@ -521,6 +609,8 @@ class MainWindow(QMainWindow):
         self.setMaximumHeight(max_h)
         self.setMinimumHeight(min_h)
         self.resize(self.width(), max(height, min_h))
+        self._set_taskbar_visible(True)          # 展开后回到任务栏
+        self._snap_to_screen_top()
 
     def _dock_tick(self) -> None:
         s = self.app.settings
@@ -540,6 +630,8 @@ class MainWindow(QMainWindow):
             if self._pointer_on_edge():
                 self._undock()
             return
+        if time.monotonic() < self._dock_hold_until:
+            return                       # 刚被主动叫出来，先别收
         if self._at_screen_top() and self._pointer_left_panel():
             # 贴顶 + 鼠标不在面板上 → 收起。收起时**置顶**：否则边条会被
             # 最大化的窗口盖住，用户既看不见也没法把鼠标"移到边条上"（§2.39）。
@@ -2264,7 +2356,7 @@ class MainWindow(QMainWindow):
             self.theme.palette, self.app.settings.display_name, parent=self
         )
         self.tray.showHideRequested.connect(self._toggle_visibility)
-        self.tray.activatedDoubleClick.connect(self._toggle_visibility)
+        self.tray.activatedDoubleClick.connect(self._on_tray_double_click)
         self.tray.refreshRequested.connect(self._rescan_peers)
         self.tray.set_left_click_show(lambda: self.app.settings)
         self.tray.settingsRequested.connect(self._open_settings)
@@ -2517,6 +2609,61 @@ class MainWindow(QMainWindow):
         if win is not None:
             win.refresh_title()
 
+    def _alert_chat_window(self, key: str) -> None:
+        """提醒用户看这个会话：**任务栏按钮 + 托盘图标一直闪，直到窗口被激活**。
+
+        ★ 1.10.4（用户 2026-12-11）：聊天窗开着时不弹系统通知（Windows/Linux
+        都一样），改成闪烁。``QApplication.alert(win, 0)`` 的第二个参数 0 表示
+        "闪到该窗口成为活动窗口为止"——Windows 上就是任务栏按钮闪烁，
+        Linux 是 urgency hint，macOS 是 Dock 跳动。
+        """
+        win = self._chat_window_for(key)
+        if win is None or not win.isVisible():
+            return
+        if QApplication.activeWindow() is win:
+            return                       # 用户正看着这个窗口，不必提醒
+        try:
+            QApplication.alert(win, 0)
+        except Exception:                                    # noqa: BLE001
+            pass
+        self._alert_keys.add(key)
+        if self.tray is not None:
+            self.tray.start_blinking()
+        if not self._alert_timer.isActive():
+            self._alert_timer.start()
+
+    def _chat_window_for(self, key: str):
+        if groups_mod.is_group_session(key):
+            return getattr(self, "_group_window", None)
+        return self.chat_windows.get(key)
+
+    def _alert_tick(self) -> None:
+        """每 800ms 清掉"已看过的"会话；都没有了就停止闪烁。"""
+        for key in list(self._alert_keys):
+            win = self._chat_window_for(key)
+            # 只有"真的被激活"才算看过 —— 用 activeWindow 判定，
+            # isActiveWindow() 在无窗口管理器的环境（offscreen/部分 Linux）
+            # 会恒为 True，会让提醒瞬间消失。
+            if win is None or not win.isVisible() or QApplication.activeWindow() is win:
+                self._alert_keys.discard(key)
+        if not self._alert_keys:
+            self._alert_timer.stop()
+            if self.tray is not None:
+                self.tray.stop_blinking()
+
+    def _chat_window_open(self, key: str) -> bool:
+        """该会话的聊天窗是否**正开着**（单聊按 IP、群聊按群号）。
+
+        ★ 1.10.4（用户 2026-12-11）：聊天窗开着时不要再弹 Windows 通知——
+        消息就显示在用户眼前的窗口里，再弹一个系统气泡是噪音。
+        """
+        if groups_mod.is_group_session(key):
+            win = getattr(self, "_group_window", None)
+            return bool(win is not None and win.isVisible()
+                        and str(getattr(win, "_group_id", "")) == groups_mod.group_id_of(key))
+        win = self.chat_windows.get(key)
+        return bool(win is not None and win.isVisible())
+
     def _on_message(self, msg: Message) -> None:
         dnd = bool(self.app.settings.do_not_disturb)
 
@@ -2526,11 +2673,12 @@ class MainWindow(QMainWindow):
         #   自己也连着 messageReceived，同一条消息被渲染了两遍。原版没有这个
         #   行为。群聊窗负责渲染/落库，主窗这里只给提示与声音，绝不建单聊窗。
         if groups_mod.is_group_session(msg.peer_ip):
+            gid = groups_mod.group_id_of(msg.peer_ip)
             if not dnd:
-                gid = groups_mod.group_id_of(msg.peer_ip)
                 self._toast(
                     msg.peer_name or "群消息", msg.preview(),
                     on_click=lambda g=gid: self.open_group_chat(g),
+                    key=msg.peer_ip,
                 )
             if self.app.settings.sound_enabled and not dnd:
                 QApplication.beep()
@@ -2541,6 +2689,7 @@ class MainWindow(QMainWindow):
         if msg.direction == Direction.IN:
             self._set_typing(msg.peer_ip, False)
 
+        was_open = self._chat_window_open(msg.peer_ip)
         win = self.chat_windows.get(msg.peer_ip)
         if win is not None:
             win.append_message(msg)
@@ -2554,7 +2703,8 @@ class MainWindow(QMainWindow):
             # 于是自然不抖；窗口本来就开着的话照抖（用户正看着它）。
             self._shake_chat_window(msg.peer_ip)
             if not dnd:
-                self._toast("窗口抖动", tr('{0} 抖了你一下').format(msg.peer_name or msg.peer_ip))
+                self._toast("窗口抖动", tr('{0} 抖了你一下').format(msg.peer_name or msg.peer_ip),
+                            key=msg.peer_ip if was_open else "")
             return
 
         peer = self.app.peer(msg.peer_ip)
@@ -2565,20 +2715,32 @@ class MainWindow(QMainWindow):
             self._unread[msg.peer_ip] = self._unread.get(msg.peer_ip, 0) + 1
             self.peer_tree.set_unread(msg.peer_ip, self._unread[msg.peer_ip])
         if not dnd:
-            self._toast(name, preview, on_click=lambda ip=msg.peer_ip: self._focus_chat(ip))
+            self._toast(name, preview, on_click=lambda ip=msg.peer_ip: self._focus_chat(ip),
+                        key=msg.peer_ip if was_open else "")
 
         if self.app.settings.sound_enabled and not dnd:
             QApplication.beep()
 
     def _on_open_chat_requested(self, ip: str) -> None:
-        """对方双击我们（``OPEN_YOU`` 0x77）→ 把他的聊天窗弹出来。
+        """对方 ``OPEN_YOU``（0x77）→ **只把已存在的聊天窗提到前台，不新建**。
 
-        ★ 1.9.97（§2.262）：飞秋双击联系人会发 0x77，等对面也开窗。
-        以前这条落在"暂未处理的命令"里，用户看到的是"双击了没反应"。
-        勿扰模式下不抢焦点（与收消息一致），窗口仍会建出来。
+        ★★ 1.10.3（2026-12-11 用 harness 实测证实的根因）：
+        飞秋的语义是"我这边开了与你的聊天窗，你也开一个"——它会在
+        **首次互发消息**、以及它自己重开窗口时发 0x77。我们以前照单新建窗口，
+        于是用户看到"莫名弹出一个好友的聊天窗"（原版不会）。
+
+        原版行为是：有窗口就激活，没有就不理会。现在照做 ——
+        这样"双击后对面也弹"仍然成立（双方都已聊过、窗口存在），
+        但绝不会因为对端开窗就在本端凭空造一扇窗。
         """
+        win = self.chat_windows.get(ip)
+        if win is None:
+            log.info("对端请求开窗 OPEN_YOU(0x77)：本端与该对端没有会话，按原版行为忽略 %s", ip)
+            return
         dnd = bool(self.app.settings.do_not_disturb)
-        self.open_chat(ip, focus=not dnd)
+        if dnd:
+            return
+        self.open_chat(ip)
 
     def _toggle_dnd(self, checked: bool) -> None:
         """「设置成勿扰不弹消息框模式」（原版菜单项原文）。
@@ -2665,6 +2827,7 @@ class MainWindow(QMainWindow):
             )
             return
 
+        was_open = self._chat_window_open(ip)
         win = self.open_chat(ip, focus=False)
         win.raise_()
         win.add_offer(offer)
@@ -2675,6 +2838,7 @@ class MainWindow(QMainWindow):
             "收到文件",
             tr('{0} 发来 {1} 个文件，请在聊天窗右侧接收').format(name, len(attachments)),
             on_click=lambda ip=ip: self._focus_chat(ip),
+            key=ip if was_open else "",
         )
 
     def _on_transfer(self, task) -> None:
@@ -2724,6 +2888,26 @@ class MainWindow(QMainWindow):
     # 聊天窗口
     # ==================================================================
 
+    @staticmethod
+    def _caller_tag(depth: int = 2, levels: int = 3) -> str:
+        """取调用链：``文件:行号 函数``，最多 ``levels`` 层（近 → 远）。
+
+        ★ 1.10.1（用户 2026-12-10）：启动时莫名弹出聊天窗，光知道"最后一层是
+        ``_on_message``"还不够 —— 还要看它是被谁触发的（信号/定时器/构造期）。
+        所以这里一次给出三层，lambda 那种匿名帧也能暴露出来。
+        """
+        parts: list[str] = []
+        for i in range(depth, depth + levels):
+            try:
+                frame = sys._getframe(i)
+            except ValueError:
+                break
+            parts.append(
+                f"{os.path.basename(frame.f_code.co_filename)}:{frame.f_lineno} "
+                f"{frame.f_code.co_name}"
+            )
+        return " <- ".join(parts) if parts else "?"
+
     def open_chat(self, ip: str, *, focus: bool = True, show: bool = True) -> ChatWindow:
         """取得（必要时创建）与 ``ip`` 的聊天窗。
 
@@ -2733,7 +2917,11 @@ class MainWindow(QMainWindow):
                       用户自己点开时一切都在。
         """
         win = self.chat_windows.get(ip)
-        if win is None:
+        created = win is None
+        if created:
+            # ★ 1.10.1：**每建一个聊天窗就留痕**（含调用点），
+            #   启动时莫名弹窗时这行日志就是证据。
+            log.info("新建聊天窗：%s（来源 %s）", ip, self._caller_tag())
             win = ChatWindow(self.app, ip, palette=self.theme.palette)
             win.sendText.connect(self._send_text)
             win.sendFiles.connect(self._send_files)
@@ -2750,11 +2938,17 @@ class MainWindow(QMainWindow):
         self.peer_tree.set_unread(ip, 0)
 
         win.refresh_title()
+        popped = False
         if show and not win.isVisible():
             win.show()
+            popped = True
         if focus:
             win.raise_()
             win.activateWindow()
+            popped = True
+        if popped and not created:
+            # 已存在的窗口被"拉起来"也要记：用户看到的是"又弹出一个窗"
+            log.info("聊天窗被拉到前台：%s（来源 %s）", ip, self._caller_tag())
         return win
 
     def _focus_chat(self, ip: str) -> None:
@@ -3459,11 +3653,76 @@ class MainWindow(QMainWindow):
     # 托盘 / 生命周期
     # ==================================================================
 
-    def _toast(self, title: str, message: str, *, on_click=None) -> None:
+    def _toast(self, title: str, message: str, *, on_click=None, key: str = "") -> bool:
+        """系统通知（Windows 任务栏气泡 / Linux libnotify / macOS 通知中心）。
+
+        ★★ 1.10.4（用户 2026-12-11）：**聊天窗开着时不要弹系统消息** ——
+        单聊、群聊都一样，且与平台无关（同一个 ``QSystemTrayIcon.showMessage``
+        出口，Windows/Linux/macOS 行为一致）。
+
+        ``key`` 是会话标识（单聊=对端 IP，群聊=``grp:<群号>``）。给了 key 且该
+        会话的窗口正开着，就只在状态栏/日志留一行，不打扰用户。
+        """
+        #: 是否真的弹了系统通知（False = 被"窗口已开"抑制，调用方/测试可据此判断）
+        if key and self._chat_window_open(key):
+            # 窗口就在用户眼前：不弹系统通知，只**闪一下任务栏按钮**（Qt 的
+            # alert 在 Windows 是任务栏闪烁、Linux 是 urgency hint、macOS 是
+            # Dock 跳动 —— 一条代码覆盖三平台）。
+            self._alert_chat_window(key)
+            self._on_log(f"{title}：{message}")
+            return False
         if self.tray is not None and self.tray.isVisible():
             self.tray.notify(title, message, on_click=on_click)
         else:
             self._on_log(f"{title}：{message}")
+        return True
+
+    def _on_tray_double_click(self) -> None:
+        """双击托盘：**有闪烁会话就开那个聊天窗**，否则把主界面请出来。
+
+        ★ 1.10.4（用户 2026-12-11）：
+        - 主界面被自动隐藏（贴顶收起 / 收进托盘）或被别的窗口盖住 → 双击托盘
+          应当把它显示并拉到最前；
+        - 如果托盘图标正在闪（有没看的会话）→ 双击直接打开**那个**聊天窗，
+          一次点击就到消息跟前，不用先进主窗再点好友。
+        """
+        if self._alert_keys:
+            key = sorted(self._alert_keys)[0]
+            self._alert_keys.discard(key)
+            self._show_alert_target(key)
+            if not self._alert_keys and self.tray is not None:
+                self.tray.stop_blinking()
+            return
+        self._show_main_window()
+
+    def _show_alert_target(self, key: str) -> None:
+        """打开并激活某个会话的窗口（单聊或群聊）。"""
+        if groups_mod.is_group_session(key):
+            gid = groups_mod.group_id_of(key)
+            win = self.open_group_chat(gid)
+        else:
+            win = self.open_chat(key)
+        try:
+            win.show()
+            win.raise_()
+            win.activateWindow()
+        except Exception:                                    # noqa: BLE001
+            pass
+
+    def _show_main_window(self) -> None:
+        """把主界面显示出来并拉到最前（贴顶收起时先展开）。"""
+        self._dock_hold_until = time.monotonic() + 2.5   # 别立刻又收回边条
+        if self._docked:
+            self._undock()                    # 3px 边条 → 正常高度
+        if not self.isVisible() or self.isMinimized():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        # 被别的窗口压着时，raise/activate 有时会被系统拦下：短时置顶一下，
+        # 400ms 后交还（changeEvent 里已有"拿到前台就撤置顶"的逻辑）。
+        if not self.isActiveWindow():
+            self._set_topmost(True)
+            QTimer.singleShot(400, lambda: self._set_topmost(bool(self._topmost)))
 
     def _toggle_visibility(self) -> None:
         if self.isVisible() and not self.isMinimized():

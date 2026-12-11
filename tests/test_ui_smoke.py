@@ -137,6 +137,72 @@ class TestUISmoke(unittest.TestCase):
 
     # ------------------------------------------------------------------
 
+    def test_dock_snaps_window_top_to_screen_top(self) -> None:
+        """★★ 1.10.2：贴顶收起/展开后，窗口上沿必须**正好**贴着工作区顶边。
+
+        用户报障：收起时窗口"伸进屏幕上边里面"，展开后标题栏还被顶在屏幕外。
+        """
+        win = self.window
+        win.resize(205, 605)
+        top = win._screen_top()          # noqa: SLF001
+        win.move(320, top - 12)          # 故意让它探进屏幕上方
+
+        win._apply_dock_size(True)       # noqa: SLF001
+        self.assertEqual(win.y(), top, "收起后没有吸附到屏幕顶")
+        self.assertEqual(win.height(), win._DOCK_EDGE)  # noqa: SLF001
+
+        win._apply_dock_size(False)      # noqa: SLF001
+        self.assertEqual(win.y(), top, "展开后上沿也没对齐屏幕顶")
+        self.assertGreaterEqual(win.height(), win.minimumHeight())
+
+    def test_dock_edge_hit_is_limited_to_panel_width(self) -> None:
+        """★★ 1.10.2：收起后**只有面板上方那一段顶边**能触发展开。
+
+        用户报障：贴顶收起后，鼠标到屏幕顶部**任何位置**都会把面板滑出来。
+        根因是旧实现只判 y、不判 x，整条顶边都成了热区。
+        """
+        win = self.window
+        win.resize(205, 605)
+        win.move(300, 0)          # 贴顶，横向 300..505
+        win._docked = True        # noqa: SLF001 - 直接置位，避免真的收边条
+
+        self.assertTrue(win._is_on_dock_edge(350, 1), "面板正上方应触发展开")   # noqa: SLF001
+        self.assertTrue(win._is_on_dock_edge(300, 2), "左边缘应触发")            # noqa: SLF001
+        self.assertFalse(win._is_on_dock_edge(900, 1), "右侧远处不该触发")        # noqa: SLF001
+        self.assertFalse(win._is_on_dock_edge(50, 1), "左侧远处不该触发")         # noqa: SLF001
+        self.assertFalse(win._is_on_dock_edge(350, 200), "不在顶部不该触发")      # noqa: SLF001
+
+    def test_edge_resize_cursor_is_cleared_inside_window(self) -> None:
+        """★★ 1.10.2：边缘光标必须能可靠还原，且不依赖子控件是否吃到 MouseMove。
+
+        用户报障（三连）：横向/纵向边缘滑过、拖动释放后进入窗口内部，都会残留
+        双箭头。旧实现把光标设在子控件上 —— 子控件没开 mouseTracking 就再也
+        收不到事件，永远清不掉。现在改成应用级覆盖 + 定时校正。
+        """
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication
+
+        win = self.window.open_chat("192.168.1.61", focus=False, show=False)  # noqa: SLF001
+        try:
+            win._set_edge_cursor(Qt.Edge.LeftEdge)  # noqa: SLF001
+            self.assertTrue(win._edge_override, "边缘应进入覆盖光标状态")  # noqa: SLF001
+            self.assertEqual(QApplication.overrideCursor().shape(), Qt.SizeHorCursor)
+
+            win._set_edge_cursor(Qt.Edge(0))  # noqa: SLF001
+            self.assertFalse(win._edge_override, "回到内部必须退出覆盖状态")  # noqa: SLF001
+            self.assertIsNone(QApplication.overrideCursor())
+        finally:
+            win._set_edge_cursor(Qt.Edge(0))  # noqa: SLF001
+            win.close()
+
+    def test_chat_title_bar_has_no_hand_cursor(self) -> None:
+        """1.10.2（用户要求）：聊天窗标题栏不显示手掌光标。"""
+        from PySide6.QtCore import Qt
+
+        win = self.window.open_chat("192.168.1.62", focus=False, show=False)  # noqa: SLF001
+        self.assertNotEqual(win.title_bar.cursor().shape(), Qt.OpenHandCursor)
+        self.assertNotEqual(win.title_bar.cursor().shape(), Qt.ClosedHandCursor)
+
     def test_knock_message_shakes_chat_window(self) -> None:
         """收到窗口抖动必须**真的抖窗**，并自动把聊天窗开出来。
 

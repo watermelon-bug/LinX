@@ -75,6 +75,8 @@ class TestImageWriteDir(unittest.TestCase):
         )
         self.assertIn("linx-images", got)
 
+    @unittest.skipUnless(sys.platform == "win32",
+                         "UNC 路径（\\\\nas\\share）与大小写不敏感是 Windows 语义，Linux 上不成立")
     def test_network_path_is_used_as_is(self) -> None:
         """网络路径不探测也不兜底（探测没挂上的 SMB 会卡十几秒）。
 
@@ -127,6 +129,8 @@ class TestEnsureDownloadDir(unittest.TestCase):
             "迁移不是'不可用'，别混成同一句文案",
         )
 
+    @unittest.skipUnless(sys.platform == "win32",
+                         "UNC 路径（\\\\nas\\share）与大小写不敏感是 Windows 语义，Linux 上不成立")
     def test_legacy_match_ignores_slash_style_and_case(self) -> None:
         """斜杠方向、大小写不同也要认成旧默认值（Windows 上两种写法都合法）。"""
         legacy = os.path.join(os.path.expanduser("~"), "Downloads", "飞秋接收文件")

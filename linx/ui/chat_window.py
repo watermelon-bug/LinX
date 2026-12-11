@@ -45,6 +45,8 @@ from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QAction,
     QColor,
+    QCursor,
+    QGuiApplication,
     QFont,
     QIcon,
     QImage,
@@ -401,7 +403,9 @@ class ChatTitleBar(QFrame):
         #   那条规则用（见 theme.build_qss）。
         self.setProperty("chatWindow", True)
         self.setFixedHeight(self.HEIGHT)
-        self.setCursor(Qt.OpenHandCursor)
+        # ★ 1.10.2（用户 2026-12-10）：标题栏**不要手掌光标**，用默认箭头。
+        #   手掌是"可拖拽"的暗示，但用户明确表示看着别扭，且无边框窗口
+        #   本来就是拖一下就动，不需要额外提示。
 
         row = QHBoxLayout(self)
         # 原版：头像框**紧贴客户区左边**（x0..32），标题文字落在 x37；头像框
@@ -502,7 +506,6 @@ class ChatTitleBar(QFrame):
             self._drag_from = (
                 event.globalPosition().toPoint() - self._win.frameGeometry().topLeft()
             )
-            self.setCursor(Qt.ClosedHandCursor)
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
@@ -512,7 +515,6 @@ class ChatTitleBar(QFrame):
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         self._drag_from = None
-        self.setCursor(Qt.OpenHandCursor)
         super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
@@ -579,7 +581,19 @@ class ChatWindow(QMainWindow):
         #   QSplitter / 表格 / 输入框都会把 move 事件吃掉，窗口根本收不到。
         self._edge_cursor_state = Qt.Edge(0)
         self._edge_cursor_target = None
+        #: 是否正处于"应用级覆盖光标"状态（见 _set_edge_cursor）
+        self._edge_override = False
+        #: Wayland 拿不到全局光标位置（QCursor.pos() 不可信），
+        #: 这台机器上只能走"事件驱动"那条路，定时校正必须关掉。
+        self._wayland = self._is_wayland_session()
         QApplication.instance().installEventFilter(self)
+        # ★★ 1.10.2 v2：子控件会吃掉 MouseMove、离开事件也不总派发，
+        #   所以再加一个轻量定时器持续校正 —— 任何残留最多活 120ms。
+        self._edge_timer = QTimer(self)
+        self._edge_timer.setInterval(120)
+        self._edge_timer.timeout.connect(self._edge_tick)
+        if not self._wayland:
+            self._edge_timer.start()
 
         self._build_toolbar()
         self._build_body()
@@ -618,45 +632,84 @@ class ChatWindow(QMainWindow):
         return edges
 
     def _set_edge_cursor(self, edges: Qt.Edges, target=None) -> None:
-        """按命中的边换光标，**同时设在窗口和鼠标下的子控件上**。
+        """按命中的边切换**应用级覆盖光标**（``QApplication.setOverrideCursor``）。
 
-        只设在窗口上是没用的：消息区是 IBeam、输入框是 IBeam、表格是箭头，
-        它们各自有自己的 cursor，会盖住从父窗口继承下来的那个。
-        换到另一个子控件时要先把**上一个**的光标 unset 回继承值，否则会留一手。
+        ★★ 1.10.2 v2（用户 2026-12-10：「横纵向边缘滑过、拖完释放再进窗口都是
+        残留」）：旧实现把光标设在**鼠标下的子控件**上。子控件普遍没开
+        ``mouseTracking``，鼠标滑进它内部就不再收到 MouseMove，那次设置从此没
+        人清；拖动释放后也不会补一次事件 —— 于是窗口里到处都是双箭头。
+
+        改成应用级覆盖后，光标由 Qt 统一接管、与子控件无关；再配
+        :meth:`_edge_tick` 每 120ms 校正，残留最多存活一个节拍。
         """
-        if target is not self._edge_cursor_target:
-            prev = self._edge_cursor_target
-            try:
-                if prev is not None:
-                    prev.unsetCursor()
-            except RuntimeError:
-                pass
-            self._edge_cursor_target = target
-            self._edge_cursor_state = Qt.Edge(0)  # 换了目标就得重新上一次
-        if edges == self._edge_cursor_state:
-            return  # 在同一条边上挪动时不要每帧重设，省得闪烁
-        self._edge_cursor_state = edges
-        cursor = None
+        shape = None
         if edges == Qt.Edge.LeftEdge or edges == Qt.Edge.RightEdge:
-            cursor = Qt.SizeHorCursor
+            shape = Qt.SizeHorCursor
         elif edges == Qt.Edge.TopEdge or edges == Qt.Edge.BottomEdge:
-            cursor = Qt.SizeVerCursor
+            shape = Qt.SizeVerCursor
         elif edges == (Qt.Edge.LeftEdge | Qt.Edge.TopEdge) or edges == (
             Qt.Edge.RightEdge | Qt.Edge.BottomEdge
         ):
-            cursor = Qt.SizeFDiagCursor
+            shape = Qt.SizeFDiagCursor
         elif edges:
-            cursor = Qt.SizeBDiagCursor
-        for widget in (self, target):
-            if widget is None:
-                continue
-            try:
-                if cursor is None:
-                    widget.unsetCursor()
-                else:
-                    widget.setCursor(cursor)
-            except RuntimeError:
-                pass
+            shape = Qt.SizeBDiagCursor
+
+        if shape is None:
+            if self._edge_override:
+                try:
+                    QApplication.restoreOverrideCursor()
+                finally:
+                    self._edge_override = False
+            self._edge_cursor_state = Qt.Edge(0)
+            return
+        if self._edge_cursor_state == edges and self._edge_override:
+            return                       # 同一条边，别每帧重设（省得闪）
+        self._edge_cursor_state = edges
+        if self._edge_override:
+            QApplication.changeOverrideCursor(QCursor(shape))
+        else:
+            QApplication.setOverrideCursor(QCursor(shape))
+            self._edge_override = True
+
+    @staticmethod
+    def _is_wayland_session() -> bool:
+        """是否 Wayland 会话（没有全局光标查询，``QCursor.pos()`` 不可信）。"""
+        try:
+            return QGuiApplication.platformName().lower().startswith("wayland")
+        except Exception:                                    # noqa: BLE001
+            return False
+
+    def _edge_tick(self) -> None:
+        """定时校正：鼠标在哪、命中哪条边，全部由它兜底（不依赖事件是否派发）。"""
+        if self._wayland:
+            return                      # Wayland 没有全局坐标，靠事件与 leave/hide 还原
+        try:
+            if not self.isVisible() or self.isMinimized() or self.isMaximized():
+                self._set_edge_cursor(Qt.Edge(0))
+                return
+            pos = QCursor.pos()
+            if not self.frameGeometry().contains(pos):
+                self._set_edge_cursor(Qt.Edge(0))
+                return
+            self._set_edge_cursor(self._edges_at(self.mapFromGlobal(pos)))
+        except RuntimeError:
+            pass
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        """隐藏前还掉覆盖光标，否则会残留到别的程序上。"""
+        try:
+            self._set_edge_cursor(Qt.Edge(0))
+        except RuntimeError:
+            pass
+        super().hideEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802
+        """鼠标离开窗口时清掉边缘光标，避免"带出窗口"再回来还留着。"""
+        try:
+            self._set_edge_cursor(Qt.Edge(0))
+        except RuntimeError:
+            pass
+        super().leaveEvent(event)
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         """**唯一**的事件过滤器：无边框拖边（§2.67）+ 内部文件拖放接管。
@@ -700,12 +753,15 @@ class ChatWindow(QMainWindow):
             if edges and event.button() == Qt.LeftButton and self.windowHandle() is not None:
                 # 交给**系统**去拖边：光标形状、最小尺寸、贴边分屏全都由
                 # Windows 处理，比自己算 resize 稳得多。
+                # 拖动期间光标交给系统（Windows 自己会显示双箭头），
+                # 我们先把覆盖撤掉，免得两边打架
+                self._set_edge_cursor(Qt.Edge(0))
                 if self.windowHandle().startSystemResize(edges):
                     return True
             return False
         # 移动：光标要同时设在窗口和**鼠标下的那个子控件**上
         # （消息区是 IBeam、表格是箭头，它们有自己的 cursor，设在窗口上没效果）
-        self._set_edge_cursor(edges, obj if isinstance(obj, QWidget) else None)
+        self._set_edge_cursor(edges)
         return False
 
     def _filter_file_drop(self, obj, event, etype) -> bool:
@@ -2658,6 +2714,12 @@ class ChatWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:  # noqa: N802
         self.input.notify_stopped()
+        # ★ 1.10.2：覆盖光标是**全局**的，关窗前必须还原，否则会带到别的程序
+        try:
+            self._set_edge_cursor(Qt.Edge(0))
+            self._edge_timer.stop()
+        except RuntimeError:
+            pass
         # §2.67：抢在 app 上装的事件过滤器必须自己摘掉 —— 聊天窗是每个对端
         # 一个实例，不摘的话关一个窗口就漏一个过滤器，越用越卡。
         app = QApplication.instance()

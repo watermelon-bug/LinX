@@ -103,6 +103,7 @@ class TestKnownIgnoredCommands(unittest.TestCase):
         self.svc._on_datagram(raw, ("172.28.13.28", 2425))  # noqa: SLF001
         self.assertEqual(calls, [("172.28.13.28", "haha")], "0x77 要唤起打开聊天窗")
 
+
     def test_nooperation_is_quiet(self) -> None:
         """``0x00``（NOOPERATION）是启动/重扫时的噪音，不进 unknown_cmd、不刷日志。"""
         raw = (

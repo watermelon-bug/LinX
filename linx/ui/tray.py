@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Callable, Optional
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
@@ -28,6 +28,29 @@ def make_app_icon(palette: Palette, size: int = 64) -> QIcon:
     for s in (16, 24, 32, 48, 64, 128):
         icon.addPixmap(_render_icon(palette, s))
     _ = size
+    return icon
+
+
+def make_alert_icon(palette: Palette) -> QIcon:
+    """提醒用的图标：正常图标 + 右上角红点（托盘闪烁时与正常图标交替）。
+
+    ★ 1.10.4（用户 2026-12-11）：聊天窗开着时不弹系统通知，改为**任务栏 +
+    托盘图标闪烁，直到用户激活那个聊天窗**。
+    """
+    icon = QIcon()
+    dot = QColor("#e5484d")
+    for size in (16, 24, 32, 48, 64, 128):
+        px = _render_icon(palette, size)
+        painter = QPainter(px)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        try:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(dot)
+            d = max(4.0, size * 0.42)
+            painter.drawEllipse(px.width() - d, 0, d, d)
+        finally:
+            painter.end()
+        icon.addPixmap(px)
     return icon
 
 
@@ -93,8 +116,15 @@ class TrayIcon(QSystemTrayIcon):
         super().__init__(parent)
         self.palette = palette
         self.user_name = user_name
-        self.setIcon(make_app_icon(palette))
+        self._normal_icon = make_app_icon(palette)
+        self._alert_icon = make_alert_icon(palette)
+        self.setIcon(self._normal_icon)
         self.setToolTip(f"{APP_DISPLAY_NAME} — {user_name}")
+        #: 托盘闪烁（有未看的会话时一直闪，直到对应聊天窗被激活）
+        self._blink_timer = QTimer(self)
+        self._blink_timer.setInterval(500)
+        self._blink_timer.timeout.connect(self._blink_tick)
+        self._blink_on = False
 
         self._menu = QMenu()
         self._build_menu()
@@ -171,7 +201,29 @@ class TrayIcon(QSystemTrayIcon):
 
     def apply_palette(self, palette: Palette) -> None:
         self.palette = palette
-        self.setIcon(make_app_icon(palette))
+        self._normal_icon = make_app_icon(palette)
+        self._alert_icon = make_alert_icon(palette)
+        self.setIcon(self._alert_icon if self._blink_on else self._normal_icon)
+
+    def _blink_tick(self) -> None:
+        self._blink_on = not self._blink_on
+        self.setIcon(self._alert_icon if self._blink_on else self._normal_icon)
+
+    def start_blinking(self) -> None:
+        """开始闪托盘图标（幂等）。"""
+        if not self._blink_timer.isActive():
+            self._blink_timer.start()
+
+    def stop_blinking(self) -> None:
+        """停止闪烁并恢复常态图标。"""
+        if self._blink_timer.isActive():
+            self._blink_timer.stop()
+        self._blink_on = False
+        self.setIcon(self._normal_icon)
+
+    @property
+    def is_blinking(self) -> bool:
+        return self._blink_timer.isActive()
 
     def notify(self, title: str, message: str, *, msecs: int = 4000, on_click: Optional[Callable[[], None]] = None) -> None:
         """弹一条气泡通知。点击通知的可选回调需要临时连一次信号。"""

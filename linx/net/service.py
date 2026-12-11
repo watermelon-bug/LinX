@@ -2427,7 +2427,16 @@ class LinxService:
                 # ★ 1.9.97（§2.262）：对端双击了我们 → 把聊天窗弹出来。
                 #   飞秋自己会开窗，但"对面也弹"是它的对等语义；我们不弹，
                 #   用户看到的是"双击了没反应"。勿扰/最小化等策略交给 UI。
+                #
+                # ★★ 1.10.1（用户 2026-12-10 报障）：程序**刚启动**时飞秋会把
+                #   ``OPEN_YOU`` 重发一遍（它那端开着与我们的聊天窗，我们一上线
+                #   它就"把对面窗口也拉起来"）。照单全收的结果是"每次启动都自动
+                #   弹出一个好友的聊天窗"。启动后 15 秒内的请求只记日志不弹窗 ——
+                #   真人双击不会卡在这 15 秒里，飞秋的重发恰好卡在这里。
                 self._upsert_peer(packet, remote_ip)
+                # ★ 1.10.1：静默策略放在界面层（按"自动/用户主动"区分），
+                #   服务层只负责如实上报，别再自己拦一道。
+                self.log(f"对端要求打开聊天窗 OPEN_YOU(0x77) 来自 {remote_ip}")
                 if self.on_open_chat is not None:
                     self.on_open_chat(remote_ip, packet.sender_name)
             elif base == int(Command.GETPUBKEY):

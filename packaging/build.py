@@ -35,7 +35,7 @@ PACKAGING = os.path.join(ROOT, "packaging")
 sys.path.insert(0, ROOT)
 
 APP_NAME = "LinX"
-APP_VERSION = "1.10.0"
+APP_VERSION = "1.10.4"
 APP_PUBLISHER = "LinX Contributors"
 #: ★ 1.9.37（§2.185）：**用户可见**文案，不许出现「飞秋」（项目铁律，1.9.7 起）。
 #: 它会被写进 exe 的 VersionInfo（FileDescription），而 Windows 的通知气泡
@@ -347,7 +347,22 @@ def _report_size(dist_dir: str, onefile: bool) -> None:
 
 
 
+def _check_optional_deps() -> None:
+    """打包前检查可选依赖 —— 缺了不阻断，但必须**说出来**。
+
+    ★ 1.10.4：Linux 打包机少装 psutil，产物里就没有它，而 Windows 包里有 ——
+    同一个功能在两个平台上表现不一致（Linux 上身份 MAC 退化成 uuid.getnode()，
+    多网段广播也退化）。这种"某平台悄悄少一块"最难查，所以在构建期就提示。
+    """
+    try:
+        import psutil  # noqa: F401
+    except ImportError:
+        print("[警告] 未安装 psutil：本平台产物将缺少网卡识别"
+              "（身份 MAC 退化为 uuid.getnode，多网段广播也会退化）")
+
+
 def main(argv: list[str] | None = None) -> int:
+    _check_optional_deps()
     parser = argparse.ArgumentParser(description=f"{APP_NAME} 打包脚本")
     parser.add_argument("--onefile", action="store_true", help="打成单个可执行文件")
     parser.add_argument("--windowed", action="store_true", help="不显示控制台窗口")
