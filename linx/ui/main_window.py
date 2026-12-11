@@ -21,6 +21,24 @@ import html
 import logging
 
 log = logging.getLogger("linx.ui")
+
+
+def _chat_window_is_open(host, key: str) -> bool:
+    """``key`` 对应的聊天窗是否正开着（单聊按 IP、群聊按 ``grp:<id>``）。
+
+    写成模块函数而不是纯方法：单元测试里有用 ``SimpleNamespace`` 当"假主窗"
+    直接调 ``MainWindow._on_message(fake, msg)`` 的写法，方法调用会因缺属性炸掉；
+    这里用 ``getattr`` 兜底，缺什么就当"没开"。
+    """
+    if not key:
+        return False
+    if groups_mod.is_group_session(key):
+        win = getattr(host, "_group_window", None)
+        return bool(win is not None and win.isVisible()
+                    and str(getattr(win, "_group_id", "")) == groups_mod.group_id_of(key))
+    win = getattr(host, "chat_windows", {}).get(key)
+    return bool(win is not None and win.isVisible())
+
 import os
 import socket
 import subprocess
@@ -2652,17 +2670,8 @@ class MainWindow(QMainWindow):
                 self.tray.stop_blinking()
 
     def _chat_window_open(self, key: str) -> bool:
-        """该会话的聊天窗是否**正开着**（单聊按 IP、群聊按群号）。
-
-        ★ 1.10.4（用户 2026-12-11）：聊天窗开着时不要再弹 Windows 通知——
-        消息就显示在用户眼前的窗口里，再弹一个系统气泡是噪音。
-        """
-        if groups_mod.is_group_session(key):
-            win = getattr(self, "_group_window", None)
-            return bool(win is not None and win.isVisible()
-                        and str(getattr(win, "_group_id", "")) == groups_mod.group_id_of(key))
-        win = self.chat_windows.get(key)
-        return bool(win is not None and win.isVisible())
+        """该会话的聊天窗是否正开着（单聊按 IP、群聊按群号）。"""
+        return _chat_window_is_open(self, key)
 
     def _on_message(self, msg: Message) -> None:
         dnd = bool(self.app.settings.do_not_disturb)
@@ -2689,7 +2698,7 @@ class MainWindow(QMainWindow):
         if msg.direction == Direction.IN:
             self._set_typing(msg.peer_ip, False)
 
-        was_open = self._chat_window_open(msg.peer_ip)
+        was_open = _chat_window_is_open(self, msg.peer_ip)
         win = self.chat_windows.get(msg.peer_ip)
         if win is not None:
             win.append_message(msg)
@@ -3664,7 +3673,8 @@ class MainWindow(QMainWindow):
         会话的窗口正开着，就只在状态栏/日志留一行，不打扰用户。
         """
         #: 是否真的弹了系统通知（False = 被"窗口已开"抑制，调用方/测试可据此判断）
-        if key and self._chat_window_open(key):
+        checker = getattr(self, "_chat_window_open", None) if key else None
+        if key and callable(checker) and checker(key):
             # 窗口就在用户眼前：不弹系统通知，只**闪一下任务栏按钮**（Qt 的
             # alert 在 Windows 是任务栏闪烁、Linux 是 urgency hint、macOS 是
             # Dock 跳动 —— 一条代码覆盖三平台）。
