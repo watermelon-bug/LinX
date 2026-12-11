@@ -777,3 +777,48 @@ class TestPrimaryMacSelection(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class TestReceiverAcceptsGrowingFile(unittest.TestCase):
+    """★★ 1.10.11（用户 2026-12-11 真机）：deepin 虚机发 linx.log 到本机收不下来。
+
+    报错原文：``接收长度不符：期望 10544 字节，实际 11284 字节``。
+    原因是发送侧读的是一个**正在增长的日志**：邀约里写的是点发送那一刻的大小，
+    真正读盘时它又长了 740 字节。旧逻辑"多一个字节就判失败"，直接把 .part 删掉。
+
+    新语义：**多收按邀约长度截断**，只有少收才算失败（少收那条由
+    ``test_size_mismatch_cleans_up`` 守着）。
+    """
+
+    def test_extra_bytes_are_truncated_not_failed(self) -> None:
+        import threading
+
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        port = srv.getsockname()[1]
+        payload = b"A" * 11284          # 对端实际发了 11284
+        declared = 10544                # 邀约里声明 10544
+
+        def serve() -> None:
+            try:
+                conn, _ = srv.accept()
+                with conn:
+                    conn.sendall(payload)
+            finally:
+                srv.close()
+
+        threading.Thread(target=serve, daemon=True).start()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            target = os.path.join(tmp, "grow.log")
+            att = Attachment(file_id=0x33, name="grow.log", size=declared)
+            task = FileReceiver().download(
+                "127.0.0.1", att, target, peer_port=port, timeout=10.0
+            )
+            self.assertEqual(task.state, TransferState.DONE, task.error)
+            self.assertTrue(os.path.exists(target))
+            self.assertEqual(os.path.getsize(target), declared,
+                             "多收的部分必须按邀约长度截掉")
+            self.assertFalse(os.path.exists(target + ".part"))

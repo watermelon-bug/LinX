@@ -547,7 +547,14 @@ class FileServer:
                     if start:
                         fh.seek(start)
                     while True:
-                        chunk = fh.read(TRANSFER_CHUNK_BYTES)
+                        # ★ 1.10.11：只发邀约里声明的那 size 个字节。文件在读盘
+                        #   期间可能变长（日志），多发会把对端按"长度不符"拒收。
+                        limit = TRANSFER_CHUNK_BYTES
+                        if size:
+                            limit = min(limit, max(0, size - sent))
+                            if limit == 0:
+                                break
+                        chunk = fh.read(limit)
                         if not chunk:
                             break
                         conn.sendall(chunk)
@@ -916,10 +923,29 @@ class FileReceiver:
                         break
 
             # 长度校验。目录跳过：附件里那个 size 只算文件内容，不含头部。
-            if not is_dir and attachment.size and received != attachment.size:
-                raise IOError(
-                    f"接收长度不符：期望 {attachment.size} 字节，实际 {received} 字节"
-                )
+            #
+            # ★ 1.10.11（用户 2026-12-11：deepin 虚机发 linx.log 到本机收不下来）：
+            #   实测报错「期望 10544 字节，实际 11284 字节」——多收了 740 字节。
+            #   原因是发送方在读一个**正在增长的文件**（日志），邀约里写的是点击
+            #   那一刻的大小，等真正读盘时它又长了。旧逻辑"多一个字节就判失败"，
+            #   于是收下来的 .part 被丢掉，用户看到"收不下来"。
+            #   多收按邀约长度截断即可；只有**少收**才是真的断了。
+            if not is_dir and attachment.size:
+                if received < attachment.size:
+                    raise IOError(
+                        f"接收长度不符：期望 {attachment.size} 字节，实际 {received} 字节"
+                    )
+                if received > attachment.size:
+                    try:
+                        os.truncate(tmp_path, attachment.size)
+                    except OSError:
+                        log.exception("按邀约长度截断失败（多余字节仍在文件尾部）")
+                    self.log(
+                        f"{attachment.name}：对端多发了 {received - attachment.size} 字节"
+                        f"（文件在传输过程中变长，多半是日志），已按邀约长度截断"
+                    )
+                    received = attachment.size
+                    task.transferred = received
             if is_dir and received == 0:
                 raise IOError("对端没有发来任何目录数据")
             if is_dir:
