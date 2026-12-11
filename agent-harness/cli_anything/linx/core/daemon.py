@@ -60,6 +60,9 @@ class Daemon:
             force=True,
         )
         self.qt = QApplication([])
+        # ★ 补：默认"最后一个窗口关闭就退出"会让测试中途掉线（CLI 关掉唯一
+        #   的聊天窗 → 整个 daemon 退出 → 后续命令连不上）。
+        self.qt.setQuitOnLastWindowClosed(False)
         from linx.core.application import LinxApp
         from linx.ui.main_window import MainWindow
 

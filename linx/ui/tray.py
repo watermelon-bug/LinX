@@ -125,6 +125,8 @@ class TrayIcon(QSystemTrayIcon):
         self._blink_timer.setInterval(500)
         self._blink_timer.timeout.connect(self._blink_tick)
         self._blink_on = False
+        #: 当前挂在「点击通知」上的槽（只断开它，别用无参 disconnect）
+        self._click_slot = None
 
         self._menu = QMenu()
         self._build_menu()
@@ -228,11 +230,16 @@ class TrayIcon(QSystemTrayIcon):
     def notify(self, title: str, message: str, *, msecs: int = 4000, on_click: Optional[Callable[[], None]] = None) -> None:
         """弹一条气泡通知。点击通知的可选回调需要临时连一次信号。"""
         if on_click is not None:
-            try:
-                self.messageClicked.disconnect()
-            except (RuntimeError, TypeError):
-                pass
-            self.messageClicked.connect(lambda: on_click())
+            # ★ 只断开上一次那个槽。无参 ``disconnect()`` 在没有连接时会让
+            #   libpyside 打 "Failed to disconnect (None)" 警告（退出时刷屏），
+            #   而且会把别人连的槽一并断掉。
+            if self._click_slot is not None:
+                try:
+                    self.messageClicked.disconnect(self._click_slot)
+                except (RuntimeError, TypeError):
+                    pass
+            self._click_slot = lambda: on_click()
+            self.messageClicked.connect(self._click_slot)
         self.showMessage(title, message, self.icon(), msecs)
 
 
