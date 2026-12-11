@@ -17,7 +17,7 @@
 不包含任何来自原程序的二进制代码或资源文件。
 """
 
-__version__ = "1.10.6"
+__version__ = "1.10.7"
 __author__ = "LinX Contributors"
 
 APP_NAME = "LinX"

@@ -143,21 +143,31 @@ def install_crash_handlers(log_path: str) -> None:
 
     sys.excepthook = _excepthook
 
-    # ★★ 1.10.6（用户 2026-12-11：Linux 下"重启后起来了又闪退"）：
-    #   重启子进程在写完握手标记后 100~200ms 内会收到 SIGTERM（来自退出中的
-    #   旧实例所在的会话/进程组清理），随即"闪一下就没"。
-    #   子进程在**启动后 8 秒内**忽略 SIGTERM/SIGHUP 并记一行日志：这 8 秒里
-    #   它刚把窗口建出来，不该被任何"收尾动作"带走；之后恢复正常退出语义。
+    # ★★ 1.10.6→1.10.7（用户 2026-12-11：Linux 下"重启后起来了又闪退"）：
+    #   重启子进程写完握手标记后会被**外部** SIGTERM 杀掉（8 秒保护期挡不住，
+    #   说明对方还在继续发）。我们代码里没有任何地方发 SIGTERM，所以：
+    #   **重启子进程永久忽略 SIGTERM/SIGHUP**，只认界面上的退出（Qt quit 正常
+    #   收集、正常落盘）。每收到一次都记下发送方 —— ppid 与它的 /proc 名字，
+    #   这是没有调试器时唯一能查出"谁在杀我"的办法。
     _restart_child = "--restart-token" in sys.argv
-    _term_guard_until = time.monotonic() + 8.0 if _restart_child else 0.0
     _ignored_signals = {"count": 0}
 
+    def _proc_name(pid: int) -> str:
+        try:
+            with open(f"/proc/{pid}/comm", encoding="utf-8", errors="replace") as fh:
+                return fh.read().strip()
+        except OSError:
+            return "?"
+
     def _on_term(signum, _frame) -> None:
-        if _restart_child and time.monotonic() < _term_guard_until:
+        if _restart_child:
             _ignored_signals["count"] += 1
-            logging.getLogger("linx").warning(
-                "重启子进程保护期内收到信号 %s（第 %d 次，ppid=%s），已忽略",
-                signum, _ignored_signals["count"], os.getppid(),
+            ppid = os.getppid()
+            level = logging.WARNING if _ignored_signals["count"] <= 3 else logging.INFO
+            logging.getLogger("linx").log(
+                level,
+                "重启子进程忽略信号 %s（第 %d 次，ppid=%s[%s]）",
+                signum, _ignored_signals["count"], ppid, _proc_name(ppid),
             )
             return
         logging.getLogger("linx").info("收到信号 %s，正在退出", signum)
