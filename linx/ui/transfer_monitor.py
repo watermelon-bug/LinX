@@ -63,6 +63,32 @@ _STATE_TEXT = TrTable({
 })
 
 
+def _progress_text(task) -> str:
+    """进度列文案。
+
+    ★★ 1.10.12（用户 2026-12-11 的 deepin 日志）：
+    ``ValueError: Invalid format specifier ':.0f' for object of type 'float'``
+    —— 翻译串写成了 ``{0::.0f}``（多了一个冒号），只有**发送方向且状态为
+    ACTIVE/PENDING** 时才会走到，所以平时不报、一发文件就炸，
+    然后这一行永远填不上（用户在传输面板看不到"对方接收中"）。
+
+    抽成纯函数，配上 tests/test_transfer_monitor.py，避免再被字符串手滑坑到。
+    """
+    state = _STATE_TEXT.get(task.state, str(task.state))
+    outgoing = task.direction == Direction.OUT
+    if task.state in (TransferState.ACTIVE, TransferState.PENDING):
+        # 进度状态：原版这一列就是"文字进度"（截图里是空表看不出来，
+        # 按帮助原文"查看文件发送状态"给 状态+百分比）。
+        # §2.64 用户要"能看见**对方**接收情况" ⇒ 发送方向的百分比就是
+        # 对端已确认收到的比例，措辞里直接点明"对方"。
+        if outgoing:
+            return tr('对方接收中（{0:.0f}%）').format(task.percent)
+        return f"{state}（{task.percent:.0f}%）"
+    if outgoing and task.state == TransferState.DONE:
+        return "对方已接收"
+    return state
+
+
 class TransferMonitorDialog(QDialog):
     """「文件传送监视」窗口。"""
 
@@ -215,21 +241,7 @@ class TransferMonitorDialog(QDialog):
         started = time.strftime(
             "%H:%M:%S", time.localtime(task.started_at)
         ) if task.started_at else ""
-        state = _STATE_TEXT.get(task.state, str(task.state))
-        outgoing = task.direction == Direction.OUT
-        if task.state in (TransferState.ACTIVE, TransferState.PENDING):
-            # 进度状态：原版这一列就是"文字进度"（截图里是空表看不出来，
-            # 按帮助原文"查看文件发送状态"给 状态+百分比）。
-            # §2.64 用户要"能看见**对方**接收情况" ⇒ 发送方向的百分比就是
-            # 对端已确认收到的比例，措辞里直接点明"对方"。
-            if outgoing:
-                progress = tr('对方接收中（{0::.0f}%）').format(task.percent)
-            else:
-                progress = f"{state}（{task.percent:.0f}%）"
-        elif outgoing and task.state == TransferState.DONE:
-            progress = "对方已接收"
-        else:
-            progress = state
+        progress = _progress_text(task)
         values = [
             str(row + 1),
             task.attachment.name,

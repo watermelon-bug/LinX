@@ -137,6 +137,40 @@ class TestUISmoke(unittest.TestCase):
 
     # ------------------------------------------------------------------
 
+    def test_me_name_is_elided_not_clipped(self) -> None:
+        """★★ 1.10.14（用户 2026-12-12，Linux）：昵称在 205px 面板里显示不全。
+
+        根因：昵称标签用的是 RichText，sizeHint 等于整串文字宽度；面板放不下时
+        Qt 只能把标签右边裁掉，看起来就是"名字被切一半"。
+        现在改成纯文本 + 允许压缩 + 按宽度加省略号。
+        """
+        win = self.window
+        win.resize(205, 605)
+        self.app.settings.user_name = "deepos-very-long-user-name"
+        win._me_header_key = None          # noqa: SLF001 - 强制重新渲染
+        win._update_me_header()            # noqa: SLF001
+        win.show()
+        self.qapp.processEvents()
+        win.resize(205, 605)
+        self.qapp.processEvents()
+
+        shown = win.me_name.text()
+        self.assertTrue(shown, "昵称不该是空的")
+        self.assertTrue(shown.endswith("…"), f"长昵称应以省略号结尾，实际 {shown!r}")
+        # 关键：文字宽度不得超过标签可用宽度（否则就是被裁而不是省略）
+        self.assertLessEqual(
+            win.me_name.fontMetrics().horizontalAdvance(shown),
+            win.me_name.width() + 1,
+            "昵称被裁掉了：省略后的文字仍比标签宽",
+        )
+
+        # 短名字必须原样显示（不能被误省略）
+        self.app.settings.user_name = "deepos"
+        win._me_header_key = None      # noqa: SLF001
+        win._update_me_header()        # noqa: SLF001
+        self.qapp.processEvents()
+        self.assertEqual(win.me_name.text(), "deepos")
+
     def test_dock_snaps_window_top_to_screen_top(self) -> None:
         """★★ 1.10.2：贴顶收起/展开后，窗口上沿必须**正好**贴着工作区顶边。
 

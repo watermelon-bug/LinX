@@ -823,7 +823,10 @@ class MainWindow(QMainWindow):
         # 这一格和头像共用左边距，所以由它决定。
         # 上边距 16：头像外框顶边落在窗口 y38（原版实测），而这块从 y22 开始。
         grid.setContentsMargins(7, 16, 0, 2)
-        grid.setHorizontalSpacing(12)
+        # ★ 1.10.14：原版 12px 是"头像与文字列"的间距；但 205px 面板下昵称列
+        #   只剩 89px，而 11pt 粗体 6 个字母就要 90px —— 差 1px 就被切。
+        #   头像右边留 8px 仍然宽松，省下的 4px 全给昵称。
+        grid.setHorizontalSpacing(8)
         grid.setVerticalSpacing(0)
 
         # 原版资料区头像带一圈白色圆角外框（列表里的小头像没有框）。
@@ -844,7 +847,8 @@ class MainWindow(QMainWindow):
 
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(3)
+        # 3 → 2：三个间隙各省 1px，昵称列多出 3px（见上面 setHorizontalSpacing）
+        row.setSpacing(2)
 
         self.status_dot = StatusDot(size=13)
         row.addWidget(self.status_dot)
@@ -858,7 +862,7 @@ class MainWindow(QMainWindow):
         #   整行在 x100..117 之间一个墨点都没有），所以干脆关掉它，
         #   另摆一个 QLabel 写 ▾，位置和原版一致。
         self.status_combo.setObjectName("statusCombo")
-        self.status_combo.setFixedWidth(26)
+        self.status_combo.setFixedWidth(24)   # 1.10.14：26→24，省 2px 给昵称
         # ★ 下拉列表宽度必须**单独撑开**（§2.34 用户实测"所有状态选项都看不见"）：
         #   combo 本身只有 26px（只够"在线"两个字，▾ 是旁边独立标签），
         #   而 Qt 默认让 popup 跟控件同宽 → 列表里每一项文字全被省略成 "…"。
@@ -873,13 +877,23 @@ class MainWindow(QMainWindow):
 
         self.status_arrow = QLabel("▾")
         self.status_arrow.setObjectName("statusArrow")
-        self.status_arrow.setFixedWidth(7)
+        self.status_arrow.setFixedWidth(6)    # 1.10.14：7→6，省 1px 给昵称
         self.status_arrow.setToolTip(tr("我的在线状态"))
         row.addWidget(self.status_arrow)
 
         self.me_name = QLabel()
         self.me_name.setObjectName("meName")
-        self.me_name.setTextFormat(Qt.RichText)
+        # ★ 1.10.14（用户 2026-12-12，Linux 昵称显示不全）：原来用 RichText，
+        #   RichText 的 sizeHint 就是**整串文字的宽度**，面板窄到 205px 时
+        #   这一行放不下，Qt 只能把标签右边缘裁掉 —— 表现就是"昵称被切一半"。
+        #   改纯文本（颜色/字重由 QSS `QLabel#meName` 给）+ 允许压缩，
+        #   再按可用宽度做省略号，用户至少能看出"名字长被省略"。
+        self.me_name.setTextFormat(Qt.PlainText)
+        self.me_name.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.me_name.setMinimumWidth(0)
+        # 宽度是**布局算完才有**的：setText 那一刻 width() 还是 0，
+        # 所以监听它自己的 Resize 再做省略，而不是只在赋值时算一次。
+        self.me_name.installEventFilter(self)
         row.addWidget(self.me_name, 1)
 
         column.addLayout(row)
@@ -2512,6 +2526,28 @@ class MainWindow(QMainWindow):
         for ip, count in self._unread.items():
             self.peer_tree.set_unread(ip, count)
 
+    def _elide_me_name(self) -> None:
+        """按当前可用宽度给昵称加省略号（面板 205px 时昵称常常放不下）。"""
+        full = getattr(self, "_me_name_full", "")
+        if not full:
+            return
+        avail = self.me_name.width() - 2
+        if avail <= 0:
+            self.me_name.setText(full)      # 还没布局完，先按原文放，等 Resize 再收
+            return
+        fm = self.me_name.fontMetrics()
+        self.me_name.setText(fm.elidedText(full, Qt.ElideRight, avail))
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        """昵称标签宽度变化时重新省略（布局给出宽度之前算不出可用宽度）。"""
+        if obj is self.me_name and event.type() == QEvent.Resize:
+            self._elide_me_name()
+        return super().eventFilter(obj, event)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._elide_me_name()
+
     def _update_me_header(self) -> None:
         s = self.app.settings
         p = self.theme.palette
@@ -2523,10 +2559,8 @@ class MainWindow(QMainWindow):
         key = (name, p.text)
         if key != getattr(self, "_me_header_key", None):
             self._me_header_key = key
-            self.me_name.setText(
-                f'<span style="color:{p.text};font-weight:600">'
-                f"{html.escape(name)}</span>"
-            )
+            self._me_name_full = name
+            self._elide_me_name()
             self.avatar.set(name)
         # 签名栏是可编辑的 QLineEdit（原版就是直接改、回车即广播）。
         # 只在用户没动过它的时候才回填，否则「有人上线 -> 刷新列表 -> 回填签名」
@@ -4144,7 +4178,7 @@ class MainWindow(QMainWindow):
         ago = max(0.0, time.time() - peer.last_seen)
         self._toast(
             "诊断对方在线状态",
-            tr('{0}\nIP：{1}\u3000主机：{2}\n状态：{3}\u3000版本：{4}\n最后活跃：{5::.1f} 秒前（已重新广播上线包）').format(peer.display_name, peer.ip, peer.host or '—', peer.absence_label, peer.version or '未知', ago),
+            tr('{0}\nIP：{1}\u3000主机：{2}\n状态：{3}\u3000版本：{4}\n最后活跃：{5:.1f} 秒前（已重新广播上线包）').format(peer.display_name, peer.ip, peer.host or '—', peer.absence_label, peer.version or '未知', ago),
         )
 
     def _send_folder_to(self, ip: str) -> None:

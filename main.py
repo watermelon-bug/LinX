@@ -66,7 +66,7 @@ def setup_logging(verbose: bool, quiet: bool = False) -> str:
 
     logging.basicConfig(
         level=level,
-        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+        format="%(asctime)s %(levelname)-7s [%(process)d] %(name)s: %(message)s",
         handlers=handlers,
         force=True,
     )
@@ -458,6 +458,24 @@ def run_command(args: argparse.Namespace, command) -> int:
 # --------------------------------------------------------------------------
 
 
+def apply_quit_policy(qapp, tray_available: bool) -> bool:
+    """有托盘时，关掉最后一个窗口**不许**退出整个程序。
+
+    ★★ 1.10.13（用户 2026-12-12，Linux）：主界面贴顶收起 → 打开单聊 →
+    点单聊窗右上角关闭 → **整个软件退出了**。
+
+    根因：贴顶收起时主窗在非 Windows 平台上被设成 ``Qt.Tool``（为了不进任务栏），
+    而 Qt 的 ``quitOnLastWindowClosed`` **只统计普通窗口，不统计 Qt::Tool**。
+    于是"最后一个普通窗口"就是刚被关掉的聊天窗 → Qt 触发 lastWindowClosed →
+    整个应用退出。主窗明明还在（3px 边条）。
+
+    有托盘时由我们自己控制退出（菜单「退出」/ 主窗关闭确认），关窗一律不退出；
+    没有托盘时保持 Qt 默认行为（关最后一个窗口就退出），免得无路可退。
+    """
+    qapp.setQuitOnLastWindowClosed(not tray_available)
+    return not tray_available
+
+
 def run_gui(args: argparse.Namespace) -> int:
     from linx.ui import require_pyside
 
@@ -504,8 +522,10 @@ def run_gui(args: argparse.Namespace) -> int:
     window = MainWindow(app)
     window.aboutToQuit.connect(app.shutdown)
 
-    if not args.no_tray and not QSystemTrayIcon.isSystemTrayAvailable():
+    tray_available = (not args.no_tray) and QSystemTrayIcon.isSystemTrayAvailable()
+    if not tray_available:
         logging.getLogger("linx").warning("当前环境没有系统托盘，关闭窗口将直接退出")
+    apply_quit_policy(qapp, tray_available)
 
     show_immediately = not (args.minimized or app.settings.start_minimized)
     if show_immediately or window.tray is None:
@@ -515,6 +535,36 @@ def run_gui(args: argparse.Namespace) -> int:
 
     # 窗口已经建好（最小化启动也算就绪）→ 告诉旧实例"可以退了"
     write_restart_marker(args.restart_token)
+
+    # ★ 诊断（2026-12-11 重启"没窗口"排查）：把主窗的真实状态写一行。
+    #   之前只有"无 pid 的停止日志"，无法判断新实例究竟是没起来，
+    #   还是起来了但窗口处于隐藏/收起状态。
+    _geo = window.geometry()
+    logging.getLogger("linx").info(
+        "主窗状态 pid=%s visible=%s minimized=%s geometry=(%d,%d %dx%d) docked=%s",
+        os.getpid(), window.isVisible(), window.isMinimized(),
+        _geo.x(), _geo.y(), _geo.width(), _geo.height(),
+        bool(getattr(window, "_docked", False)),
+    )
+
+    # ★ 测试钩子（生产不设此变量 = 完全不生效）：
+    #   LINX_RESTART_AFTER=秒  → 启动后自动点一次「重启应用」。
+    #   WSL/CI 里用它把重启链路跑成可复现的用例，不必人工点菜单。
+    #   只在**首次启动**时生效：重启出来的子进程带 --restart-token，
+    #   不会再次触发，避免无限重启。
+    _auto_restart = os.environ.get("LINX_RESTART_AFTER", "").strip()
+    if _auto_restart and not args.restart_token:
+        try:
+            _delay = float(_auto_restart)
+        except ValueError:
+            _delay = 0.0
+        if _delay > 0:
+            from PySide6.QtCore import QTimer as _QTimer
+
+            _QTimer.singleShot(int(_delay * 1000), window.restart_app)
+            logging.getLogger("linx").info(
+                "测试钩子：%.1f 秒后自动执行「重启应用」", _delay
+            )
 
     if not started:
         QMessageBox.warning(
@@ -526,7 +576,13 @@ def run_gui(args: argparse.Namespace) -> int:
 
     # 保证退出时一定落盘
     qapp.aboutToQuit.connect(app.shutdown)
-    return qapp.exec()
+    code = qapp.exec()
+    # ★ 退出时留一行带 pid 的记录：重启时新旧实例写同一个日志文件，
+    #   没有 pid 根本分不清"是谁在退"（2026-12-11 排查踩过）。
+    logging.getLogger("linx").info(
+        "事件循环结束 pid=%s code=%s，准备退出", os.getpid(), code
+    )
+    return code
 
 
 # --------------------------------------------------------------------------
