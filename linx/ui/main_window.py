@@ -2659,16 +2659,19 @@ class MainWindow(QMainWindow):
     def _on_peer_online(self, peer: Peer) -> None:
         """★ 1.10.16（用户 2026-12-15）：好友上线**不再弹系统通知**。
 
-        只取消托盘/系统气泡「好友上线 · xxx 上线了」；**已打开的聊天窗里那行
+        取消托盘/系统气泡「好友上线 · xxx 上线了」；**已打开的聊天窗里那行
         蓝字系统提示「xxx 已上线」保留**（用户复核后要求保留聊天窗提示）。
-        下线（``_on_peer_offline``）的通知与蓝字都保持原样。
-        好友列表本身由 ``peersChanged`` 正常刷新，上线状态在列表里照常可见。
+        下线同理（见 ``_on_peer_offline``）：气泡也取消，聊天窗蓝字保留。
+        好友列表本身由 ``peersChanged`` 正常刷新，状态在列表里照常可见。
         """
         self._append_system_to_chat(peer.ip, tr('{0} 已上线').format(peer.display_name))
 
     def _on_peer_offline(self, peer: Peer) -> None:
-        if self.app.settings.notify_peer_offline:
-            self._toast("好友下线", tr('{0} 下线了').format(peer.display_name))
+        """★ 1.10.17（用户 2026-12-15）：好友下线**也不再弹系统气泡通知**。
+
+        与上线一致：托盘/系统气泡「好友下线 · xxx 下线了」取消；
+        已打开的聊天窗里那行蓝字「xxx 已下线」保留，标题照旧刷新。
+        """
         self._append_system_to_chat(peer.ip, tr('{0} 已下线').format(peer.display_name))
         win = self.chat_windows.get(peer.ip)
         if win is not None:

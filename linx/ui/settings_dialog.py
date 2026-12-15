@@ -890,8 +890,6 @@ class SettingsDialog(QDialog):
         page, form = self._form_page()
 
 
-        self.notify_peer_offline = QCheckBox(tr("不提示好友下线"))
-        form.addRow("", self.notify_peer_offline)
 
         self.use_auto_reply = QCheckBox(tr("启用自动回复"))
         form.addRow("", self.use_auto_reply)
@@ -1118,7 +1116,6 @@ class SettingsDialog(QDialog):
         self.subnet_error.setText("")
         self._sync_subnet_enabled()
 
-        self.notify_peer_offline.setChecked(not s.notify_peer_offline)
         self.use_auto_reply.setChecked(s.use_auto_reply)
         self.auto_reply_text.setText(s.auto_reply_text)
 
@@ -1231,7 +1228,6 @@ class SettingsDialog(QDialog):
             subnet_ip_list_enabled=self.subnet_ip_list_enabled.isChecked(),
             subnet_ip_list=subnet_ips,
             # 页面上的文案是「不提示」，配置里存的是「提示」—— 取反
-            notify_peer_offline=not self.notify_peer_offline.isChecked(),
             use_auto_reply=self.use_auto_reply.isChecked(),
             auto_reply_text=self.auto_reply_text.text().strip() or s.auto_reply_text,
         )

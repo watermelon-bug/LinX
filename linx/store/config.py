@@ -465,6 +465,7 @@ class Settings:
     notify_peer_online: bool = True
     """【已弃用 · 1.10.16】好友上线不再通知；字段保留只为兼容旧 settings.json。"""
     notify_peer_offline: bool = True
+    """【已弃用 · 1.10.17】好友下线不再弹气泡；字段保留只为兼容旧 settings.json。"""
     use_auto_reply: bool = False
     auto_reply_text: str = "我现在不在，稍后回复你。"
     show_peer_version: bool = False

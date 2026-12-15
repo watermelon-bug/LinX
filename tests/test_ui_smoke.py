@@ -1783,10 +1783,19 @@ class TestUISmoke(unittest.TestCase):
         self.assertNotEqual(after, before, "聊天窗应追加「已上线」蓝字系统提示")
         self.assertIn("张三 已上线", after)
 
+        # 下线：气泡同样取消，聊天窗蓝字保留
+        before_off = win.message_view.plain_text()
+        with patch.object(self.window, "_toast", lambda *a, **k: toast_calls.append((a, k)) or False):
+            self.window._on_peer_offline(SimpleNamespace(ip=ip, display_name="张三"))  # noqa: SLF001
+        self.assertEqual(toast_calls, [], "好友下线也不该再弹系统通知")
+        off_text = win.message_view.plain_text()
+        self.assertNotEqual(off_text, before_off, "聊天窗应追加「已下线」蓝字")
+        self.assertIn("张三 已下线", off_text)
+
         dlg = SettingsDialog(self.app, palette=self.window.theme.palette)
         try:
-            self.assertFalse(hasattr(dlg, "notify_peer_online"), "死复选框应已移除")
-            self.assertTrue(hasattr(dlg, "notify_peer_offline"), "下线提示的复选框应保留")
+            self.assertFalse(hasattr(dlg, "notify_peer_online"), "上线死复选框应已移除")
+            self.assertFalse(hasattr(dlg, "notify_peer_offline"), "下线死复选框也应移除")
         finally:
             dlg.close()
 
