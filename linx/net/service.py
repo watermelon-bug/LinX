@@ -826,6 +826,14 @@ class LinxService:
         :param quiet: True = 不写 UI 日志 —— 在线状态跟踪每分钟拿它当
             心跳（§2.28），刷屏的话日志面板就全是"广播上线"了。
         """
+        wire = self._entry_wire(absence)
+        # 广播用 GBK：受众里一定混着飞秋/老飞鸽，UTF-8 昵称在它们那边是乱码
+        n = self.transport.broadcast(wire)
+        if not quiet:
+            self.log(f"广播上线 → {n} 个目标")
+
+    def _entry_wire(self, absence: Optional[int] = None) -> bytes:
+        """构造一条 ``BR_ENTRY`` 上线报文（与 :meth:`entry` 广播的是同一份）。"""
         options = CAPABILITY_OPTIONS
         if absence is None:
             absence = self.absence
@@ -840,10 +848,15 @@ class LinxService:
             extra=extra,
             options=options,
         )
-        # 广播用 GBK：受众里一定混着飞秋/老飞鸽，UTF-8 昵称在它们那边是乱码
-        n = self.transport.broadcast(self._wire(p))
-        if not quiet:
-            self.log(f"广播上线 → {n} 个目标")
+        return self._wire(p)
+
+    def probe_host(self, host: str, port: Optional[int] = None) -> bool:
+        """向单个地址**单播**一条上线报文（"网段好友"探测用）。
+
+        与广播的区别：不惊动本网段其他人，只问指定的那台；对端若在线会回
+        ``ANSENTRY``，走正常收包路径进入好友表。
+        """
+        return bool(self.transport.send(self._entry_wire(), host, port))
 
     def exit_broadcast(self) -> None:
         """广播下线（``IPMSG_BR_EXIT``）。"""

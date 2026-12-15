@@ -38,6 +38,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Iterable, Optional
 
 from ..model import share_proto
+from ..net.subnet import SubnetScanConfig, SubnetScanner, format_range, parse_range
 from ..model import groups as groups_mod
 from ..model import share as share_io
 from ..model.message import (
@@ -287,6 +288,8 @@ class LinxEngine:
         self._ack_thread: Optional[threading.Thread] = None
         self._ack_stop = threading.Event()
         self._presence_thread: Optional[threading.Thread] = None
+        #: 网段好友探测扫描器（1.10.15；随 start() 启动、stop() 停止）
+        self._subnet_scanner: Optional[SubnetScanner] = None
         #: 对端共享目录的清单缓存 ``{ip: [条目]}``（§2.83）
         self._share_lists: dict[str, list] = {}
         #: ★ 1.8.41（§2.130）：内置 0x9A 凭证的轮换游标。四条真实密文各带一个
@@ -462,8 +465,6 @@ class LinxEngine:
 
         for target in self.settings.extra_targets:
             self.service.transport.add_target(target)
-        for subnet in self.settings.extra_subnets:
-            self.service.transport.add_target(subnet)
 
         # 两个服务共用一个端口号（IPMSG 惯例）。必须**成对**启动：
         # 若 file_server 起来了而 service 失败（典型场景就是端口被别的
@@ -491,6 +492,16 @@ class LinxEngine:
             target=self._presence_loop, name="linx-group-presence", daemon=True
         )
         self._presence_thread.start()
+        # ★ 1.10.15：「网段好友IP设置」—— 其他网段的地址走**单播探测**（按范围
+        #   展开、可分批），不再把整条范围串塞进广播目标列表。
+        if self._subnet_scanner is None:
+            self._subnet_scanner = SubnetScanner(
+                probe=self._probe_subnet,
+                get_config=self._subnet_scan_config,
+                log=self._log_subnet,
+            )
+        self._subnet_scanner.start()
+        self._subnet_scanner.trigger()
         self.callbacks.emit("log", f"引擎已启动（端口 {self._port}）")
 
     def _presence_loop(self) -> None:
@@ -521,6 +532,8 @@ class LinxEngine:
         if not self._running:
             return
         self._running = False
+        if self._subnet_scanner is not None:
+            self._subnet_scanner.stop()
         self._ack_stop.set()
         self._ack_thread = None
         self._presence_thread = None
@@ -551,6 +564,7 @@ class LinxEngine:
     def refresh(self, clear: bool = False) -> None:
         """刷新在线列表（飞秋的"刷新"/"清空用户列表刷新"）。"""
         self.service.refresh(clear=clear)
+        self.reload_subnets()
 
     def heartbeat(self) -> None:
         """在线状态跟踪的心跳：静默重广播一次上线（§2.28）。
@@ -561,6 +575,8 @@ class LinxEngine:
         ``last_seen`` 续上，安安静静挂着的原版不会再被误判离线。
         """
         self.service.entry(quiet=True)
+        # 心跳也是"刷新"的一种：顺带把其他网段的地址探测一遍
+        self.reload_subnets()
 
     def set_absence(self, absence: int, signature: Optional[str] = None) -> None:
         """切换用户状态，并持久化。
@@ -577,11 +593,64 @@ class LinxEngine:
         if signature is not None:
             self.settings.signature = signature
 
-    def add_subnet(self, address: str) -> None:
-        """增加其他网段好友。"""
-        self.service.add_subnet(address)
-        if address not in self.settings.extra_subnets:
-            self.settings.extra_subnets.append(address)
+    def add_subnet(self, address: str) -> str:
+        """增加其他网段好友（单个 IP 或 ``起-止`` 范围）。返回规范化后的写法。
+
+        非法输入抛 ``ValueError``（界面自己先校验，这里是最后一道闸）。
+        """
+        parsed = parse_range(address)
+        if parsed is None:
+            raise ValueError(f"不是合法的 IP 或 IP 范围：{address!r}")
+        text = format_range(*parsed)
+        if text not in self.settings.extra_subnets:
+            self.settings.extra_subnets.append(text)
+        self.reload_subnets()
+        return text
+
+    def remove_subnet(self, address: str) -> bool:
+        """移除一个网段条目；返回是否真的移除了。"""
+        parsed = parse_range(address)
+        text = format_range(*parsed) if parsed is not None else (address or "").strip()
+        try:
+            self.settings.extra_subnets.remove(text)
+        except ValueError:
+            return False
+        self.reload_subnets()
+        return True
+
+    # ---- 网段探测（1.10.15）------------------------------------------
+
+    def _subnet_scan_config(self) -> SubnetScanConfig:
+        s = self.settings
+        return SubnetScanConfig(
+            ranges=list(getattr(s, "extra_subnets", None) or []),
+            ip_list=list(getattr(s, "subnet_ip_list", None) or []),
+            use_ip_list=bool(getattr(s, "subnet_ip_list_enabled", False)),
+            batch_enabled=bool(getattr(s, "subnet_batch_enabled", False)),
+            batch_size=int(getattr(s, "subnet_batch_size", 255) or 255),
+            batch_interval=float(getattr(s, "subnet_batch_interval", 3.0) or 0.0),
+        )
+
+    def _probe_subnet(self, host: str, port: Optional[int]) -> bool:
+        if not self._running:
+            return False
+        return self.service.probe_host(host, port)
+
+    def _log_subnet(self, text: str) -> None:
+        self.callbacks.emit("log", text)
+
+    def reload_subnets(self) -> None:
+        """网段好友配置变了（或到刷新时刻）：尽快跑一轮探测。"""
+        scanner = self._subnet_scanner
+        if scanner is not None and self._running:
+            scanner.trigger()
+
+    def subnet_stats(self) -> dict:
+        """当前扫描器的统计（诊断/自动化测试用）。"""
+        scanner = self._subnet_scanner
+        if scanner is None:
+            return {"cycles": 0, "sent": 0, "targets": 0, "batches": 0, "truncated": False}
+        return scanner.stats()
 
     def send_to_tray_notice(self, text: str) -> None:
         """把一条系统提示写进引擎日志（UI 可显示在状态栏）。"""

@@ -1681,6 +1681,115 @@ class TestUISmoke(unittest.TestCase):
         self.assertGreater(win.toolbar.y(), win.title_bar.y())
         win.close()
 
+    def test_subnet_page_full_roundtrip(self) -> None:
+        """★★ 1.10.15：网段好友IP设置页——范围列表/分批参数/指定 IP 列表往返生效。
+
+        用户 2026-12-15 反馈原页面「似乎没完全实现」：当时只有一个地址列表。
+        现在照原版补齐：从/到 → 添加/移除/清空/导入/导出、分批开关+每批数量+间隔、
+        指定 IP 列表开关（ip:port 也接受）。本用例在真实对话框上把整条链路点一遍。
+        """
+        import tempfile as _tf
+
+        from linx.ui.settings_dialog import SettingsDialog
+
+        dlg = SettingsDialog(self.app, palette=self.window.theme.palette)
+        try:
+            dlg.nav.setCurrentRow(8)
+            # 合法范围：起-止 → 一条范围条目
+            dlg.subnet_from.setText("192.168.2.1")
+            dlg.subnet_to.setText("192.168.2.3")
+            dlg._add_subnet_range()  # noqa: SLF001
+            self.assertEqual(dlg.extra_subnets.item(0).text(), "192.168.2.1-192.168.2.3")
+            self.assertEqual(dlg.subnet_error.text(), "")
+            # 同一范围重复添加不生成重复项
+            dlg._add_subnet_range()  # noqa: SLF001
+            self.assertEqual(dlg.extra_subnets.count(), 1)
+            # 单个 IP 也能加
+            dlg.subnet_from.setText("192.168.2.9")
+            dlg.subnet_to.setText("192.168.2.9")
+            dlg._add_subnet_range()  # noqa: SLF001
+            self.assertEqual(dlg.extra_subnets.count(), 2)
+            self.assertEqual(dlg.extra_subnets.item(1).text(), "192.168.2.9")
+
+            # 非法：不合法地址 / 倒序 → 红字提示且不进列表
+            dlg.subnet_from.setText("999.1.1.1")
+            dlg.subnet_to.setText("999.1.1.9")
+            dlg._add_subnet_range()  # noqa: SLF001
+            self.assertTrue(dlg.subnet_error.text())
+            self.assertEqual(dlg.extra_subnets.count(), 2)
+            dlg.subnet_from.setText("192.168.2.9")
+            dlg.subnet_to.setText("192.168.2.1")
+            dlg._add_subnet_range()  # noqa: SLF001
+            self.assertTrue(dlg.subnet_error.text())
+            dlg.subnet_from.setText("192.168.2.1")
+            dlg.subnet_to.setText("192.168.2.3")
+
+            # 指定 IP 列表：可以带端口
+            dlg.subnet_ip_list_enabled.setChecked(True)
+            dlg.subnet_ip_list.addItem("10.0.0.9")
+            dlg.subnet_ip_list.addItem("10.0.0.9:2427")
+
+            # 导出 → 清空 → 导入 回到原样
+            out_path = os.path.join(self.tmp.name, "subnets.txt")
+            with patch("linx.ui.settings_dialog.QFileDialog.getSaveFileName",
+                       return_value=(out_path, "Text (*.txt)")):
+                dlg._export_subnets()  # noqa: SLF001
+            self.assertTrue(os.path.exists(out_path))
+            dlg._clear_subnets()  # noqa: SLF001
+            self.assertEqual(dlg.extra_subnets.count(), 0)
+            with patch("linx.ui.settings_dialog.QFileDialog.getOpenFileName",
+                       return_value=(out_path, "Text (*.txt)")):
+                dlg._import_subnets()  # noqa: SLF001
+            self.assertEqual(dlg.extra_subnets.count(), 2)
+
+            dlg.subnet_batch_enabled.setChecked(True)
+            dlg.subnet_batch_size.setValue(64)
+            dlg.subnet_batch_interval.setValue(1.5)
+            dlg._apply()  # noqa: SLF001
+        finally:
+            dlg.close()
+
+        s = self.app.settings
+        self.assertEqual(
+            s.extra_subnets, ["192.168.2.1-192.168.2.3", "192.168.2.9"]
+        )
+        self.assertTrue(s.subnet_batch_enabled)
+        self.assertEqual(int(s.subnet_batch_size), 64)
+        self.assertAlmostEqual(float(s.subnet_batch_interval), 1.5, places=3)
+        self.assertTrue(s.subnet_ip_list_enabled)
+        self.assertEqual(s.subnet_ip_list, ["10.0.0.9", "10.0.0.9:2427"])
+        _ = _tf
+
+    def test_peer_online_has_no_notification(self) -> None:
+        """★ 1.10.16（用户 2026-12-15）：好友上线不再弹系统通知，聊天窗蓝字保留。
+
+        取消的是托盘/系统气泡「好友上线 · xxx 上线了」；已打开的聊天窗里
+        「xxx 已上线」蓝字系统提示**要保留**（用户复核后确认）。
+        设置页同步去掉「不提示好友上线」这个已无意义的复选框（下线提示的保留）。
+        """
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from linx.ui.settings_dialog import SettingsDialog
+
+        ip = "192.0.2.88"
+        win = self.window.open_chat(ip, focus=False, show=False)  # noqa: SLF001
+        before = win.message_view.plain_text()
+        toast_calls = []
+        with patch.object(self.window, "_toast", lambda *a, **k: toast_calls.append((a, k)) or False):
+            self.window._on_peer_online(SimpleNamespace(ip=ip, display_name="张三"))  # noqa: SLF001
+        self.assertEqual(toast_calls, [], "好友上线不该再弹系统通知")
+        after = win.message_view.plain_text()
+        self.assertNotEqual(after, before, "聊天窗应追加「已上线」蓝字系统提示")
+        self.assertIn("张三 已上线", after)
+
+        dlg = SettingsDialog(self.app, palette=self.window.theme.palette)
+        try:
+            self.assertFalse(hasattr(dlg, "notify_peer_online"), "死复选框应已移除")
+            self.assertTrue(hasattr(dlg, "notify_peer_offline"), "下线提示的复选框应保留")
+        finally:
+            dlg.close()
+
     def test_settings_dialog_uses_twelve_item_icon_nav(self) -> None:
         """设置窗是**左侧 12 项图标竖排导航 + 右侧页面**，不是标签页（§2.16）。
 

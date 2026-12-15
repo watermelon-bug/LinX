@@ -383,7 +383,21 @@ class Settings:
     port: int = 2425
     extra_targets: list[str] = field(default_factory=list)
     extra_subnets: list[str] = field(default_factory=list)
-    """其他网段好友（"增加其他网段好友"）"""
+    """其他网段好友（"网段好友IP设置"里的 IP 范围列表）。
+
+    ★ 1.10.15：从"随便一个地址串"升级为**范围条目**：``192.168.2.7``（单 IP）
+    或 ``192.168.2.1-192.168.2.254``（起-止），解析见 :mod:`linx.net.subnet`。
+    """
+    subnet_batch_enabled: bool = False
+    """刷新时，分批次增加其它网段好友（原版同名复选框）。"""
+    subnet_batch_size: int = 255
+    """分批时每批发送的 IP 数（原版默认 255）。"""
+    subnet_batch_interval: float = 3.0
+    """分批时每两批之间的间隔秒数（原版默认 3）。"""
+    subnet_ip_list_enabled: bool = False
+    """刷新时从下面指定的 IP 列表中获取好友（原版同名复选框）。"""
+    subnet_ip_list: list[str] = field(default_factory=list)
+    """指定的 IP 列表：``ip`` 或 ``ip:port``。"""
     enable_multicast: bool = False
     bind_ip: str = ""
     """指定用哪块网卡（原版「网络设置 → 指定 IP 地址」）。
@@ -449,6 +463,7 @@ class Settings:
     """在线/离线/隐身/消息自定义图标路径（复写版用自绘图标，暂不生效，仅存配置）"""
     show_input_state: bool = True
     notify_peer_online: bool = True
+    """【已弃用 · 1.10.16】好友上线不再通知；字段保留只为兼容旧 settings.json。"""
     notify_peer_offline: bool = True
     use_auto_reply: bool = False
     auto_reply_text: str = "我现在不在，稍后回复你。"

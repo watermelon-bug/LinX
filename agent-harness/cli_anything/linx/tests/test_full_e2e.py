@@ -152,3 +152,102 @@ def test_tray_double_click_restores_docked_main(daemon):
     assert state["docked"] is False, "双击托盘应展开主界面"
     assert state["height"] > 3
 
+
+
+def test_subnet_settings_expand_and_persist(daemon):
+    """★ 1.10.15：网段好友IP设置——范围展开、指定 IP 列表、落盘、非法输入报错。"""
+    data = _json(
+        "subnet",
+        "--set-ranges", "127.0.0.1-127.0.0.2,10.9.9.9",
+        "--ip-list", "127.0.0.1:24299",
+        "--ip-list-enabled",
+        "--no-batch",
+    )
+    assert data["ranges"] == ["127.0.0.1-127.0.0.2", "10.9.9.9"], data
+    assert data["ip_list"] == ["127.0.0.1:24299"]
+    assert data["expanded"] == 4, data            # 2 + 1 + 1
+    assert data["ip_list_enabled"] is True
+
+    again = _json("subnet")
+    assert again["ranges"] == ["127.0.0.1-127.0.0.2", "10.9.9.9"]
+    assert again["ip_list"] == ["127.0.0.1:24299"]
+
+    added = _json("subnet", "--add-range", "172.16.0.5")
+    assert "172.16.0.5" in added["ranges"]
+    removed = _json("subnet", "--remove-range", "172.16.0.5")
+    assert "172.16.0.5" not in removed["ranges"]
+
+    bad = _run("subnet", "--add-range", "not-an-ip")
+    assert bad.returncode != 0
+    assert "合法的 IP" in (bad.stderr + bad.stdout)
+
+
+def test_subnet_refresh_sends_unicast_probes(daemon):
+    """★ 1.10.15：刷新时真的把上线报文**单播**到网段/IP 列表里的地址。
+
+    在 127.0.0.1 上开一个 UDP 监听当"其他网段的某个人"，配进指定 IP 列表（带端口），
+    触发刷新 → 监听口应收到 IPMSG 的 BR_ENTRY（命令低字节 1）。
+    """
+    import socket
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.settimeout(0.3)
+    try:
+        before = _json("subnet")["stats"]["cycles"]
+        data = _json(
+            "subnet",
+            "--set-ranges", "127.0.0.2-127.0.0.3",
+            "--ip-list", f"127.0.0.1:{port}",
+            "--ip-list-enabled",
+            "--no-batch",
+            "--refresh",
+            "--wait", "0.6",
+        )
+        assert data["expanded"] == 3, data
+        stats = data["stats"]
+        assert stats["cycles"] > before, stats
+        assert stats["last_targets"] == 3, stats
+        assert stats["last_batches"] == 1, stats     # 关分批 → 一次发完
+        assert stats["last_sent"] == 3, stats
+
+        packets = []
+        while not packets:
+            try:
+                buf, _addr = sock.recvfrom(65535)
+            except socket.timeout:
+                break
+            packets.append(buf)
+        assert packets, "刷新后没有收到任何网段探测包"
+        first = packets[0]
+        # 报文形如 ``1_lbt6_0#...#9:<msgno>:<name>:<host>:<cmd>:...``，cmd 低字节 1 = BR_ENTRY
+        assert first.startswith(b"1_lbt6_0#"), first[:80]
+        fields = first.split(b"\x00", 1)[0].split(b":")
+        assert len(fields) >= 5, first[:120]
+        command = int(fields[4])
+        assert command & 0xFF == 1, f"cmd={command} 不是 BR_ENTRY"
+    finally:
+        sock.close()
+
+
+def test_subnet_batching_interval(daemon):
+    """★ 1.10.15：开启「分批次」后，每批 N 个、按间隔发（5 个地址/每批 2 个 = 3 批）。"""
+    data = _json(
+        "subnet",
+        "--set-ranges", "127.0.0.1-127.0.0.5",
+        "--ip-list", "",
+        "--ip-list-disabled",
+        "--batch", "--batch-size", "2", "--interval", "0.4",
+        "--refresh",
+        "--wait", "1.6",
+    )
+    assert data["batch_enabled"] is True
+    assert data["batch_size"] == 2
+    assert data["expanded"] == 5
+    stats = data["stats"]
+    assert stats["last_targets"] == 5, stats
+    assert stats["last_batches"] == 3, stats        # 5 个 / 每批 2 个 = 3 批
+    assert stats["last_sent"] == 5, stats
+    # 两段 0.4s 间隔 → 整轮明显超过一次发完（给 0.5s 余量防止调度抖动误判）
+    assert stats["last_ms"] >= 500, stats

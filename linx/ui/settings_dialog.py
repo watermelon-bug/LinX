@@ -44,6 +44,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
+    QDoubleSpinBox,
     QFileDialog,
     QFontComboBox,
     QFormLayout,
@@ -780,22 +781,107 @@ class SettingsDialog(QDialog):
     # ---- 9. 网段好友IP设置 ----
 
     def _page_subnet(self) -> QWidget:
+        """网段好友IP设置（1.10.15 补全，照原版页面的各项）。
+
+        - 从/到 → 「添加>>」追加一个 IP 范围到列表（单个 IP 也行）
+        - 列表可「移除<<」「清空」「导出…」「导入…」
+        - 「刷新时，分批次增加其它网段好友」+ 每批 IP 数 / 间隔秒数
+        - 「刷新时从下面指定的IP列表中获取好友」+ 独立 IP 列表（可写 ip:port）
+        """
         page, form = self._form_page()
 
+        # ---- IP 范围输入行 ----
+        range_row = QHBoxLayout()
+        range_row.setContentsMargins(0, 0, 0, 0)
+        range_row.setSpacing(6)
+        self.subnet_from = QLineEdit("0.0.0.0")
+        self.subnet_to = QLineEdit("0.0.0.0")
+        for edit in (self.subnet_from, self.subnet_to):
+            edit.setFixedWidth(120)
+            edit.setMaxLength(15)
+            edit.setAlignment(Qt.AlignCenter)
+        range_row.addWidget(QLabel(tr("从")))
+        range_row.addWidget(self.subnet_from)
+        range_row.addSpacing(8)
+        range_row.addWidget(QLabel(tr("到")))
+        range_row.addWidget(self.subnet_to)
+        range_row.addStretch(1)
+        form.addRow(tr("其他网段 IP 范围："), range_row)
+
+        # ---- 范围列表 + 操作按钮 ----
         self.extra_subnets = QListWidget()
         self.extra_subnets.setObjectName("settingsList")
-        self.extra_subnets.setMaximumHeight(150)
-        form.addRow(tr("其他网段好友："), _with_buttons(
-            self.extra_subnets,
-            (tr("添加地址…"), self._add_subnet),
-            (tr("移除选中"), self._remove_subnet),
-        ))
+        self.extra_subnets.setMaximumHeight(130)
+        form.addRow(
+            tr("其他网段好友："),
+            _with_buttons(
+                self.extra_subnets,
+                (tr("添加>>"), self._add_subnet_range),
+                (tr("移除<<"), self._remove_subnet_range),
+                (tr("清空"), self._clear_subnets),
+                (tr("导出…"), self._export_subnets),
+                (tr("导入…"), self._import_subnets),
+            ),
+        )
+
+        # ---- 分批刷新 ----
+        self.subnet_batch_enabled = QCheckBox(tr("刷新时，分批次增加其它网段好友"))
+        self.subnet_batch_enabled.toggled.connect(self._sync_subnet_enabled)
+        form.addRow("", self.subnet_batch_enabled)
+
+        batch_row = QHBoxLayout()
+        batch_row.setContentsMargins(0, 0, 0, 0)
+        batch_row.setSpacing(6)
+        self.subnet_batch_size = QSpinBox()
+        self.subnet_batch_size.setRange(1, 65535)
+        self.subnet_batch_size.setValue(255)
+        self.subnet_batch_size.setFixedWidth(84)
+        self.subnet_batch_interval = QDoubleSpinBox()
+        self.subnet_batch_interval.setRange(0.1, 3600.0)
+        self.subnet_batch_interval.setDecimals(1)
+        self.subnet_batch_interval.setSingleStep(0.5)
+        self.subnet_batch_interval.setValue(3.0)
+        self.subnet_batch_interval.setSuffix(tr(" 秒"))
+        self.subnet_batch_interval.setFixedWidth(90)
+        batch_row.addWidget(QLabel(tr("每次发送的IP数")))
+        batch_row.addWidget(self.subnet_batch_size)
+        batch_row.addSpacing(14)
+        batch_row.addWidget(QLabel(tr("每次发送间隔时间")))
+        batch_row.addWidget(self.subnet_batch_interval)
+        batch_row.addStretch(1)
+        form.addRow("", batch_row)
+
+        # ---- 指定 IP 列表 ----
+        self.subnet_ip_list_enabled = QCheckBox(tr("刷新时从下面指定的IP列表中获取好友"))
+        self.subnet_ip_list_enabled.toggled.connect(self._sync_subnet_enabled)
+        form.addRow("", self.subnet_ip_list_enabled)
+
+        self.subnet_ip_list = QListWidget()
+        self.subnet_ip_list.setObjectName("settingsList")
+        self.subnet_ip_list.setMaximumHeight(110)
+        form.addRow(
+            tr("指定 IP 列表："),
+            _with_buttons(
+                self.subnet_ip_list,
+                (tr("添加…"), self._add_subnet_ip),
+                (tr("删除选中"), self._remove_subnet_ip),
+            ),
+        )
+
+        # 错误提示：红字贴在页底（不用弹窗，符合用户偏好）
+        self.subnet_error = QLabel("")
+        self.subnet_error.setStyleSheet("color: #c0392b;")
+        self.subnet_error.setWordWrap(True)
+        form.addRow("", self.subnet_error)
+
         form.addRow("", _hint(
-            tr("UDP 广播出不了路由器，跨网段时收不到对方的上线包。把**对方 IP**"
-            "（或对方所在的网段地址）填在这里，复写版会直接往这些地址单播一份"
-            "上线广播。对应原版「增加其他网段好友」。")
+            tr("跨网段时 UDP 广播过不了路由器：把对方的 IP 或整段（192.168.2.1-192.168.2.254）"
+               "填在这里，复写版刷新好友时会直接单播上线报文去问。"
+               "范围很大时请勾选分批，避免一次把几百上千个包同时甩出去。"
+               "指定 IP 列表里的条目可以写 ip:端口。")
         ))
 
+        self._sync_subnet_enabled()
         return _scrollable(page)
 
     # ---- 10. 屏蔽垃圾信息设置 ----
@@ -803,8 +889,6 @@ class SettingsDialog(QDialog):
     def _page_spam(self) -> QWidget:
         page, form = self._form_page()
 
-        self.notify_peer_online = QCheckBox(tr("不提示好友上线"))
-        form.addRow("", self.notify_peer_online)
 
         self.notify_peer_offline = QCheckBox(tr("不提示好友下线"))
         form.addRow("", self.notify_peer_offline)
@@ -1018,10 +1102,22 @@ class SettingsDialog(QDialog):
         self.compact_profile.setChecked(s.compact_profile)
 
         self.extra_subnets.clear()
-        for item in s.extra_subnets:
+        for item in getattr(s, "extra_subnets", []) or []:
             self.extra_subnets.addItem(item)
+        self.subnet_from.setText("0.0.0.0")
+        self.subnet_to.setText("0.0.0.0")
+        self.subnet_batch_enabled.setChecked(bool(getattr(s, "subnet_batch_enabled", False)))
+        self.subnet_batch_size.setValue(int(getattr(s, "subnet_batch_size", 255) or 255))
+        self.subnet_batch_interval.setValue(
+            float(getattr(s, "subnet_batch_interval", 3.0) or 3.0)
+        )
+        self.subnet_ip_list_enabled.setChecked(bool(getattr(s, "subnet_ip_list_enabled", False)))
+        self.subnet_ip_list.clear()
+        for item in getattr(s, "subnet_ip_list", []) or []:
+            self.subnet_ip_list.addItem(item)
+        self.subnet_error.setText("")
+        self._sync_subnet_enabled()
 
-        self.notify_peer_online.setChecked(not s.notify_peer_online)
         self.notify_peer_offline.setChecked(not s.notify_peer_offline)
         self.use_auto_reply.setChecked(s.use_auto_reply)
         self.auto_reply_text.setText(s.auto_reply_text)
@@ -1049,9 +1145,24 @@ class SettingsDialog(QDialog):
         new_name = self.user_name.text().strip()
         name_changed = new_name != s.user_name
 
-        subnets = [
-            self.extra_subnets.item(i).text() for i in range(self.extra_subnets.count())
-        ]
+        from ..net.subnet import format_range, parse_range, parse_target
+
+        subnets = []
+        for i in range(self.extra_subnets.count()):
+            parsed = parse_range(self.extra_subnets.item(i).text())
+            if parsed is not None:
+                text = format_range(*parsed)
+                if text not in subnets:
+                    subnets.append(text)
+        subnet_ips = []
+        for i in range(self.subnet_ip_list.count()):
+            parsed_t = parse_target(self.subnet_ip_list.item(i).text())
+            if parsed_t is None:
+                continue
+            host, port = parsed_t
+            entry = f"{host}:{port}" if port else host
+            if entry not in subnet_ips:
+                subnet_ips.append(entry)
 
         self.app.update_settings(
             group=self.group_name.text().strip() or "我的好友",
@@ -1114,8 +1225,12 @@ class SettingsDialog(QDialog):
             opacity=self.opacity.value() / 100.0,
             compact_profile=self.compact_profile.isChecked(),
             extra_subnets=subnets,
+            subnet_batch_enabled=self.subnet_batch_enabled.isChecked(),
+            subnet_batch_size=int(self.subnet_batch_size.value()),
+            subnet_batch_interval=float(self.subnet_batch_interval.value()),
+            subnet_ip_list_enabled=self.subnet_ip_list_enabled.isChecked(),
+            subnet_ip_list=subnet_ips,
             # 页面上的文案是「不提示」，配置里存的是「提示」—— 取反
-            notify_peer_online=not self.notify_peer_online.isChecked(),
             notify_peer_offline=not self.notify_peer_offline.isChecked(),
             use_auto_reply=self.use_auto_reply.isChecked(),
             auto_reply_text=self.auto_reply_text.text().strip() or s.auto_reply_text,
@@ -1145,18 +1260,126 @@ class SettingsDialog(QDialog):
                 return True
         return False
 
-    def _add_subnet(self) -> None:
-        from PySide6.QtWidgets import QInputDialog
+    # ---- 网段好友IP设置：按钮动作（1.10.15） ----
 
-        text, ok = QInputDialog.getText(
-            self, tr("添加网段地址"), tr("对方 IP 或网段（如 192.168.2.10）：")
-        )
-        if ok and text.strip():
-            self.extra_subnets.addItem(text.strip())
+    def _subnet_err(self, text: str) -> None:
+        """页底红字提示（空串清掉）。"""
+        self.subnet_error.setText(text)
 
-    def _remove_subnet(self) -> None:
+    def _sync_subnet_enabled(self, *_args) -> None:
+        batch_on = bool(getattr(self, "subnet_batch_enabled", None) and self.subnet_batch_enabled.isChecked())
+        for w in ("subnet_batch_size", "subnet_batch_interval"):
+            widget = getattr(self, w, None)
+            if widget is not None:
+                widget.setEnabled(batch_on)
+        ip_on = bool(getattr(self, "subnet_ip_list_enabled", None) and self.subnet_ip_list_enabled.isChecked())
+        widget = getattr(self, "subnet_ip_list", None)
+        if widget is not None:
+            widget.setEnabled(ip_on)
+
+    def _add_subnet_range(self) -> None:
+        from ..net.subnet import format_range, parse_ipv4
+
+        start = parse_ipv4(self.subnet_from.text())
+        end = parse_ipv4(self.subnet_to.text())
+        if start is None or end is None:
+            self._subnet_err(tr("IP 格式不对：请填 0~255 的四段地址，如 192.168.2.10"))
+            return
+        if start > end:
+            self._subnet_err(tr("起始 IP 不能大于结束 IP"))
+            return
+        count = end - start + 1
+        from ..net.subnet import MAX_ADDRESSES
+
+        if count > MAX_ADDRESSES:
+            self._subnet_err(tr('范围太大：一次刷新最多 {0} 个地址').format(MAX_ADDRESSES))
+            return
+        text = format_range(start, end)
+        existing = [self.extra_subnets.item(i).text() for i in range(self.extra_subnets.count())]
+        if text not in existing:
+            self.extra_subnets.addItem(text)
+        self._subnet_err("")
+
+    def _remove_subnet_range(self) -> None:
         for item in self.extra_subnets.selectedItems():
             self.extra_subnets.takeItem(self.extra_subnets.row(item))
+        self._subnet_err("")
+
+    def _clear_subnets(self) -> None:
+        self.extra_subnets.clear()
+        self._subnet_err("")
+
+    def _export_subnets(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(
+            self, tr("导出网段列表"), "linx-subnets.txt", "Text (*.txt)"
+        )
+        if not path:
+            return
+        lines = [self.extra_subnets.item(i).text() for i in range(self.extra_subnets.count())]
+        try:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("\n".join(lines) + ("\n" if lines else ""))
+        except OSError as exc:
+            self._subnet_err(tr('导出失败：{0}').format(exc))
+            return
+        self._subnet_err("")
+
+    def _import_subnets(self) -> None:
+        from ..net.subnet import format_range, parse_range
+
+        path, _ = QFileDialog.getOpenFileName(
+            self, tr("导入网段列表"), "", "Text (*.txt);;All Files (*)"
+        )
+        if not path:
+            return
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                raw_lines = fh.read().splitlines()
+        except OSError as exc:
+            self._subnet_err(tr('导入失败：{0}').format(exc))
+            return
+        existing = {self.extra_subnets.item(i).text() for i in range(self.extra_subnets.count())}
+        added = skipped = 0
+        for line in raw_lines:
+            parsed = parse_range(line)
+            if parsed is None:
+                if line.strip():
+                    skipped += 1
+                continue
+            text = format_range(*parsed)
+            if text not in existing:
+                existing.add(text)
+                self.extra_subnets.addItem(text)
+                added += 1
+        self._subnet_err(
+            tr('已导入 {0} 条，跳过 {1} 条无效行').format(added, skipped) if skipped else ""
+        )
+
+    def _add_subnet_ip(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+
+        from ..net.subnet import parse_target
+
+        text, ok = QInputDialog.getText(
+            self, tr("添加指定 IP"), tr("IP 地址（可带端口，如 192.168.2.10:2425）：")
+        )
+        if not (ok and text.strip()):
+            return
+        parsed = parse_target(text.strip())
+        if parsed is None:
+            self._subnet_err(tr('不是合法的 IP（可带端口）：{0}').format(text.strip()))
+            return
+        host, port = parsed
+        entry = f"{host}:{port}" if port else host
+        existing = [self.subnet_ip_list.item(i).text() for i in range(self.subnet_ip_list.count())]
+        if entry not in existing:
+            self.subnet_ip_list.addItem(entry)
+        self._subnet_err("")
+
+    def _remove_subnet_ip(self) -> None:
+        for item in self.subnet_ip_list.selectedItems():
+            self.subnet_ip_list.takeItem(self.subnet_ip_list.row(item))
+        self._subnet_err("")
 
     def _pick_download_dir(self) -> None:
         chosen = QFileDialog.getExistingDirectory(

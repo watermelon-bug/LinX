@@ -318,6 +318,43 @@ def tray_double() -> None:
                f"收起={data['docked']} 闪烁={data['alerts'] or '（无）'}")
 
 
+@cli.command("subnet")
+@click.option("--add-range", multiple=True, help="追加 IP 或范围（如 192.168.2.1-192.168.2.254）")
+@click.option("--remove-range", multiple=True, help="移除网段条目")
+@click.option("--set-ranges", default=None, help="逗号分隔，整体替换网段列表")
+@click.option("--ip-list", default=None, help="逗号分隔，整体替换指定 IP 列表")
+@click.option("--batch/--no-batch", "batch_enabled", default=None, help="分批刷新开关")
+@click.option("--batch-size", type=int, default=None, help="每批 IP 数")
+@click.option("--interval", "batch_interval", type=float, default=None, help="批间隔秒数")
+@click.option("--ip-list-enabled/--ip-list-disabled", default=None)
+@click.option("--refresh", is_flag=True, help="立刻触发一次刷新/探测")
+@click.option("--wait", type=float, default=0.0, help="返回前等待秒数（等扫描完成）")
+def subnet(add_range, remove_range, set_ranges, ip_list, batch_enabled, batch_size,
+           batch_interval, ip_list_enabled, refresh, wait) -> None:
+    """网段好友IP设置：范围列表/指定 IP 列表/分批参数，并查看展开数量与扫描统计。"""
+    args = {"add_range": list(add_range), "remove_range": list(remove_range),
+            "refresh": bool(refresh), "wait": float(wait)}
+    if set_ranges is not None:
+        args["set_ranges"] = [x.strip() for x in set_ranges.split(",") if x.strip()]
+    if ip_list is not None:
+        args["ip_list"] = [x.strip() for x in ip_list.split(",") if x.strip()]
+    if batch_enabled is not None:
+        args["batch_enabled"] = bool(batch_enabled)
+    if batch_size is not None:
+        args["batch_size"] = int(batch_size)
+    if batch_interval is not None:
+        args["batch_interval"] = float(batch_interval)
+    if ip_list_enabled is not None:
+        args["ip_list_enabled"] = bool(ip_list_enabled)
+    data = _call("subnet", **args)
+    _out(
+        data,
+        f"网段 {len(data['ranges'])} 条 / IP 列表 {len(data['ip_list'])} 条 → 展开 {data['expanded']} 个地址"
+        f"；分批={data['batch_enabled']}({data['batch_size']}/批, {data['batch_interval']}s)"
+        f"；IP列表开关={data['ip_list_enabled']}；扫描统计={data['stats']}",
+    )
+
+
 @cli.command("alerts")
 @click.option("--clear", is_flag=True, help="读取后清空")
 def alerts(clear: bool) -> None:

@@ -16,7 +16,7 @@ A **LAN instant-messaging client** written in pure Python + PySide6, **speaking 
 - **Files**: send and receive files / folders (resume, rate limiting, auto-accept rules)
 - **Groups**: create, invite, group messages, group-shared files, leave
 - **Sharing**: expose a directory of yours for others on the subnet to browse and download
-- **Contacts**: automatic discovery (broadcast/multicast), grouping, aliases, personal signature, away states
+- **Contacts**: automatic discovery (broadcast/multicast); other-subnet friend IP settings (IP ranges / specific IP list, optional batching with interval on refresh), grouping, aliases, personal signature, away states
 - **Interface**: multiple skins, fonts, tray residency, auto-hide docked to the top edge, global screenshot hotkey
 - **Platforms**: Windows 10/11, Linux (x86-64 / ARM64)
 

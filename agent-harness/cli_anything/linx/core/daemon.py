@@ -373,6 +373,60 @@ class Daemon:
                              if self.qt.activeWindow() else ""),
         }
 
+    def _cmd_subnet(
+        self,
+        add_range=None,
+        remove_range=None,
+        set_ranges=None,
+        ip_list=None,
+        batch_enabled=None,
+        batch_size=None,
+        batch_interval=None,
+        ip_list_enabled=None,
+        refresh: bool = False,
+        wait: float = 0.0,
+    ) -> dict:
+        """网段好友IP设置：读写配置 + 返回展开数量与扫描统计（1.10.15）。"""
+        from linx.net.subnet import build_targets
+
+        app = self.app
+        s = app.settings
+        if set_ranges is not None:
+            app.update_settings(extra_subnets=[str(x) for x in set_ranges])
+        for item in add_range or []:
+            app.add_subnet(str(item))                       # 非法值抛 ValueError → RPC 报错
+        for item in remove_range or []:
+            app.remove_subnet(str(item))
+        if ip_list is not None:
+            app.update_settings(subnet_ip_list=[str(x) for x in ip_list])
+        if batch_enabled is not None:
+            app.update_settings(subnet_batch_enabled=bool(batch_enabled))
+        if batch_size is not None:
+            app.update_settings(subnet_batch_size=int(batch_size))
+        if batch_interval is not None:
+            app.update_settings(subnet_batch_interval=float(batch_interval))
+        if ip_list_enabled is not None:
+            app.update_settings(subnet_ip_list_enabled=bool(ip_list_enabled))
+        if refresh:
+            app.refresh()
+        if wait and wait > 0:
+            import time
+
+            time.sleep(float(wait))
+        cfg = app.engine._subnet_scan_config()             # noqa: SLF001
+        targets, truncated = build_targets(cfg)
+        return {
+            "ranges": list(s.extra_subnets),
+            "ip_list": list(s.subnet_ip_list),
+            "batch_enabled": bool(s.subnet_batch_enabled),
+            "batch_size": int(s.subnet_batch_size),
+            "batch_interval": float(s.subnet_batch_interval),
+            "ip_list_enabled": bool(s.subnet_ip_list_enabled),
+            "expanded": len(targets),
+            "truncated": truncated,
+            "stats": app.engine.subnet_stats(),
+        }
+
     def _cmd_alerts(self, clear: bool = False) -> dict:
         """当前"等用户看"的会话 + 托盘是否在闪（headless 没有托盘）。"""
         tray = getattr(self.window, "tray", None)

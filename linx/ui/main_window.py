@@ -2657,8 +2657,13 @@ class MainWindow(QMainWindow):
     # ==================================================================
 
     def _on_peer_online(self, peer: Peer) -> None:
-        if self.app.settings.notify_peer_online:
-            self._toast("好友上线", tr('{0} 上线了').format(peer.display_name))
+        """★ 1.10.16（用户 2026-12-15）：好友上线**不再弹系统通知**。
+
+        只取消托盘/系统气泡「好友上线 · xxx 上线了」；**已打开的聊天窗里那行
+        蓝字系统提示「xxx 已上线」保留**（用户复核后要求保留聊天窗提示）。
+        下线（``_on_peer_offline``）的通知与蓝字都保持原样。
+        好友列表本身由 ``peersChanged`` 正常刷新，上线状态在列表里照常可见。
+        """
         self._append_system_to_chat(peer.ip, tr('{0} 已上线').format(peer.display_name))
 
     def _on_peer_offline(self, peer: Peer) -> None:
@@ -3167,11 +3172,18 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QInputDialog
 
         text, ok = QInputDialog.getText(
-            self, tr("增加其他网段好友"), tr("对方 IP 地址（如 192.168.2.10）：")
+            self,
+            tr("增加其他网段好友"),
+            tr("对方 IP 或 IP 范围（如 192.168.2.10 或 192.168.2.1-192.168.2.254）："),
         )
-        if ok and text.strip():
-            self.app.add_subnet(text.strip())
-            self._on_log(tr('已加入跨网段目标 {0}').format(text.strip()))
+        if not (ok and text.strip()):
+            return
+        try:
+            added = self.app.add_subnet(text.strip())
+        except ValueError:
+            self._on_log(tr('不是合法的 IP 或范围：{0}').format(text.strip()))
+            return
+        self._on_log(tr('已加入跨网段目标 {0}').format(added))
 
     def _open_history(self, ip: Optional[str]) -> None:
         """打开聊天记录窗口 —— **非模态**，开着也能切回主窗/聊天窗（§2.74）。"""

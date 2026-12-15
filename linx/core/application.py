@@ -488,9 +488,25 @@ class LinxApp(QObject):
         self.engine.refresh(clear=clear)
         self.peersChanged.emit()
 
-    def add_subnet(self, address: str) -> None:
-        self.engine.add_subnet(address)
+    def add_subnet(self, address: str) -> str:
+        """增加其他网段好友（单 IP 或 起-止 范围），持久化并立即触发探测。"""
+        text = self.engine.add_subnet(address)
         self.settings_manager.update(extra_subnets=list(self.settings.extra_subnets))
+        try:
+            self.settings_manager.flush()
+        except Exception:                                    # noqa: BLE001
+            log.exception("保存网段设置失败")
+        return text
+
+    def remove_subnet(self, address: str) -> bool:
+        removed = self.engine.remove_subnet(address)
+        if removed:
+            self.settings_manager.update(extra_subnets=list(self.settings.extra_subnets))
+            try:
+                self.settings_manager.flush()
+            except Exception:                                # noqa: BLE001
+                log.exception("保存网段设置失败")
+        return removed
 
     @property
     def port(self) -> int:
@@ -694,6 +710,9 @@ class LinxApp(QObject):
             self.engine.service.auto_reply = (
                 self.settings.auto_reply_text if self.settings.use_auto_reply else ""
             )
+        # ★ 1.10.15：网段好友设置改了 → 扫描器按新配置尽快跑一轮
+        if any(k.startswith("subnet_") or k == "extra_subnets" for k in kwargs):
+            self.engine.reload_subnets()
         if "send_speed_limit" in kwargs:
             self.engine.file_server.set_rate_limit(self.settings.send_speed_limit)
         if "resume_threshold_kb" in kwargs:
