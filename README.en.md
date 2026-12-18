@@ -2,7 +2,7 @@
 
 **English** · [中文](README.md)
 
-A **LAN instant-messaging client** written in pure Python + PySide6, **speaking the IPMSG / IP Messenger / FeiQ protocol** — it talks to colleagues running those clients on the same network **directly**: messages, file transfer, group chats, no server required.
+A **LAN instant-messaging client** written in pure Python + PySide6, **speaking the IPMSG / IP Messenger / FeiQ protocol** — it talks to colleagues running those clients on the same network **directly**: messages, file transfer, group chats (**compatible with FeiQ group chat and group file sharing**), no server required.
 
 > This project is an **independent AI implementation**: it does not use or contain any third-party client's source code, binaries, icons or artwork.
 > The protocol implementation follows the public IPMSG specification plus interoperability testing.
@@ -14,7 +14,7 @@ A **LAN instant-messaging client** written in pure Python + PySide6, **speaking 
 - **Messages**: one-to-one text, emoticons, inline images, screenshots, window shake
 - **Emoticons**: the 96 wire codes used by compatible clients are understood; they render as Unicode emoji locally (no third-party bitmap assets are distributed)
 - **Files**: send and receive files / folders (resume, rate limiting, auto-accept rules)
-- **Groups**: create, invite, group messages, group-shared files, leave
+- **Groups**: create, invite, group messages, group file sharing, leave — **compatible with FeiQ group chat and FeiQ group file sharing**
 - **Sharing**: expose a directory of yours for others on the subnet to browse and download
 - **Contacts**: automatic discovery (broadcast/multicast); other-subnet friend IP settings (IP ranges / specific IP list, optional batching with interval on refresh), grouping, aliases, personal signature, away states
 - **Interface**: multiple skins, fonts, tray residency, auto-hide docked to the top edge, global screenshot hotkey

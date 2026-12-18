@@ -113,7 +113,8 @@ class TestOutboundCaptureFiles(unittest.TestCase):
         os.environ.update(self._env)
 
     def _out_dir(self) -> str:
-        return os.path.join(self.home, "unknown_cmd", "out")
+        # ★ 1.9.98 起运行期文件统一在 <工作目录>/data 下
+        return os.path.join(self.home, "data", "unknown_cmd", "out")
 
     def test_each_sent_datagram_lands_on_disk(self) -> None:
         svc = LinxService("PC", port=0)
@@ -152,7 +153,7 @@ class TestReportTool(unittest.TestCase):
         self.home = tempfile.mkdtemp(prefix="linx_capout_rep_")
         self._env = dict(os.environ)
         os.environ["LINX_HOME"] = self.home
-        self.dir = os.path.join(self.home, "unknown_cmd", "out")
+        self.dir = os.path.join(self.home, "data", "unknown_cmd", "out")
         os.makedirs(self.dir, exist_ok=True)
 
     def tearDown(self) -> None:

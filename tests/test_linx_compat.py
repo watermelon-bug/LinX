@@ -324,8 +324,12 @@ class TestUnknownCommandDump(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp, patch.dict(
                 os.environ, {"LINX_HOME": tmp}
             ):
+                from linx.store import config as _cfg
+
+                _cfg._reset_home_cache()  # noqa: SLF001
                 svc._dump_unknown(0xC5, payload, "172.31.58.26")  # noqa: SLF001
-                path = pathlib.Path(tmp) / "unknown_cmd" / "0x00C5_01.bin"
+                # ★ 1.9.98 起运行期文件统一收进 <工作目录>/data 下
+                path = pathlib.Path(tmp) / "data" / "unknown_cmd" / "0x00C5_01.bin"
                 self.assertTrue(path.exists(), f"没落盘：{list(pathlib.Path(tmp).rglob('*'))}")
                 self.assertEqual(path.read_bytes(), payload, "落盘内容被截断了")
                 self.assertEqual(len(path.read_bytes()), 724)
@@ -347,9 +351,14 @@ class TestUnknownCommandDump(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp, patch.dict(
                 os.environ, {"LINX_HOME": tmp}
             ):
+                from linx.store import config as _cfg
+
+                _cfg._reset_home_cache()  # noqa: SLF001
                 for _ in range(15):
                     svc._dump_unknown(0xC5, payload, "172.31.58.26")  # noqa: SLF001
-                files = list((pathlib.Path(tmp) / "unknown_cmd").glob("*.bin"))
+                files = list(
+                    (pathlib.Path(tmp) / "data" / "unknown_cmd").glob("*.bin")
+                )
                 self.assertEqual(len(files), 10)
         finally:
             svc.stop()

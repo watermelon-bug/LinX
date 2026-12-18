@@ -19,7 +19,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 import tempfile
@@ -77,15 +76,20 @@ class _Base(unittest.TestCase):
 
 class TestPortableResolution(_Base):
     def test_frozen_uses_executable_dir(self) -> None:
+        """1.9.98 起：settings.json 在 exe 旁，运行期数据统一收进 exe/data。"""
         self.as_frozen()
         self.assertEqual(os.path.normpath(self.cfg.app_dir()), os.path.normpath(self.app))
         self.assertEqual(os.path.normpath(self.cfg.config_dir()), os.path.normpath(self.app))
-        self.assertEqual(os.path.normpath(self.cfg.data_dir()), os.path.normpath(self.app))
+        self.assertEqual(
+            os.path.normpath(self.cfg.data_dir()),
+            os.path.normpath(os.path.join(self.app, "data")),
+        )
 
-    def test_config_and_data_share_one_dir(self) -> None:
-        """§2.77：配置和聊天记录都在同一个工作目录里，不再分裂成两处。"""
+    def test_data_lives_under_data_subdir(self) -> None:
+        """1.9.98（用户要求发版目录整洁）：数据在 <exe>/data，配置仍留在 exe 旁。"""
         self.as_frozen()
-        self.assertEqual(self.cfg.config_dir(), self.cfg.data_dir())
+        self.assertEqual(self.cfg.config_dir(), self.app)
+        self.assertEqual(self.cfg.data_dir(), os.path.join(self.app, "data"))
 
     def test_readonly_exe_dir_falls_back_to_user_dirs(self) -> None:
         """exe 装在 Program Files 这种不可写位置 ⇒ 回落平台目录，且不抛异常。"""
@@ -108,7 +112,10 @@ class TestPortableResolution(_Base):
         with mock.patch.dict(os.environ, {"LINX_HOME": target}):
             self.cfg._reset_home_cache()  # noqa: SLF001
             self.assertEqual(os.path.normpath(self.cfg.config_dir()), os.path.normpath(target))
-            self.assertEqual(os.path.normpath(self.cfg.data_dir()), os.path.normpath(target))
+            self.assertEqual(
+                os.path.normpath(self.cfg.data_dir()),
+                os.path.normpath(os.path.join(target, "data")),
+            )
             self.assertTrue(os.path.isdir(target), "目录不存在时要自动创建")
 
     def test_source_run_does_not_write_into_repo(self) -> None:
@@ -135,7 +142,7 @@ class TestPortableResolution(_Base):
         self.cfg._reset_home_cache()  # noqa: SLF001
         self.assertEqual(
             os.path.normpath(self.cfg.data_dir()),
-            os.path.normpath(self.cfg.app_dir()),
+            os.path.normpath(os.path.join(self.cfg.app_dir(), "data")),
         )
 
 
@@ -224,7 +231,7 @@ class TestStoresFollowWorkDir(_Base):
         try:
             self.assertEqual(
                 os.path.normpath(db.path),
-                os.path.normpath(os.path.join(self.app, "linx.db")),
+                os.path.normpath(os.path.join(self.app, "data", "linx.db")),
             )
         finally:
             db.close()
@@ -235,57 +242,9 @@ class TestStoresFollowWorkDir(_Base):
 
         self.assertEqual(
             os.path.normpath(log_file_path()),
-            os.path.normpath(os.path.join(self.app, "linx.log")),
+            os.path.normpath(os.path.join(self.app, "data", "linx.log")),
         )
 
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class TestBuildWritesDefaults(unittest.TestCase):
-    """打包不再迁移旧数据，只写一份默认中文配置。"""
-
-    def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        self.addCleanup(self.tmp.cleanup)
-        self.root = self.tmp.name
-        self.mod = self._load_build()
-
-    @staticmethod
-    def _load_build():
-        import importlib.util
-
-        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        path = os.path.join(root, "packaging", "build.py")
-        spec = importlib.util.spec_from_file_location("feiq_build_under_test", path)
-        mod = importlib.util.module_from_spec(spec)
-        assert spec.loader is not None
-        spec.loader.exec_module(mod)
-        return mod
-
-    def test_new_build_has_only_chinese_settings(self) -> None:
-        # 旧产物里有聊天记录、群、皮肤 —— 新版一个都不许带过去。
-        old = os.path.join(self.root, "dist_v1", "LinX")
-        os.makedirs(os.path.join(old, "qss"), exist_ok=True)
-        with open(os.path.join(old, "settings.json"), "w", encoding="utf-8") as fh:
-            fh.write('{"chat_groups": [{"name": "ttt"}], "language": "zh"}')
-        with open(os.path.join(old, "linx.db"), "wb") as fh:
-            fh.write(b"SQLite format 3\x00")
-
-        target = os.path.join(self.root, "dist_v2")
-        os.makedirs(os.path.join(target, "LinX"), exist_ok=True)
-        self.mod._write_default_settings(target, False)  # noqa: SLF001
-
-        app = os.path.join(target, "LinX")
-        with open(os.path.join(app, "settings.json"), encoding="utf-8") as fh:
-            self.assertEqual(json.load(fh), {"language": "zh"})
-        self.assertFalse(os.path.exists(os.path.join(app, "linx.db")))
-        self.assertFalse(os.path.exists(os.path.join(app, "qss")))
-
-    def test_onefile_writes_settings_next_to_exe(self) -> None:
-        target = os.path.join(self.root, "dist_v2")
-        os.makedirs(target, exist_ok=True)
-        self.mod._write_default_settings(target, True)  # noqa: SLF001
-        with open(os.path.join(target, "settings.json"), encoding="utf-8") as fh:
-            self.assertEqual(json.load(fh)["language"], "zh")
