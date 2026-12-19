@@ -381,7 +381,7 @@ class MainWindow(QMainWindow):
         # 无边框 + 自绘标题栏：原生标题栏是浅灰系统渐变，跟原版的薄荷绿
         # 位图皮肤完全对不上，是"四不像"的头号来源（§2.15）。
         self.setWindowFlag(Qt.FramelessWindowHint, True)
-        self.setWindowIcon(make_app_icon(self.theme.palette))
+        self._apply_app_icon()
         self.setAcceptDrops(True)
 
         self._build_central()
@@ -3751,6 +3751,25 @@ class MainWindow(QMainWindow):
             if isinstance(w, InitialsAvatar):
                 w.set(w._text)
 
+    def _apply_app_icon(self) -> None:
+        """任务栏 / Alt+Tab 图标：同时设到 QApplication 与所有顶层窗口。
+
+        ★ 2026-12-19：以前只给主窗 ``setWindowIcon`` —— 聊天窗等顶层窗口
+        自身的 ``windowIcon()`` 是空的，切到它们时 Windows 任务栏按钮就退回
+        系统默认的“通用程序”图标（用户截图：运行一段时间后图标变了）。
+        主窗 + 应用级图标都设上；已存在的顶层窗口逐个同步，之后新建的窗口
+        由 Qt 从 ``QApplication.windowIcon()`` 自动继承。
+        """
+        icon = make_app_icon(self.theme.palette)
+        self.setWindowIcon(icon)
+        app = QApplication.instance()
+        if app is None:
+            return
+        app.setWindowIcon(icon)
+        for w in app.topLevelWidgets():
+            if w is not self:
+                w.setWindowIcon(icon)
+
     def apply_theme(self) -> None:
         s = self.app.settings
         was_visible = self.isVisible()
@@ -3834,7 +3853,7 @@ class MainWindow(QMainWindow):
 
         if self.tray is not None:
             self.tray.apply_palette(self.theme.palette)
-        self.setWindowIcon(make_app_icon(self.theme.palette))
+        self._apply_app_icon()
         self._update_me_header()
         self.refresh_peers()
 
