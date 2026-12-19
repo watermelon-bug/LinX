@@ -36,7 +36,15 @@ from linx.ui import theme  # noqa: E402
 
 
 CLASSIC = "steel"
-MODERN = "fluent"
+#: 2026-12-19 用户要求皮肤菜单只留四套，fluent 等 modern 皮肤已删除。
+#: 但 QSS 仍支持 modern 分支、皮肤包也能导出 modern chrome，所以这里用
+#: 一个测试专用的 modern 调色板覆盖那条代码路径（不注册进 SKINS）。
+from dataclasses import replace as _dc_replace  # noqa: E402
+
+MODERN_PALETTE = _dc_replace(
+    theme.get_palette(CLASSIC), key="modern_test", label="Modern 测试",
+    chrome="modern", radius=12,
+)
 #: 1.10.18 起默认皮肤是 Apple 浅色（重新设计 UI）；classic 仍是可选皮肤，
 #: 下面所有"原版格局"的判据都显式针对 CLASSIC 那一套，不随默认值漂移。
 DEFAULT = "apple_light"
@@ -56,17 +64,17 @@ class TestChromeDimension(unittest.TestCase):
 
     def test_classic_is_square_and_modern_is_round(self) -> None:
         classic = theme.build_qss(theme.get_palette(CLASSIC))
-        modern = theme.build_qss(theme.get_palette(MODERN))
+        modern = theme.build_qss(MODERN_PALETTE)
         # 原版全是直角：控件那一档必须退化成 0
         self.assertIn("border-radius: 0px;", classic)
         self.assertNotIn("border-radius: 6px;", classic)
-        # modern 保持原样（这条是防回归：别把圆角档位写死成 0）
-        self.assertIn("border-radius: 6px;", modern)
+        # modern 保持圆角（这条是防回归：别把圆角档位写死成 0）
+        self.assertIn("border-radius: 12px;", modern)
 
     def test_classic_has_band_seams_and_modern_does_not(self) -> None:
         """带间刻痕只加在 classic 上（modern 的"白底细线"观感不能被改掉）。"""
         classic = theme.build_qss(theme.get_palette(CLASSIC))
-        modern = theme.build_qss(theme.get_palette(MODERN))
+        modern = theme.build_qss(MODERN_PALETTE)
         for rule in ("QFrame#meHeader", "QFrame#iconBar", "QFrame#bottomBar"):
             self.assertIn(rule, classic)
         self.assertIn("QFrame#iconBar {\n    border-bottom: 1px solid", classic)
@@ -83,7 +91,7 @@ class TestChromeDimension(unittest.TestCase):
             theme.QColor(p.frame_dark_c).lightness(), primary.lightness()
         )
         # modern 皮肤没有"刻痕"概念，sep_c 必须等于通用边框色
-        self.assertEqual(theme.get_palette(MODERN).sep_c, theme.get_palette(MODERN).border)
+        self.assertEqual(MODERN_PALETTE.sep_c, MODERN_PALETTE.border)
 
     def test_active_tab_is_solid_white_in_classic(self) -> None:
         """原版图标行"当前这一格"是纯白铺满，不是浅渐变。"""
@@ -91,7 +99,7 @@ class TestChromeDimension(unittest.TestCase):
         self.assertIn(
             "QToolButton#iconTabActive {\n    background: #FFFFFF;", classic
         )
-        modern = theme.build_qss(theme.get_palette(MODERN))
+        modern = theme.build_qss(MODERN_PALETTE)
         self.assertIn("qlineargradient", modern.split("iconTabActive")[1][:200])
 
     def test_me_button_selector_needs_two_ids(self) -> None:
@@ -108,8 +116,8 @@ class TestChromeDimension(unittest.TestCase):
         stops = tree_bg_stops(p)
         self.assertEqual(stops[0][1], p.list_bg)
         self.assertEqual(stops[-1][1], p.primary_light)
-        modern_stops = tree_bg_stops(theme.get_palette(MODERN))
-        self.assertNotEqual(modern_stops[-1][1], theme.get_palette(MODERN).primary_light)
+        modern_stops = tree_bg_stops(MODERN_PALETTE)
+        self.assertNotEqual(modern_stops[-1][1], MODERN_PALETTE.primary_light)
 
 
 class TestTableSelectionContrast(unittest.TestCase):
@@ -139,13 +147,14 @@ class TestTableSelectionContrast(unittest.TestCase):
                     f"{name}: 选中行文字看不清",
                 )
 
-    def test_raw_primary_is_why_this_exists(self) -> None:
-        """反证：黄主色直接当选中底只有 1.4 左右 —— 所以必须派生，不能照抄主色。"""
-        desert = theme.get_palette("desert")
-        raw = theme._contrast_ratio(desert.primary, desert.list_bg)
-        self.assertLess(raw, 2.0)
-        fixed, _fg = theme._selection_pair(desert.list_bg, desert.primary)
-        self.assertGreaterEqual(theme._contrast_ratio(fixed, desert.list_bg), self.MIN)
+    def test_selection_pair_derives_readable_bg(self) -> None:
+        """派生选中底必须始终满足对比度（不依赖某套已删的黄主色皮肤做反证）。"""
+        for name, palette in theme.SKINS.items():
+            with self.subTest(skin=name):
+                fixed, _fg = theme._selection_pair(palette.list_bg, palette.primary)
+                self.assertGreaterEqual(
+                    theme._contrast_ratio(fixed, palette.list_bg), self.MIN
+                )
 
     def test_qss_ships_the_rule_for_every_skin(self) -> None:
         for name, palette in theme.SKINS.items():
@@ -200,17 +209,17 @@ class TestSkinPackageCarriesChrome(unittest.TestCase):
     def test_bad_chrome_falls_back_to_base(self) -> None:
         from linx.ui import skin_package as skin
 
-        base = theme.get_palette(MODERN)
+        base = theme.get_palette(CLASSIC)
         back = skin.palette_from_package(
-            {"base": MODERN, "chrome": "圆角方形", "radius": "abc"}, "x"
+            {"base": CLASSIC, "chrome": "圆角方形", "radius": "abc"}, "x"
         )
-        self.assertEqual(back.chrome, "modern")
+        self.assertEqual(back.chrome, "classic")
         self.assertEqual(back.radius, base.radius)
 
     def test_radius_is_clamped(self) -> None:
         from linx.ui import skin_package as skin
 
-        back = skin.palette_from_package({"base": MODERN, "chrome": "modern",
+        back = skin.palette_from_package({"base": CLASSIC, "chrome": "modern",
                                           "radius": 999}, "x")
         self.assertEqual(back.radius, 12)
 
@@ -259,8 +268,8 @@ class TestDefaultSkinMigration(unittest.TestCase):
     def test_explicit_choice_is_left_alone(self) -> None:
         from linx.store.config import Settings
 
-        self._write(version=3, skin="rose")
-        self.assertEqual(Settings.load(self.path).skin, "rose")
+        self._write(version=3, skin="clay")
+        self.assertEqual(Settings.load(self.path).skin, "clay")
         self._write(version=5, skin="steel")
         self.assertEqual(Settings.load(self.path).skin, "steel")
 

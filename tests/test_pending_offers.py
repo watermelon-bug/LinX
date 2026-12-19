@@ -120,7 +120,7 @@ class TestPendingOffersSurviveTheWindow(unittest.TestCase):
         return att
 
     def _window(self) -> ChatWindow:
-        win = ChatWindow(self.app, PEER, palette=get_palette("fluent"))
+        win = ChatWindow(self.app, PEER, palette=get_palette("steel"))
         self.addCleanup(self._safe_delete, win)
         return win
 

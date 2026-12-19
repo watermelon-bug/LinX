@@ -145,7 +145,14 @@
 | `tools/render_settings_preview.py` | 新增设置窗预览脚本（真实 `LinxApp` → `apply_theme()` → `SettingsDialog`） |
 | `tests/test_theme_chrome.py`、`tests/test_ui_smoke.py` | 默认皮肤断言更新为 Apple；原版格局的像素/颜色判据改成显式对 `steel` 验证，不随默认值漂移 |
 
-未改动：协议、引擎、所有菜单/快捷键/文案、`classic` 与 `modern` 皮肤的 QSS 模板（`tests/test_theme_chrome.py` 仍全量守着）。
+未改动：协议、引擎、所有菜单/快捷键/文案、`classic` 与 `modern` 格局的 QSS 模板（`tests/test_theme_chrome.py` 仍全量守着）。
+
+> **2026-12-19 皮肤菜单精简**：按用户要求，内置皮肤从 16 套精简到 4 套 —— 只保留
+> Apple 浅色 / Apple 深色 / 钢蓝 / 陶土。删掉的 12 套（贵族紫、水晶蓝、天际蓝、
+> 苹果绿、沙漠黄、玫瑰红、Windows 经典、石墨深色、Fluent 浅色、Material 3 浅紫、
+> Catppuccin 深夜紫、Nord 冷蓝）从 `SKINS` 与设置菜单移除；老配置里存着这些 key
+> 时 `get_palette()` 自动回退到默认（Apple 浅色），不会崩。`classic` / `modern`
+> 两种**格局**的代码路径与皮肤包导入导出能力均未删除，只是不再有对应的内置配色。
 
 ---
 

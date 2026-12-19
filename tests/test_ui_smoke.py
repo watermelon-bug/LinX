@@ -778,17 +778,22 @@ class TestUISmoke(unittest.TestCase):
         ], f"空白菜单与原版截图不符：{texts}")
         # 风格设置子菜单列出内置皮肤；换肤信号带出 skin key
         style = next(a for a in menu.actions() if a.text() == "风格设置").menu()
-        self.assertGreaterEqual(len(style.actions()), 8, "内置皮肤要全部列出")
+        from linx.ui.theme import SKINS
+        self.assertEqual(len(style.actions()), len(SKINS), "内置皮肤要全部列出")
 
-    def test_open_source_skins_registered(self) -> None:
-        """§2.34：四套开源风格皮肤（用户从效果图全选）必须全套可用。"""
+    def test_four_kept_skins_registered(self) -> None:
+        """2026-12-19：按用户要求皮肤菜单只保留 Apple 浅色 / Apple 深色 / 钢蓝 / 陶土。"""
         from linx.ui.theme import SKINS, get_palette, skin_labels
 
+        self.assertEqual(
+            list(SKINS), ["apple_light", "apple_dark", "steel", "clay"],
+            "皮肤菜单应只剩红框内四套",
+        )
         for key, label in (
-            ("fluent", "Fluent 浅色"),
-            ("material3", "Material 3 浅紫"),
-            ("catppuccin", "Catppuccin 深夜紫"),
-            ("nord", "Nord 冷蓝"),
+            ("apple_light", "Apple 浅色"),
+            ("apple_dark", "Apple 深色"),
+            ("steel", "钢蓝"),
+            ("clay", "陶土"),
         ):
             self.assertIn(key, SKINS, f"缺少皮肤 {key}")
             palette = get_palette(key)
@@ -797,12 +802,15 @@ class TestUISmoke(unittest.TestCase):
             for field in ("primary", "window_bg", "panel_bg", "border", "text"):
                 self.assertTrue(getattr(palette, field), f"{key}.{field} 不能为空")
         labels = dict(skin_labels())
-        self.assertIn("Fluent 浅色", labels.values())
+        self.assertIn("Apple 浅色", labels.values())
         # 深色标记正确（QSS/聊天窗回退逻辑依赖它）
-        self.assertTrue(SKINS["catppuccin"].dark)
-        self.assertTrue(SKINS["nord"].dark)
-        self.assertFalse(SKINS["fluent"].dark)
-        self.assertFalse(SKINS["material3"].dark)
+        self.assertTrue(SKINS["apple_dark"].dark)
+        self.assertFalse(SKINS["apple_light"].dark)
+        self.assertFalse(SKINS["steel"].dark)
+        self.assertFalse(SKINS["clay"].dark)
+        # 已删皮肤必须回退到默认，不能残留脏 key
+        for removed in ("fluent", "material3", "catppuccin", "nord", "purple"):
+            self.assertEqual(get_palette(removed).key, "apple_light")
 
     def test_skin_contrast_is_readable(self) -> None:
         """§2.34：换肤后文字/图标必须看得清（用户点名"不要出现看不清字"）。
@@ -1097,7 +1105,7 @@ class TestUISmoke(unittest.TestCase):
         win = self.window
 
         before = [btn.icon().cacheKey() for btn, _n, _m in win._main_icons]  # noqa: SLF001
-        self.app.settings.skin = "graphite" if self.app.settings.skin != "graphite" else "purple"
+        self.app.settings.skin = "apple_dark" if self.app.settings.skin != "apple_dark" else "apple_light"
         win.apply_theme()
         after = [btn.icon().cacheKey() for btn, _n, _m in win._main_icons]  # noqa: SLF001
 
@@ -1271,7 +1279,7 @@ class TestUISmoke(unittest.TestCase):
         from linx.ui.theme import get_palette
         from linx.ui.transfer_panel import TransferPanel
 
-        panel = TransferPanel(self.app, palette=get_palette("fluent"))
+        panel = TransferPanel(self.app, palette=get_palette("steel"))
         panel.refresh()
 
         task = TransferTask(
@@ -1548,7 +1556,7 @@ class TestUISmoke(unittest.TestCase):
         task.started_at = 1_700_000_000
         self.app.engine._tasks[task.uid] = task  # noqa: SLF001
         dialog = TransferMonitorDialog(
-            self.app, palette=get_palette("fluent"), parent=None
+            self.app, palette=get_palette("steel"), parent=None
         )
         try:
             dialog.refresh()
@@ -1579,7 +1587,7 @@ class TestUISmoke(unittest.TestCase):
         from linx.ui.transfer_monitor import MONITOR_COLUMNS, TransferMonitorDialog
 
         dialog = TransferMonitorDialog(
-            self.app, palette=get_palette("fluent"), parent=None
+            self.app, palette=get_palette("steel"), parent=None
         )
         try:
             self.assertEqual(dialog.table.columnCount(), 6)
@@ -1688,7 +1696,7 @@ class TestUISmoke(unittest.TestCase):
                 )
             )
 
-        win = ChatWindow(self.app, peer_ip, palette=get_palette("fluent"))
+        win = ChatWindow(self.app, peer_ip, palette=get_palette("steel"))
         try:
             # ① 开窗留白：库里有 5 条，窗口里一条也不铺
             self.assertEqual(win.message_view.uid_count(), 0)
@@ -2094,14 +2102,14 @@ class TestUISmoke(unittest.TestCase):
         for key in SKINS:
             self.app.settings.skin = key
             self.window.apply_theme()  # 不应抛异常
-        self.app.settings.skin = "crystal"
+        self.app.settings.skin = "steel"
         self.window.apply_theme()
 
     def test_theme_change_propagates_to_chat_window(self) -> None:
         win = self.window.open_chat("192.168.1.52", focus=False)
-        self.app.settings.skin = "purple"
+        self.app.settings.skin = "clay"
         self.window.apply_theme()
-        self.assertEqual(win.palette.key, "purple")
+        self.assertEqual(win.palette.key, "clay")
         win.close()
 
     # ---- 自绘图标 ----
@@ -3538,7 +3546,7 @@ class TestUISmoke(unittest.TestCase):
         from linx.ui.message_view import head_color, message_blocks
         from linx.ui.theme import get_palette
 
-        palette = get_palette("fluent")
+        palette = get_palette("steel")
         msg = Message(
             uid="u1",
             peer_ip="192.168.1.90",
@@ -3567,7 +3575,7 @@ class TestUISmoke(unittest.TestCase):
         from linx.ui.message_view import message_blocks
         from linx.ui.theme import get_palette
 
-        palette = get_palette("fluent")
+        palette = get_palette("steel")
         msg = Message(
             uid="u2",
             peer_ip="192.168.1.91",
@@ -3603,7 +3611,7 @@ class TestUISmoke(unittest.TestCase):
         from linx.ui.message_view import file_notice_text, message_blocks
         from linx.ui.theme import get_palette
 
-        palette = get_palette("fluent")
+        palette = get_palette("steel")
         stamp = time.strftime("%H:%M:%S", time.localtime(1761367405))
         att = lambda i, n, t=FileType.REGULAR: Attachment(file_id=i, name=n, size=1, file_type=t)
 
@@ -3653,7 +3661,7 @@ class TestUISmoke(unittest.TestCase):
         from linx.ui.message_view import message_blocks
         from linx.ui.theme import get_palette
 
-        palette = get_palette("fluent")
+        palette = get_palette("steel")
         msg = Message(
             uid="f3", peer_ip="192.168.1.90", direction=Direction.IN,
             kind=MessageKind.FILE, peer_name="PC", text="这是你要的文件",
@@ -3839,7 +3847,7 @@ class TestUISmoke(unittest.TestCase):
         png = os.path.join(self.tmp.name, "内联测试图.png")
         self.assertTrue(QImage(8, 8, QImage.Format_RGB32).save(png, "PNG"))
 
-        view = MessageView(get_palette("fluent"), self_name="我")
+        view = MessageView(get_palette("steel"), self_name="我")
         msg = Message(
             uid="img-1",
             peer_ip="192.168.1.98",
@@ -3879,7 +3887,7 @@ class TestUISmoke(unittest.TestCase):
         png = os.path.join(self.tmp.name, "占位测试.png")
         self.assertTrue(QImage(8, 8, QImage.Format_RGB32).save(png, "PNG"))
 
-        view = MessageView(get_palette("fluent"), self_name="我")
+        view = MessageView(get_palette("steel"), self_name="我")
         base = dict(
             peer_ip="192.168.1.99", direction=Direction.OUT,
             kind=MessageKind.IMAGE, state=MessageState.SENT, timestamp=time.time(),
@@ -3892,7 +3900,7 @@ class TestUISmoke(unittest.TestCase):
         self.assertNotIn("4f5eef68", text)
 
         # ② 标记之外还有真正的说明文字 → 说明文字要留下
-        view2 = MessageView(get_palette("fluent"), self_name="我")
+        view2 = MessageView(get_palette("steel"), self_name="我")
         view2.append_message(
             Message(uid="ph-2", text="/~#>4f5eef68<B~ 看这张", **base), "对方"
         )
@@ -4007,7 +4015,7 @@ class TestUISmoke(unittest.TestCase):
         # 前提：直接按路径 load 是失败的，必须走兜底才显示得出来
         self.assertTrue(QImage(path).isNull(), "用例前提：.img 后缀应认不出")
 
-        view = MessageView(get_palette("fluent"), self_name="我")
+        view = MessageView(get_palette("steel"), self_name="我")
         msg = Message(
             uid="img-lzw",
             peer_ip="192.168.1.98",
@@ -4045,7 +4053,7 @@ class TestUISmoke(unittest.TestCase):
         with open(path, "wb") as fh:
             fh.write(b"not an image at all")
 
-        view = MessageView(get_palette("fluent"), self_name="我")
+        view = MessageView(get_palette("steel"), self_name="我")
         msg = Message(
             uid="img-broken",
             peer_ip="192.168.1.98",

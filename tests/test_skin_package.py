@@ -61,7 +61,7 @@ class TestSkinPackage(unittest.TestCase):
     def _package_path(self, name: str = "我的皮肤.fsp") -> str:
         path = os.path.join(self.root, name)
         skin.export_skin(
-            path, theme.get_palette("fluent"), name="我的皮肤", opacity=0.9
+            path, theme.get_palette("steel"), name="我的皮肤", opacity=0.9
         )
         return path
 
@@ -73,7 +73,7 @@ class TestSkinPackage(unittest.TestCase):
         字段表是自动从 :class:`Palette` 取的，就是为了防"加了一种颜色忘了
         同步皮肤包" —— 那种 bug 的表现是"导出的皮肤导入后少了一块颜色"。
         """
-        palette = theme.get_palette("fluent")
+        palette = theme.get_palette("steel")
         path = self._package_path()
         raw = skin.read_skin(path)
         again = skin.palette_from_package(raw, "user:x")
@@ -87,7 +87,7 @@ class TestSkinPackage(unittest.TestCase):
         path = self._package_path()
         raw = skin.read_skin(path)
         self.assertEqual(raw["format"], skin.PACKAGE_FORMAT)
-        self.assertEqual(raw["base"], "fluent")
+        self.assertEqual(raw["base"], "steel")
         self.assertEqual(raw["name"], "我的皮肤")
         self.assertEqual(raw["tree"], theme.TREE_DEFAULTS)
         self.assertAlmostEqual(skin.opacity_from_package(raw), 0.9, places=3)
@@ -120,14 +120,14 @@ class TestSkinPackage(unittest.TestCase):
             "tiny.fsp",
             {
                 "format": skin.PACKAGE_FORMAT,
-                "base": "fluent",
+                "base": "steel",
                 "colors": {"primary": "#123456"},
             },
         )
         raw = skin.read_skin(path)
         palette = skin.palette_from_package(raw, "user:tiny")
         self.assertEqual(palette.primary, "#123456")
-        base = theme.get_palette("fluent")
+        base = theme.get_palette("steel")
         self.assertEqual(palette.panel_bg, base.panel_bg)
         # §2.34：fluent 这类现代皮肤允许**分区字段留空**（QSS 走 Palette 的
         # `_c` 回退属性）—— 所以断言口径改为：核心字段必须非空；留空的
@@ -175,13 +175,13 @@ class TestSkinPackage(unittest.TestCase):
             "badcolor.fsp",
             {
                 "format": skin.PACKAGE_FORMAT,
-                "base": "fluent",
+                "base": "steel",
                 "colors": {"primary": "", "accent": "不是颜色", "border": None},
             },
         )
         raw = skin.read_skin(path)
         palette = skin.palette_from_package(raw, "user:badcolor")
-        base = theme.get_palette("fluent")
+        base = theme.get_palette("steel")
         self.assertEqual(palette.primary, base.primary)
         self.assertEqual(palette.accent, base.accent)
         self.assertEqual(palette.border, base.border)
@@ -201,7 +201,7 @@ class TestSkinPackage(unittest.TestCase):
             "tree.fsp",
             {
                 "format": skin.PACKAGE_FORMAT,
-                "base": "fluent",
+                "base": "steel",
                 "tree": {"peer_row": 9999, "group_row": "abc", "indent": -5},
             },
         )
@@ -263,14 +263,14 @@ class TestSkinPackage(unittest.TestCase):
 
     def test_user_skin_key_cannot_shadow_builtin(self) -> None:
         """包名叫 ``fluent.fsp`` 也压不掉内置默认皮肤 —— 那是用户唯一的退路。"""
-        builtin = theme.SKINS["fluent"]
+        builtin = theme.SKINS["steel"]
         source = self._package_path("fluent.fsp")
         target, _ = skin.install_skin(source)
         key = skin.skin_key(target)
         self._added.append(key)
         self.assertEqual(key, "user:fluent")
-        self.assertIs(theme.SKINS["fluent"], builtin)
-        self.assertEqual(theme.get_palette("fluent").key, "fluent")
+        self.assertIs(theme.SKINS["steel"], builtin)
+        self.assertEqual(theme.get_palette("steel").key, "steel")
 
 
 if __name__ == "__main__":

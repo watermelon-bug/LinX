@@ -54,7 +54,7 @@ def _msg(text: str, stamp: float, *, out: bool = False) -> Message:
 class TestDateDivider(unittest.TestCase):
     def setUp(self) -> None:
         _qapp()
-        self.view = MessageView(get_palette("fluent"), self_name="我")
+        self.view = MessageView(get_palette("steel"), self_name="我")
 
     def tearDown(self) -> None:
         self.view.deleteLater()

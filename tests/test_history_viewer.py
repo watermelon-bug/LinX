@@ -76,7 +76,7 @@ class TestHistoryViewer(unittest.TestCase):
         self.addCleanup(self.db.cleanup)
         self.history = History(os.path.join(self.db.name, "linx.db"))
         self.app = _FakeApp(self.history)
-        self.palette = get_palette("fluent")
+        self.palette = get_palette("steel")
 
         # 两天各两条 + 一条带图的
         day1 = time.mktime(time.strptime("2026-10-24 10:00:00", "%Y-%m-%d %H:%M:%S"))

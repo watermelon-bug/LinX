@@ -224,7 +224,7 @@ log = logging.getLogger(__name__)
 
 def _skin_of(app) -> str:
     """从配置里取皮肤名（``LinxApp`` 不持有 theme，皮肤只有设置里那份）。"""
-    return str(getattr(getattr(app, "settings", None), "skin", "") or "fluent")
+    return str(getattr(getattr(app, "settings", None), "skin", "") or "apple_light")
 
 
 def icons_icon(name: str, palette) -> "QIcon":

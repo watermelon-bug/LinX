@@ -57,7 +57,7 @@ def _qapp() -> QApplication:
 class TestDoubleClickOpensTheChat(unittest.TestCase):
     def setUp(self) -> None:
         _qapp()
-        self.tree = pt.PeerTree(get_palette("fluent"), show_search=False)
+        self.tree = pt.PeerTree(get_palette("steel"), show_search=False)
         self.addCleanup(self.tree.deleteLater)
         self.self_peer = Peer(ip=SELF_IP, name="PC", host="host-a",
                               login_name="PC", group="PC")
@@ -154,7 +154,7 @@ class TestSelfChatWindow(unittest.TestCase):
         self.app = LinxApp()
         self.addCleanup(self.app.shutdown)
         self.app.engine.service._local_ips = {SELF_IP}       # noqa: SLF001
-        self.win = cw.ChatWindow(self.app, SELF_IP, palette=get_palette("fluent"))
+        self.win = cw.ChatWindow(self.app, SELF_IP, palette=get_palette("steel"))
         self.addCleanup(self.win.deleteLater)
         self.app.messageUpdated.connect(self.win.update_message)
 

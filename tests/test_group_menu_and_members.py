@@ -136,7 +136,7 @@ class TestGroupChatMessageMenu(unittest.TestCase):
         ]
         self.app.engine._groups = None
         self.win = GroupChatWindow(
-            self.app, GROUP_ID, palette=get_palette("fluent")
+            self.app, GROUP_ID, palette=get_palette("steel")
         )
         self.addCleanup(self.win.deleteLater)
         self.win.resize(587, 479)
@@ -217,7 +217,7 @@ class TestGroupChatFileDrop(unittest.TestCase):
         ]
         self.app.engine._groups = None
         self.win = GroupChatWindow(
-            self.app, GROUP_ID, palette=get_palette("fluent")
+            self.app, GROUP_ID, palette=get_palette("steel")
         )
         self.addCleanup(self.win.deleteLater)
         self.win.show()

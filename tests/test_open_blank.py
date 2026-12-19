@@ -144,7 +144,7 @@ class TestChatWindowOpensBlank(_Base):
         self._seed(PEER, 5)
         self.assertEqual(len(self.history.recent_messages(PEER, limit=10)), 5)
 
-        win = cw.ChatWindow(self.app, PEER, palette=get_palette("fluent"))
+        win = cw.ChatWindow(self.app, PEER, palette=get_palette("steel"))
         self.addCleanup(self._safe, win)
 
         self.assertEqual(win.message_view.uid_count(), 0, "开窗必须留白")
@@ -159,7 +159,7 @@ class TestChatWindowOpensBlank(_Base):
     def test_history_is_still_reachable_on_demand(self) -> None:
         """留白不等于丢历史：显式要多少条就给多少条。"""
         self._seed(PEER, 5)
-        win = cw.ChatWindow(self.app, PEER, palette=get_palette("fluent"))
+        win = cw.ChatWindow(self.app, PEER, palette=get_palette("steel"))
         self.addCleanup(self._safe, win)
 
         win.load_history(limit=5)
@@ -172,7 +172,7 @@ class TestChatWindowOpensBlank(_Base):
 
     def test_new_message_still_shows_up(self) -> None:
         """开窗后收到的新消息照常追加 —— 用户要看的是"刚来的"。"""
-        win = cw.ChatWindow(self.app, PEER, palette=get_palette("fluent"))
+        win = cw.ChatWindow(self.app, PEER, palette=get_palette("steel"))
         self.addCleanup(self._safe, win)
 
         win.append_message(
@@ -192,7 +192,7 @@ class TestChatWindowOpensBlank(_Base):
         0 就还是 0。
         """
         self._seed(PEER, 5)
-        win = cw.ChatWindow(self.app, PEER, palette=get_palette("fluent"))
+        win = cw.ChatWindow(self.app, PEER, palette=get_palette("steel"))
         self.addCleanup(self._safe, win)
         self.assertEqual(win.message_view.uid_count(), 0)
 
@@ -201,7 +201,7 @@ class TestChatWindowOpensBlank(_Base):
 
         # 反过来：手动加载过 3 条，换肤后还是 3 条（不多不少）
         win.load_history(limit=3)
-        win.apply_palette(get_palette("fluent"))
+        win.apply_palette(get_palette("steel"))
         self.assertEqual(win.message_view.uid_count(), 3)
 
 
@@ -215,7 +215,7 @@ class TestGroupChatWindowOpensBlank(_Base):
         session = self._seed_group(4)
         self.assertEqual(len(self.history.recent_messages(session, limit=10)), 4)
 
-        win = gc.GroupChatWindow(self.app, GROUP["id"], palette=get_palette("fluent"))
+        win = gc.GroupChatWindow(self.app, GROUP["id"], palette=get_palette("steel"))
         self.addCleanup(self._safe, win)
 
         self.assertEqual(win.message_view.uid_count(), 0, "开群窗必须留白")
@@ -231,7 +231,7 @@ class TestGroupChatWindowOpensBlank(_Base):
         self._seed_group(3)
         self._seed(groups_mod.group_session_id("g2"), 3)
 
-        win = gc.GroupChatWindow(self.app, GROUP["id"], palette=get_palette("fluent"))
+        win = gc.GroupChatWindow(self.app, GROUP["id"], palette=get_palette("steel"))
         self.addCleanup(self._safe, win)
         self.assertEqual(win.message_view.uid_count(), 0)
 
@@ -240,7 +240,7 @@ class TestGroupChatWindowOpensBlank(_Base):
 
     def test_history_is_still_reachable_on_demand(self) -> None:
         self._seed_group(4)
-        win = gc.GroupChatWindow(self.app, GROUP["id"], palette=get_palette("fluent"))
+        win = gc.GroupChatWindow(self.app, GROUP["id"], palette=get_palette("steel"))
         self.addCleanup(self._safe, win)
 
         win.load_history(limit=4)
@@ -262,7 +262,7 @@ class TestScreenshotDropdown(_Base):
     """
 
     def _win(self):
-        win = cw.ChatWindow(self.app, PEER, palette=get_palette("fluent"))
+        win = cw.ChatWindow(self.app, PEER, palette=get_palette("steel"))
         self.addCleanup(self._safe, win)
         return win
 

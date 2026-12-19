@@ -380,7 +380,7 @@ class TestFitImageWidth(unittest.TestCase):
         cls.tmp.cleanup()
 
     def _view(self, width: int) -> MessageView:
-        view = MessageView(get_palette("fluent"), self_name="PC")
+        view = MessageView(get_palette("steel"), self_name="PC")
         view.resize(width, 480)
         view.show()
         QApplication.processEvents()

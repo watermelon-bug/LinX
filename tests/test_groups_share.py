@@ -2935,7 +2935,7 @@ class TestSettingsPickButtons(unittest.TestCase):
         app = _qapp()
         old = app.styleSheet()
         try:
-            app.setStyleSheet(build_qss(get_palette("fluent")))
+            app.setStyleSheet(build_qss(get_palette("steel")))
             plain = QPushButton("打开")
             self.assertGreater(plain.sizeHint().width(), 44,
                                "旧版写死 44px 必然裁掉「开」")
@@ -3292,7 +3292,7 @@ class TestGroupUI187(_EngineCase):
         msg = next(m for m in rows if m.direction == Direction.OUT)
         self.assertIn(self.settings.display_name, msg.note, "自己发的消息没带身份串")
         head = message_blocks(
-            msg, group["name"], _palette("fluent"), "我"
+            msg, group["name"], _palette("steel"), "我"
         )[0][1]
         self.assertIn(self.settings.display_name + "(", head)
         self.assertNotIn("linxact://chat", head, "自己的消息不该有「对话」链接")
@@ -3403,7 +3403,7 @@ class TestGroupUI199(_EngineCase):
             self.assertGreaterEqual(btn.height(), 28, "按钮不能比图标还矮")
 
         qss = __import__("linx.ui.theme", fromlist=["build_qss"]).build_qss(
-            get_palette("fluent"), "Microsoft YaHei", 9
+            get_palette("steel"), "Microsoft YaHei", 9
         )
         self.assertIn("QToolButton#groupTopTool", qss)
         block = qss.split("QToolButton#groupTopTool", 1)[1].split("}", 1)[0]

@@ -101,7 +101,7 @@ class _Base(unittest.TestCase):
         )
 
     def _window(self) -> mc.MultiChatWindow:
-        win = mc.MultiChatWindow(self.app, palette=get_palette("fluent"))
+        win = mc.MultiChatWindow(self.app, palette=get_palette("steel"))
         self.addCleanup(self._safe_delete, win)
         return win
 
@@ -905,7 +905,7 @@ class TestMainWindowWiring(_Base):
         """
         shim = SimpleNamespace(
             app=self.app,
-            theme=SimpleNamespace(palette=get_palette("fluent")),
+            theme=SimpleNamespace(palette=get_palette("steel")),
         )
         shim._open_multi_chat = MainWindow._open_multi_chat.__get__(shim)
         shim._on_multi_chat_closed = MainWindow._on_multi_chat_closed.__get__(shim)

@@ -56,7 +56,7 @@ class TestAltCClosesEveryChatWindow(unittest.TestCase):
              "members": [PEER_IP]}
         ]
         self.app.engine._groups = None          # noqa: SLF001
-        palette = get_palette("fluent")
+        palette = get_palette("steel")
         self.windows = {
             "单聊": ChatWindow(self.app, PEER_IP, palette=palette),
             "群聊": GroupChatWindow(self.app, GROUP_ID, palette=palette),

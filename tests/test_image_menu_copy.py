@@ -83,7 +83,7 @@ class TestImageMenuCopy(unittest.TestCase):
     """``copy_image_file`` 往剪贴板里放什么。"""
 
     def setUp(self) -> None:
-        self.view = MessageView(get_palette("fluent"), self_name="PC")
+        self.view = MessageView(get_palette("steel"), self_name="PC")
         self.view.resize(420, 460)
         self.view.show()
         QApplication.processEvents()
@@ -150,7 +150,7 @@ class TestImageMenuCopy(unittest.TestCase):
         """★ 用户真实路径：右键复制 → 到聊天框 Ctrl+V → 应该出现待发图片。"""
         message_menu.copy_image_file(self.uid, self.view)
         app = LinxApp()
-        win = ChatWindow(app, PEER_IP, palette=get_palette("fluent"))
+        win = ChatWindow(app, PEER_IP, palette=get_palette("steel"))
         self.addCleanup(win.deleteLater)
         win.input.insertFromMimeData(QApplication.clipboard().mimeData())
         self.assertEqual(win.pending_image_count(), 1,

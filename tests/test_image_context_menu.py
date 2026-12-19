@@ -207,7 +207,7 @@ class _ImageFixture(unittest.TestCase):
 
     def setUp(self) -> None:
         _qapp()
-        self.view = MessageView(get_palette("fluent"), self_name="PC")
+        self.view = MessageView(get_palette("steel"), self_name="PC")
         self.view.resize(360, 420)
         self.view.show()
         QApplication.processEvents()

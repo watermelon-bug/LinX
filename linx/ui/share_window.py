@@ -215,7 +215,7 @@ def _show_rel(rel: str) -> str:
 
 
 def _skin_of(app) -> str:
-    return str(getattr(getattr(app, "settings", None), "skin", "") or "fluent")
+    return str(getattr(getattr(app, "settings", None), "skin", "") or "apple_light")
 
 
 def _peer_name(app, ip: str) -> str:

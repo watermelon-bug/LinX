@@ -54,7 +54,7 @@ class TestAttachmentLinksDoNotReplaceTheDocument(unittest.TestCase):
         mv.reveal_in_file_manager = self.revealed.append
         self.addCleanup(self._restore)
 
-        self.view = MessageView(get_palette("fluent"))
+        self.view = MessageView(get_palette("steel"))
         self.view.resize(600, 400)
         self.view.show()          # 得先 show，块几何才算得出来（否则 cursorRect 是 1px）
         _qapp().processEvents()

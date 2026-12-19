@@ -186,7 +186,7 @@ class TestSingleChatPaste(unittest.TestCase):
 
     def setUp(self) -> None:
         self.app = LinxApp()
-        self.win = ChatWindow(self.app, PEER_IP, palette=get_palette("fluent"))
+        self.win = ChatWindow(self.app, PEER_IP, palette=get_palette("steel"))
         self.addCleanup(self.win.deleteLater)
         self.sent = _Recorder()
         self.app.send_image = self.sent
@@ -228,7 +228,7 @@ class TestGroupChatPaste(unittest.TestCase):
         ]
         self.app.engine._groups = None          # noqa: SLF001
         self.win = GroupChatWindow(
-            self.app, GROUP_ID, palette=get_palette("fluent")
+            self.app, GROUP_ID, palette=get_palette("steel")
         )
         self.addCleanup(self.win.deleteLater)
 

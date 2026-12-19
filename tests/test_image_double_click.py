@@ -100,7 +100,7 @@ class _SingleChatFixture(unittest.TestCase):
     """单聊窗的消息区（``MessageView``）。"""
 
     def setUp(self) -> None:
-        self.view = MessageView(get_palette("fluent"), self_name="PC")
+        self.view = MessageView(get_palette("steel"), self_name="PC")
         self.view.resize(420, 460)
         self.view.show()
         QApplication.processEvents()
@@ -282,7 +282,7 @@ class TestGroupChatDoubleClick(unittest.TestCase):
         ]
         self.app.engine._groups = None
         self.win = GroupChatWindow(
-            self.app, GROUP_ID, palette=get_palette("fluent")
+            self.app, GROUP_ID, palette=get_palette("steel")
         )
         self.addCleanup(self.win.deleteLater)
         # ★ 必须真 show + 走一次事件循环：``image_uid_at`` 走

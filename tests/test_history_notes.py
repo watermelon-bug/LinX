@@ -179,7 +179,7 @@ class TestChatWindowPersists(_TmpHistory):
 class TestMessageViewReplay(unittest.TestCase):
     def setUp(self) -> None:
         _qapp()
-        self.view = MessageView(get_palette("fluent"), self_name="我")
+        self.view = MessageView(get_palette("steel"), self_name="我")
         self.addCleanup(self.view.deleteLater)
 
     def _lines(self) -> list[str]:
@@ -278,7 +278,7 @@ class TestVisibleInHistory(_TmpHistory):
             def peer(self, ip):
                 return None
 
-        viewer = HistoryViewer(_App(self.history), PEER, palette=get_palette("fluent"))
+        viewer = HistoryViewer(_App(self.history), PEER, palette=get_palette("steel"))
         self.addCleanup(viewer.deleteLater)
         text = viewer.browser.toPlainText()
         self.assertIn("ⓘ 已开始接收 讲话.pdf → C:/tmp", text)

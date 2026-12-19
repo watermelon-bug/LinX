@@ -322,7 +322,7 @@ class TestSettings(unittest.TestCase):
     def test_roundtrip(self) -> None:
         s = Settings.load(self.path)
         s.user_name = "测试用户"
-        s.skin = "purple"
+        s.skin = "steel"
         s.port = 12345
         s.extra_subnets = ["192.168.2.10", "10.1.1.1"]
         s.opacity = 0.85
@@ -330,7 +330,7 @@ class TestSettings(unittest.TestCase):
 
         back = Settings.load(self.path)
         self.assertEqual(back.user_name, "测试用户")
-        self.assertEqual(back.skin, "purple")
+        self.assertEqual(back.skin, "steel")
         self.assertEqual(back.port, 12345)
         self.assertEqual(back.extra_subnets, ["192.168.2.10", "10.1.1.1"])
         self.assertAlmostEqual(back.opacity, 0.85)

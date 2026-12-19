@@ -63,7 +63,7 @@ class _FaceStore:
 class TestSendImageButton(unittest.TestCase):
     def setUp(self) -> None:
         self.app = LinxApp()
-        self.win = cw.ChatWindow(self.app, PEER_IP, palette=get_palette("fluent"))
+        self.win = cw.ChatWindow(self.app, PEER_IP, palette=get_palette("steel"))
         self.addCleanup(self.win.deleteLater)
         self.store = _FaceStore()
 

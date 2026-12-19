@@ -79,7 +79,7 @@ class TestReceivePanelRows(unittest.TestCase):
         self.app = _FakeApp()
         self.panel = TransferPanel(
             self.app,
-            palette=get_palette("fluent"),
+            palette=get_palette("steel"),
             peer_ip=PEER,
             direction=Direction.IN,
             compact=True,

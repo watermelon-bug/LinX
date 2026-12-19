@@ -197,7 +197,7 @@ class TestGroupImageWire(unittest.TestCase):
             kind=MessageKind.IMAGE,
             state=MessageState.ACKED,
         )
-        html = group_head_html(msg, "ttt", get_palette("fluent"), "我")
+        html = group_head_html(msg, "ttt", get_palette("steel"), "我")
         self.assertIn("对话", html)
         # ★ 1.9.72（§2.226）：原版群消息头是「名字(MAC对话) 时间」，不含机器名
         self.assertIn("haha(", html)

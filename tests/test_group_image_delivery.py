@@ -133,7 +133,7 @@ class TestGroupChatImageDelivery(unittest.TestCase):
         self.wire_gid = self.app.engine.groups()[0]["wire_gid"]
         self.session = groups_mod.group_session_id(GROUP_ID)
         self.win = GroupChatWindow(
-            self.app, GROUP_ID, palette=get_palette("fluent")
+            self.app, GROUP_ID, palette=get_palette("steel")
         )
         self.addCleanup(self.win.deleteLater)
         self.win.message_view.clear_all()

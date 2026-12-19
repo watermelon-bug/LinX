@@ -113,7 +113,7 @@ class _Windows:
              "members": [PEER_IP]}
         ]
         app.engine._groups = None          # noqa: SLF001
-        palette = get_palette("fluent")
+        palette = get_palette("steel")
         chat = ChatWindow(app, PEER_IP, palette=palette)
         group = GroupChatWindow(app, GROUP_ID, palette=palette)
         multi = MultiChatWindow(app, palette=palette)
@@ -171,7 +171,7 @@ class TestSplitShotButton(unittest.TestCase, _Windows):
                 self.assertEqual(arrow.iconSize().width(), 10,
                                  f"{label}：箭头图标 {arrow.iconSize().width()}px（应为 10）")
 
-        qss = theme.build_qss(theme.get_palette("fluent"))
+        qss = theme.build_qss(theme.get_palette("steel"))
         self.assertIn("QToolButton#editIconArrow", qss,
                       "QSS 里没有 #editIconArrow 规则 ⇒ 会落到通用 padding，图标被压没")
         block = qss.split("QToolButton#editIconArrow {", 1)[1].split("}", 1)[0]
@@ -219,7 +219,7 @@ class TestSplitShotButton(unittest.TestCase, _Windows):
         with patch.object(ChatWindow, "_pick_screenshot",
                           lambda self: calls.append("shot")):
             win = ChatWindow(self.wins["单聊"].app, PEER_IP,
-                             palette=get_palette("fluent"))
+                             palette=get_palette("steel"))
             self.addCleanup(win.deleteLater)
             win.shot_btn.click()
         self.assertEqual(calls, ["shot"])
