@@ -56,6 +56,41 @@ class TestNoBroadcastUnderTests(unittest.TestCase):
             svc.stop()
         self.assertEqual(calls, [], "静默模式下一条广播都不该发")
 
+    def test_quiet_blocks_refresh_absence_and_heartbeat(self) -> None:
+        """★ 2026-12-19：静默必须覆盖**所有**上线广播入口。
+
+        只拦 start()/stop() 不够：刷新、切状态、定时心跳都会再次广播；
+        测试夹具 A@ha 就是这样在真实局域网里"复活"的。
+        """
+        svc = LinxService("A", host_name="ha", quiet_discovery=True)
+        sent: list[bytes] = []
+        with patch.object(svc.transport, "broadcast", lambda data: sent.append(data) or 0), \
+             patch.object(svc.transport, "add_target"):
+            svc.entry()
+            svc.refresh()
+            svc.set_absence(3, "在开会")
+            svc.exit_broadcast()
+            svc.add_subnet("192.168.1.0/24")
+        self.assertEqual(sent, [], "静默模式下刷新/状态/心跳都不能发上线广播")
+        self.assertEqual(svc.absence, 3, "状态本身仍应更新")
+        self.assertEqual(svc.signature, "在开会")
+
+    def test_capture_helpers_do_not_emit_real_packets(self) -> None:
+        """★ 2026-12-19：测试里抓包用的 spy 只能记录，不能真的 sendto。
+
+        之前 spy 里调 ``real_send``，把 ``A@ha`` 的「你好」直接单播到
+        127.0.0.1:2425 —— 本机正在运行的客户端会把它当成真人消息收下，
+        好友列表里就冒出一个会说话的「A」。
+        """
+        from pathlib import Path
+
+        src = Path(__file__).with_name("test_loopback.py").read_text(encoding="utf-8")
+        self.assertNotIn(
+            "return real_send(data, target, port_)",
+            src,
+            "抓包 spy 不能转发真实报文到网络",
+        )
+
 
 class TestLoopbackPeerNotPersisted(unittest.TestCase):
     """§2.230：回环对端不落库，历史库里的也要在加载时清掉。"""

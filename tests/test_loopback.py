@@ -560,11 +560,9 @@ class TestChunkedImageTransfer(unittest.TestCase):
         svc = LinxService("A", host_name="ha", port=port)
         svc.start()
         try:
-            real_send = svc.transport.send
-
             def spy(data, target, port_=None):
                 captured.append(data)
-                return real_send(data, target, port_)
+                return True  # 只抓出站字节，不真正发到网络（避免打进本机 2425 上正在运行的客户端）
 
             svc.transport.send = spy  # type: ignore[assignment]
             svc.send_inline_image(
@@ -583,6 +581,14 @@ class TestChunkedImageTransfer(unittest.TestCase):
         per_block_first: list[int] = []
         for i in range(0, len(data_packets), 3):
             group = data_packets[i : i + 3]
+            _header_text, blob = chunks[i // 3]
+            expected_tail = b"#\x00" + blob
+            for raw in group:
+                self.assertTrue(
+                    raw.endswith(expected_tail),
+                    "0xC0 载荷必须恰好是 头#\\0 + blob —— 不许带尾随 NUL"
+                    "（原版按实际载荷长 memcpy，多 1 字节会越界踩坏堆）",
+                )
             parsed = [pkt.Packet.from_bytes(raw) for raw in group]
             assert all(p is not None for p in parsed)
             for p in parsed:
@@ -637,11 +643,9 @@ class TestOptionFlags(unittest.TestCase):
         svc = LinxService("A", host_name="ha", port=port)
         svc.start()
         try:
-            real_send = svc.transport.send
-
             def spy(data, target, port_=None):
                 captured.append(data)
-                return real_send(data, target, port_)
+                return True  # 只抓出站字节，不真正发到网络（避免打进本机 2425 上正在运行的客户端）
 
             svc.transport.send = spy  # type: ignore[assignment]
             svc.send_text(Peer(ip="127.0.0.1", name="X"), "hi", need_ack=True)
@@ -667,11 +671,9 @@ class TestOptionFlags(unittest.TestCase):
         svc = LinxService("A", host_name="ha", port=port)
         svc.start()
         try:
-            real_send = svc.transport.send
-
             def spy(data, target, port_=None):
                 captured.append(data)
-                return real_send(data, target, port_)
+                return True  # 只抓出站字节，不真正发到网络（避免打进本机 2425 上正在运行的客户端）
 
             svc.transport.send = spy  # type: ignore[assignment]
 
@@ -683,7 +685,7 @@ class TestOptionFlags(unittest.TestCase):
                 sender_host="DESKTOP-SG7APHV",
                 extra="0",
             ).to_bytes(DEFAULT_ENCODING)
-            svc._on_datagram(weird, ("127.0.0.1", 2425))  # noqa: SLF001
+            svc._on_datagram(weird, ("127.0.0.1", svc._port))  # noqa: SLF001
 
             self.assertTrue(captured, "未知命令带 SENDCHECKOPT 时必须回执")
             ack = pkt.Packet.from_bytes(captured[0])
@@ -707,11 +709,9 @@ class TestOptionFlags(unittest.TestCase):
         svc = LinxService("邻讯", host_name="ha", port=port)
         svc.start()
         try:
-            real_send = svc.transport.send
-
             def spy(data, target, port_=None):
                 captured.append(data)
-                return real_send(data, target, port_)
+                return True  # 只抓出站字节，不真正发到网络（避免打进本机 2425 上正在运行的客户端）
 
             svc.transport.send = spy  # type: ignore[assignment]
             svc.send_text(Peer(ip="127.0.0.1", name="X"), "你好", need_ack=True)
@@ -736,11 +736,9 @@ class TestOptionFlags(unittest.TestCase):
         svc = LinxService("A", host_name="ha", port=port)
         svc.start()
         try:
-            real_send = svc.transport.send
-
             def spy(data, target, port_=None):
                 captured.append(data)
-                return real_send(data, target, port_)
+                return True  # 只抓出站字节，不真正发到网络（避免打进本机 2425 上正在运行的客户端）
 
             # 伪造一条来自 127.0.0.1、带 CAPUTF8OPT 的报文，触发能力登记
             hello = pkt.build(
@@ -750,7 +748,7 @@ class TestOptionFlags(unittest.TestCase):
                 options=int(Option.CAPUTF8OPT),
                 packet_no=1,
             )
-            svc._on_datagram(hello.to_bytes(DEFAULT_ENCODING), ("127.0.0.1", 2425))
+            svc._on_datagram(hello.to_bytes(DEFAULT_ENCODING), ("127.0.0.1", svc._port))
             self.assertIn("127.0.0.1", svc._utf8_peers)
 
             svc.transport.send = spy  # type: ignore[assignment]
@@ -929,7 +927,12 @@ class TestSameHostPeers(unittest.TestCase):
         try:
             a.start()
             before = a.transport.stats["recv"]
-            a.refresh()
+            # 测试里服务默认静默（§2.230），refresh() 不再向真实局域网广播；
+            # 构造一条自己的上线报文，只单播回本机端口，等价于"广播回环"。
+            own = a._build(
+                Command.BR_ENTRY, sender_name="Alice", sender_host=self.HOST
+            )
+            a.transport.send(a._wire(own), "127.0.0.1", a._port)
             self.assertTrue(
                 wait_for(lambda: a.transport.stats["recv"] > before, timeout=3.0),
                 "没收到自己的广播回环 —— 本机行为与预期不符，用例前提不成立",

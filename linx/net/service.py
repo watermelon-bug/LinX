@@ -826,6 +826,11 @@ class LinxService:
         :param quiet: True = 不写 UI 日志 —— 在线状态跟踪每分钟拿它当
             心跳（§2.28），刷屏的话日志面板就全是"广播上线"了。
         """
+        # ★ 2026-12-19：测试/静默模式下**所有**上线广播都要拦住 —— 不只 start()。
+        #   refresh() / 心跳 heartbeat() / 改状态 / 加网段都会走到这里；漏一条就
+        #   会让测试夹具身份（A@ha）在真实局域网里"复活"。
+        if self._quiet_discovery:
+            return
         wire = self._entry_wire(absence)
         # 广播用 GBK：受众里一定混着飞秋/老飞鸽，UTF-8 昵称在它们那边是乱码
         n = self.transport.broadcast(wire)
@@ -860,6 +865,8 @@ class LinxService:
 
     def exit_broadcast(self) -> None:
         """广播下线（``IPMSG_BR_EXIT``）。"""
+        if self._quiet_discovery:
+            return
         p = self._build(
             Command.BR_EXIT,
             sender_name=self.user_name,
@@ -889,6 +896,8 @@ class LinxService:
         self.absence = absence
         if signature is not None:
             self.signature = signature
+        if self._quiet_discovery:
+            return
         p = self._build(
             Command.BR_ABSENCE,
             sender_name=self.user_name,
@@ -1065,7 +1074,13 @@ class LinxService:
         msg.attachments = [att]
         sent = 0
         for header_text, blob in chunks:
-            payload = header_text.encode("ascii") + b"\x00" + blob + b"\x00"
+            # ★ 2026-12-19：**不许补尾随 NUL**。`_cap/cap.pcap` 里原版单聊 0xC0
+            #   的 30719 条分块，`\x00` 之后的字节数 **恰好 == chunk_size**（无尾巴）。
+            #   原版解析器把这一段按"实际载荷长" memcpy 进 GlobalAlloc(total)
+            #   的缓冲：多 1 个 NUL 就写到缓冲末尾之外。小图堆块按 16 对齐有
+            #   padding 吃了这一字节（16233）；大图 60624 % 16 == 0 没 padding →
+            #   踩坏堆 → 原版闪退（1280x696、60624 字节这次）。
+            payload = header_text.encode("ascii") + b"\x00" + blob
             # ★ 2026-12-19：一块只 build 一次，重复发送**复用同一个 packet_no**。
             #   原版重发同一块时包号不变（`_cap/cap.pcap`：同一个 packet_no 连发
             #   多遍，整轮重发才换新号）。以前每遍都 `_build` 一个新号，原版
