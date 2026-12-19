@@ -538,6 +538,68 @@ class TestChunkedImageTransfer(unittest.TestCase):
         finally:
             pair.close()
 
+    def test_inline_image_wire_matches_original_ver_and_packet_no(self) -> None:
+        """★ 2026-12-19：图片链路要与原版单聊 0xC0 原件同形（`_cap/cap.pcap`）。
+
+        原版单聊发图的两处实测特征：
+          * Ver 段第 2 段是 **262272**（0x40080），不是普通消息的 128；
+          * 同一块重复发送时**复用同一个 packet_no**（整轮重发才换新号）。
+
+        我们之前 Ver 段是 128，且每遍 `_build` 一个新号 —— 原版会把同一块
+        当多个不同报文重复处理；实测 158×345 小图把虚机里的飞秋打崩。
+        """
+        from linx.protocol.constants import parse_feiq_version
+        from linx.protocol.inline_image import split_image
+
+        payload = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01" + bytes(range(256)) * 3
+        chunks = split_image(payload)
+        self.assertGreaterEqual(len(chunks), 2, "用例要覆盖多个分块")
+
+        captured: list[bytes] = []
+        port = free_udp_port()
+        svc = LinxService("A", host_name="ha", port=port)
+        svc.start()
+        try:
+            real_send = svc.transport.send
+
+            def spy(data, target, port_=None):
+                captured.append(data)
+                return real_send(data, target, port_)
+
+            svc.transport.send = spy  # type: ignore[assignment]
+            svc.send_inline_image(
+                Peer(ip="127.0.0.1", name="X"), payload, name="t.jpg", repeat=3
+            )
+        finally:
+            svc.stop()
+
+        self.assertEqual(len(captured), 1 + len(chunks) * 3, "1 条槽位 + 每块 3 遍")
+        slot = pkt.Packet.from_bytes(captured[0])
+        assert slot is not None
+        self.assertEqual(slot.command_id & 0xFF, int(Command.SENDMSG))
+        self.assertEqual(parse_feiq_version(slot.version)["flag"], 262272)
+
+        data_packets = captured[1:]
+        per_block_first: list[int] = []
+        for i in range(0, len(data_packets), 3):
+            group = data_packets[i : i + 3]
+            parsed = [pkt.Packet.from_bytes(raw) for raw in group]
+            assert all(p is not None for p in parsed)
+            for p in parsed:
+                assert p is not None
+                self.assertEqual(p.command_id & 0xFF, int(Command.SENDIMAGE))
+                self.assertEqual(parse_feiq_version(p.version)["flag"], 262272)
+            self.assertEqual(
+                len({p.packet_no for p in parsed}), 1,
+                "同一块重复发送必须复用同一个 packet_no",
+            )
+            self.assertEqual(len(set(group)), 1, "重复发送的必须是同一个报文")
+            per_block_first.append(parsed[0].packet_no)
+        self.assertEqual(
+            len(set(per_block_first)), len(per_block_first),
+            "不同的块要用不同的 packet_no",
+        )
+
     def test_header_offset_math_on_real_sample(self) -> None:
         """真机样本：最后一块的 偏移 + 长度 必须正好等于总长。"""
         from linx.protocol.inline_image import ImageHeader

@@ -921,6 +921,7 @@ class LinxService:
         extra_signature: bool = True,
         command: int = Command.SENDMSG,
         kind: Optional[MessageKind] = None,
+        version: Optional[str] = None,
     ) -> Message:
         """发送文本消息。
 
@@ -964,6 +965,7 @@ class LinxService:
             extra=extra,
             options=options,
             peer_ip=peer.ip,
+            **({"version": version} if version else {}),
         )
 
         if kind is None:
@@ -1003,6 +1005,20 @@ class LinxService:
                 self._pending_acks[(peer.ip, p.packet_no)] = (msg, time.time())
         return msg
 
+    def _image_version(self) -> str:
+        """图片链路（槽位 + 0xC0 分块）的 Ver 段：能力段用 **262272**（0x40080）。
+
+        ★ 2026-12-19：原版单聊 0xC0 原件（`_cap/cap.pcap`）里，原版发图时的
+        槽位 ``SENDMSG``、``SENDINPUTING`` 和每条 ``0xC0`` 分块的 Ver 段第 2 段
+        都是 **262272**，不是普通消息的 ``128``。群图分块早已按 262272 对齐
+        （§2.200），单聊这条一直漏着。
+
+        ``feiq_compat_ver=False`` 时保持协议原样（"1"），不伪造能力位。
+        """
+        if not self.feiq_compat_ver:
+            return self.packet_version
+        return feiq_version_string(primary_mac(), flag=GROUP_IMAGE_FLAG)
+
     def send_inline_image(
         self,
         peer: Peer,
@@ -1032,9 +1048,13 @@ class LinxService:
         """
         chunks = split_image(data)
         tid = ImageHeader.parse(chunks[0][0]).transfer_id  # type: ignore[union-attr]
+        img_ver = self._image_version()
         # ① 槽位消息：正文只有标记，飞秋据此在聊天流里留出位置。
         #    选项位与原版一致（`0x120` = SENDMSG | SENDCHECKOPT，要回执）。
-        msg = self.send_text(peer, make_marker(tid), need_ack=True)
+        #    Ver 段能力位用 262272（原版图片链路实测，见 `_image_version`）。
+        msg = self.send_text(
+            peer, make_marker(tid), need_ack=True, version=img_ver
+        )
         msg.kind = MessageKind.IMAGE
         att = Attachment(
             file_id=0,
@@ -1046,20 +1066,24 @@ class LinxService:
         sent = 0
         for header_text, blob in chunks:
             payload = header_text.encode("ascii") + b"\x00" + blob + b"\x00"
+            # ★ 2026-12-19：一块只 build 一次，重复发送**复用同一个 packet_no**。
+            #   原版重发同一块时包号不变（`_cap/cap.pcap`：同一个 packet_no 连发
+            #   多遍，整轮重发才换新号）。以前每遍都 `_build` 一个新号，原版
+            #   会把同一块当成多个不同报文重复处理。
+            p = self._build(
+                Command.SENDIMAGE,
+                sender_name=self.user_name,
+                sender_host=self.host_name,
+                extra="",
+                options=int(Option.FILEATTACHOPT),
+                peer_ip=peer.ip,
+                version=img_ver,
+            )
+            if not msg.packet_no:
+                msg.packet_no = p.packet_no
+            wire = self._wire_with_raw_extra(p, payload, peer.ip)
             for _ in range(max(1, repeat)):
-                p = self._build(
-                    Command.SENDIMAGE,
-                    sender_name=self.user_name,
-                    sender_host=self.host_name,
-                    extra="",
-                    options=int(Option.FILEATTACHOPT),
-                    peer_ip=peer.ip,
-                )
-                if not msg.packet_no:
-                    msg.packet_no = p.packet_no
-                if self._send_to(
-                    peer.ip, self._wire_with_raw_extra(p, payload, peer.ip)
-                ):
+                if self._send_to(peer.ip, wire):
                     sent += 1
                 if IMAGE_PACE > 0:
                     # ★ 1.9.25（§2.165）：**必须给发送留一点间隔**。
