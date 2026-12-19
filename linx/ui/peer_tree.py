@@ -19,15 +19,19 @@ from __future__ import annotations
 import html
 from typing import Iterable, Optional
 
-from PySide6.QtCore import QPoint, QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QAction,
     QBrush,
     QColor,
     QDragEnterEvent,
     QDropEvent,
+    QIcon,
     QLinearGradient,
+    QPainter,
     QPalette,
+    QPen,
+    QPixmap,
 )
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -81,6 +85,9 @@ def tree_bg_stops(palette) -> tuple[tuple[float, str], ...]:
     from .theme import _shade, mix_color
 
     base = palette.list_bg
+    # Apple 格局：纯平表面（Apple 的列表就是一块均匀的卡片，不做横向渐变）
+    if getattr(palette, "is_apple", False):
+        return ((0.0, base), (0.535, base), (1.0, base))
     # §2.111：原版格局下，列表底色是**白 → 主色浅调**的横向渐变
     # （逐像素 x3 #ffffff → x110 #edf8fd → x205 #daf3fa）。
     # 光调亮度只会得到一片灰白（modern 就是这么做的），必须往主色混。
@@ -103,8 +110,34 @@ def tree_gradient(palette) -> str:
 
 #: 好友列表左右那两条 **1px 边线**（原版实测是恒定薄荷绿；§2.34 改走皮肤边框色）。
 def tree_edge(palette) -> str:
+    # Apple 格局：列表直接坐在白色表面上，不要左右边线
+    if getattr(palette, "is_apple", False):
+        return "transparent"
     # §2.111：原版那两条是**主色系中间调**（#89e8c8），不是中性灰。
     return palette.sep_c if getattr(palette, "is_classic", False) else palette.border
+
+
+def _apple_chevron_icon(expanded: bool, color: str) -> QIcon:
+    """Apple 格局的分组展开指示：细线条 chevron（替代原版的绿圆盘对勾）。"""
+    pm = QPixmap(16, 16)
+    pm.fill(Qt.transparent)
+    painter = QPainter(pm)
+    painter.setRenderHint(QPainter.Antialiasing, True)
+    pen = QPen(QColor(color))
+    pen.setWidthF(1.7)
+    pen.setCapStyle(Qt.RoundCap)
+    pen.setJoinStyle(Qt.RoundJoin)
+    painter.setPen(pen)
+    if expanded:
+        painter.drawPolyline([
+            QPointF(4.0, 6.0), QPointF(8.0, 10.0), QPointF(12.0, 6.0)
+        ])
+    else:
+        painter.drawPolyline([
+            QPointF(6.0, 4.0), QPointF(10.0, 8.0), QPointF(6.0, 12.0)
+        ])
+    painter.end()
+    return QIcon(pm)
 
 
 class PeerRowWidget(QWidget):
@@ -132,8 +165,13 @@ class PeerRowWidget(QWidget):
         #   提到 10pt 之后，`本机用户(PC-DEV)` 这种长主机名会**顶到
         #   视口右边缘把 `)` 截掉**（Linux 渲染实测）。省下 4px 后一行刚好放得下，
         #   左侧头像位置几乎不动（5→4 只左移 1px，仍落在原版 x12 一带）。
-        layout.setContentsMargins(4, 0, 3, 0)
-        layout.setSpacing(4)
+        # Apple 格局：列表行左右各留 8px、头像与文字间距 8px（iOS 列表的内缩）。
+        if getattr(palette, "is_apple", False):
+            layout.setContentsMargins(8, 0, 8, 0)
+            layout.setSpacing(8)
+        else:
+            layout.setContentsMargins(4, 0, 3, 0)
+            layout.setSpacing(4)
 
         # §2.20：改用原版抠出来的 `peer-avatar`（21×25，客户区 x7..27 / y252..274）。
         # 自绘的 person 样式画出来只有 16×11 —— 原版那颗是 20×20 的实心小人，
@@ -187,7 +225,14 @@ class PeerRowWidget(QWidget):
         # 比原版"厚重"一整圈（用户反馈"又小又丑"的一半来源）。
         # 现在**在线/离线都只靠颜色区分**，字重恒定 400。
         color = p.peer_fg_c if online else p.text_muted
-        self.name_label.setText(f'<span style="color:{color}">{name}{host}</span>')
+        if p.is_apple and host:
+            # Apple 格局：主机名降一级（次要文字色），名字本身才是主角
+            self.name_label.setText(
+                f'<span style="color:{color}">{name}</span>'
+                f'<span style="color:{p.peer_sub_fg_c}">{host}</span>'
+            )
+        else:
+            self.name_label.setText(f'<span style="color:{color}">{name}{host}</span>')
 
         # 第二行：原版就是 IP（灰蓝 #88a0c0）；状态信息缀在后面，正在输入优先
         if self.typing:
@@ -201,8 +246,9 @@ class PeerRowWidget(QWidget):
         # 「好友列表中暂时显示对方版本号」（原版右键菜单最后一项）
         if self.show_version and peer.version:
             sub = f"{sub} · v{peer.version}"
+        sub_pt = 9 if p.is_apple else 8
         self.sub_label.setText(
-            f'<span style="color:{p.peer_sub_fg_c};font-size:8pt">{html.escape(sub)}</span>'
+            f'<span style="color:{p.peer_sub_fg_c};font-size:{sub_pt}pt">{html.escape(sub)}</span>'
         )
 
         self.dot.set_state(
@@ -233,9 +279,10 @@ class PeerRowWidget(QWidget):
             return
         text = "99+" if count > 99 else str(count)
         self.badge.setText(text)
+        weight = "font-weight:600;" if self.palette.is_apple else ""
         self.badge.setStyleSheet(
             f"background-color:{self.palette.accent};color:#ffffff;"
-            f"border-radius:8px;font-size:8pt;padding:1px 5px;"
+            f"border-radius:8px;font-size:8pt;padding:1px 5px;{weight}"
         )
         self.badge.show()
 
@@ -562,9 +609,16 @@ class PeerTree(QWidget):
         item.setText(0, f"{name} ({count})")
         font = item.font(0)
         font.setBold(True)
-        item.setFont(0, font)
-        # 原版分组标题是**纯蓝粗体**（取样 #0000f8，§2.15）
-        item.setForeground(0, QColor(fg) if fg else self.palette.qcolor("group_fg_c"))
+        if self.palette.is_apple:
+            # Apple 格局：分组标题是"小节标题"——小一号的次要灰，不抢联系人
+            if font.pointSizeF() > 0:
+                font.setPointSizeF(max(7.5, font.pointSizeF() - 1.0))
+            item.setFont(0, font)
+            item.setForeground(0, QColor(self.palette.text_muted))
+        else:
+            item.setFont(0, font)
+            # 原版分组标题是**纯蓝粗体**（取样 #0000f8，§2.15）
+            item.setForeground(0, QColor(fg) if fg else self.palette.qcolor("group_fg_c"))
         item.setFlags(Qt.ItemIsEnabled)
         item.setToolTip(0, tr('{0} — {1} 项\n双击可折叠 / 展开').format(name, count))
         # 原版分组行只有 **18px** 高（联系人行 32px）—— 见 §2.18 实测
@@ -612,6 +666,9 @@ class PeerTree(QWidget):
         if item is None or not item.data(0, _IS_GROUP_ROLE):
             return
         expanded = item.isExpanded()
+        if self.palette.is_apple:
+            item.setIcon(0, _apple_chevron_icon(expanded, self.palette.text_muted))
+            return
         bitmap = "group-disc-down" if expanded else "group-disc-right"
         icon = icons.bitmap_icon(bitmap)
         if icon.isNull():

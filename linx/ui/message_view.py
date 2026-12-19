@@ -95,7 +95,12 @@ _COLOR_NOTICE_ICON = "#7FA3D8"
 
 def _accent_pair(palette) -> tuple[str, str, str]:
     """(收到, 发出, 系统) 三色。§2.34 对比度：浅色皮肤沿用原版蓝/绿；
-    深色皮肤换成亮系（原先的 #1414c8 / #008040 在深底上几乎看不见）。"""
+    深色皮肤换成亮系（原先的 #1414c8 / #008040 在深底上几乎看不见）。
+
+    Apple 格局单独一套：收到 = 正文标签色，发出 = 强调蓝，系统/提示 = 次要灰
+    （消息区是白底/深底卡片，蓝和灰都按令牌走，不再用原版 navy/墨绿）。"""
+    if palette is not None and getattr(palette, "is_apple", False):
+        return palette.text, palette.primary, palette.text_muted
     if palette is not None and getattr(palette, "dark", False):
         return (
             _shade(palette.primary, 0.30),
@@ -103,6 +108,13 @@ def _accent_pair(palette) -> tuple[str, str, str]:
             _shade(palette.primary, 0.38),
         )
     return _COLOR_IN, _COLOR_OUT, _COLOR_SYSTEM
+
+
+def _link_color(palette) -> str:
+    """消息里「打开文件 / 对话」这类链接的颜色。"""
+    if getattr(palette, "is_apple", False):
+        return palette.primary
+    return palette.primary_dark if getattr(palette, "dark", False) else _COLOR_LINK
 #: 正文相对发送者行的缩进（像素，约一个中文字宽）
 _BODY_INDENT = 16
 
@@ -316,7 +328,7 @@ def _no_break(text: str) -> str:
 
 def actions_html(path: str, palette: Palette) -> str:
     """「打开文件  打开所在文件夹  删除  永久删除」那一行。"""
-    color = palette.primary_dark if getattr(palette, "dark", False) else _COLOR_LINK
+    color = _link_color(palette)
     links = [
         f'<a href="{action_href(action, path)}" '
         f'style="color:{color};text-decoration:underline">{_no_break(label)}</a>'
@@ -358,7 +370,7 @@ def group_head_html(
             f'<span style="color:{color}">{html.escape(prefix)}) '
             f"{html.escape(stamp)}</span>"
         )
-    link = palette.primary_dark if getattr(palette, "dark", False) else _COLOR_LINK
+    link = _link_color(palette)
     href = action_href("chat", ip)
     return (
         tr('<span style="color:{0}">{1}<a href="{2}" style="color:{3};text-decoration:underline">对话</a>) {4}</span>').format(color, html.escape(prefix), href, link, html.escape(stamp))

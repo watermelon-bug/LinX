@@ -849,6 +849,7 @@ class MainWindow(QMainWindow):
         row.setContentsMargins(0, 0, 0, 0)
         # 3 → 2：三个间隙各省 1px，昵称列多出 3px（见上面 setHorizontalSpacing）
         row.setSpacing(2)
+        self._status_row = row
 
         self.status_dot = StatusDot(size=13)
         row.addWidget(self.status_dot)
@@ -1007,6 +1008,7 @@ class MainWindow(QMainWindow):
         edge = QFrame()
         edge.setObjectName("topEdge")
         edge.setFixedHeight(2)
+        self.top_edge = edge
         return edge
 
     def _build_search_row(self) -> QWidget:
@@ -1017,6 +1019,8 @@ class MainWindow(QMainWindow):
         # 别在这里再叠一层外边距，会整体右移十几像素。
         row.setContentsMargins(4, 0, 6, 0)
         row.setSpacing(3)
+        self._search_row_layout = row
+        self._search_box = box
 
         self.search_icon = QLabel()
         # 必须显式透明：全局 QSS 会给 QWidget 铺 window_bg，
@@ -1045,6 +1049,8 @@ class MainWindow(QMainWindow):
         wrap_layout.setContentsMargins(0, 3, 0, 1)
         wrap_layout.setSpacing(0)
         wrap_layout.addWidget(box)
+        self._search_wrap = wrapper
+        self._search_wrap_layout = wrap_layout
         return wrapper
 
     # ---- 图标行 ----
@@ -1071,7 +1077,8 @@ class MainWindow(QMainWindow):
         self._apply_icon(btn, name, muted)
         return btn
 
-    def _apply_icon(self, btn: QToolButton, name: str, muted: bool) -> None:
+    def _apply_icon(self, btn: QToolButton, name: str, muted: bool,
+                    active: bool = False) -> None:
         """按皮肤给一个工具按钮上图标：有原版位图就优先用位图。"""
         asset = self._icon_assets.get(btn)
         if asset:
@@ -1081,6 +1088,17 @@ class MainWindow(QMainWindow):
                 btn.setIconSize(px.size())
                 return
         p = self.theme.palette
+        if getattr(p, "is_apple", False):
+            # Apple 格局：图标一律单色线稿 —— 未选中=次要灰，当前视图=强调蓝，
+            # 左下主菜单钮坐在实心蓝圆上 = 用 on_primary 反白。
+            if btn is getattr(self, "me_button", None):
+                btn.setIcon(icons.icon(name, p.on_primary_c,
+                                       hover_color=p.on_primary_c))
+            elif active:
+                btn.setIcon(icons.icon(name, p.primary, hover_color=p.primary))
+            else:
+                btn.setIcon(icons.icon(name, p.text_muted, hover_color=p.primary))
+            return
         btn.setIcon(
             icons.icon(
                 name,
@@ -1090,8 +1108,12 @@ class MainWindow(QMainWindow):
         )
 
     def _refresh_main_icons(self) -> None:
+        active_btn = None
+        for btn in getattr(self, "icon_tabs", []):
+            if btn.objectName() == "iconTabActive":
+                active_btn = btn
         for btn, name, muted in self._main_icons:
-            self._apply_icon(btn, name, muted)
+            self._apply_icon(btn, name, muted, active=(btn is active_btn))
 
     def _build_icon_bar(self) -> QWidget:
         """原版那一排**无文字**的小图标（浅色底，各占 1/4 宽）。
@@ -1161,6 +1183,12 @@ class MainWindow(QMainWindow):
             btn.setObjectName("iconTabActive" if i == index else "iconTab")
             btn.style().unpolish(btn)
             btn.style().polish(btn)
+        if getattr(self.theme.palette, "is_apple", False):
+            # Apple 格局下当前视图的图标要换成强调蓝，所以跟着重刷一遍
+            names = {b: (n, m) for b, n, m in self._main_icons}
+            for i, btn in enumerate(self.icon_tabs):
+                name, muted = names.get(btn, ("message", False))
+                self._apply_icon(btn, name, muted, active=(i == index))
 
     def _switch_view(self, index: int) -> None:
         """切换主窗内容视图（图标行 4 颗）。"""
@@ -3639,18 +3667,107 @@ class MainWindow(QMainWindow):
     # 主题
     # ==================================================================
 
+    def _apply_chrome_metrics(self) -> None:
+        """按界面格局调固定尺寸 / 头像画法（Apple 格局专用的一套度量）。
+
+        classic / modern 格局下这里恢复的全是原版实测值，不影响既有观感：
+          * 标题栏 32px（classic 20px）、顶部 2px 边线隐去（高度 0）；
+          * 图标行 40px（classic 32px），图标 22px；
+          * 搜索框左右留 8px、做成胶囊；
+          * 头像切到"圆形首字母"，好友行加高到 46px（分组 26px）；
+          * 左下主菜单圆钮图标缩到 24px（实心蓝圆上反白）。
+        """
+        p = self.theme.palette
+        apple = bool(getattr(p, "is_apple", False))
+        tb = getattr(self, "title_bar", None)
+        if tb is not None:
+            tb.setFixedHeight(32 if apple else 20)
+            tb.title_label.setContentsMargins(0, 0, 0, 0 if apple else 4)
+            lay = tb.layout()
+            if lay is not None:
+                lay.setContentsMargins(12 if apple else 2, 0, 10 if apple else 11, 0)
+        edge = getattr(self, "top_edge", None)
+        if edge is not None:
+            edge.setFixedHeight(0 if apple else 2)
+        bar = getattr(self, "icon_bar", None)
+        if bar is not None:
+            bar.setFixedHeight(40 if apple else 32)
+        for btn in getattr(self, "icon_tabs", []):
+            btn.setFixedHeight(40 if apple else 32)
+            asset = self._icon_assets.get(btn, "")
+            if not icons.has_bitmap(asset):
+                side = 22 if apple else 26
+                btn.setIconSize(QSize(side, side))
+        me_btn = getattr(self, "me_button", None)
+        if me_btn is not None and not icons.has_bitmap("menu-ball"):
+            side = 24 if apple else 34
+            me_btn.setIconSize(QSize(side, side))
+        wrap = getattr(self, "_search_wrap_layout", None)
+        if wrap is not None:
+            if apple:
+                wrap.setContentsMargins(8, 4, 8, 6)
+            else:
+                wrap.setContentsMargins(0, 3, 0, 1)
+        row = getattr(self, "_search_row_layout", None)
+        if row is not None:
+            if apple:
+                row.setContentsMargins(8, 0, 8, 0)
+                row.setSpacing(6)
+            else:
+                row.setContentsMargins(4, 0, 6, 0)
+                row.setSpacing(3)
+        # 资料区第一行：Apple 格局"名字在前、状态靠右"（名字是主角）；
+        # classic 保持原版"●在线▾ 名字"的顺序。
+        srow = getattr(self, "_status_row", None)
+        if srow is not None and hasattr(self, "me_name"):
+            # 状态下拉在 Apple 格局用 10pt 字，原来 24px 宽会把"在线"裁掉半个字
+            self.status_combo.setFixedWidth(36 if apple else 24)
+            self.status_combo.setFixedHeight(22 if apple else 16)
+            self.status_arrow.setFixedWidth(8 if apple else 6)
+            parts = [self.status_dot, self.status_combo, self.status_arrow, self.me_name]
+            for w in parts:
+                srow.removeWidget(w)
+            if apple:
+                srow.addWidget(self.me_name, 1)
+                srow.addWidget(self.status_dot, 0)
+                srow.addWidget(self.status_combo, 0)
+                srow.addWidget(self.status_arrow, 0)
+            else:
+                srow.addWidget(self.status_dot, 0)
+                srow.addWidget(self.status_combo, 0)
+                srow.addWidget(self.status_arrow, 0)
+                srow.addWidget(self.me_name, 1)
+        # 头像画法 + 好友树行高
+        from . import widgets as _widgets
+
+        _widgets.set_avatar_style("monogram" if apple else "person")
+        if apple:
+            theme.set_tree_metrics({"group_row": 26, "peer_row": 46, "indent": 0})
+        else:
+            from . import skin_package as _skin
+
+            theme.set_tree_metrics(_skin.tree_metrics_for(self.app.settings.skin))
+        for w in QApplication.allWidgets():
+            if isinstance(w, InitialsAvatar):
+                w.set(w._text)
+
     def apply_theme(self) -> None:
         s = self.app.settings
         was_visible = self.isVisible()
         self.theme = ThemeState(
             palette=get_palette(s.skin), font_family=s.font_family, font_size=s.font_size
         )
+        palette = self.theme.palette
+        apple = bool(getattr(palette, "is_apple", False))
+        # Apple 格局的基准字号比 classic 大一档（10pt vs 9pt）：9pt 无衬线中文
+        # 发虚，Apple 的正文基准是 13px（≈10pt@96dpi）。
+        ui_size = max(s.font_size, 10) if apple else s.font_size
         qapp = QApplication.instance()
         if qapp is not None:
             # §2.21：界面字体设成原版那种**单色点阵**（宋体内嵌字模 + Tahoma
             # 无抗锯齿）。必须在 setStyleSheet **之前**设：QSS 只覆盖
             # family/size，不会碰 styleStrategy，所以两者互不冲突。
-            apply_global_font(qapp, s.font_family, s.font_size)
+            apply_global_font(qapp, s.font_family, ui_size, chrome=palette.chrome)
             # ★★ 1.9.75（§2.229）：**样式表没变就别重设**。
             #   `QApplication.setStyleSheet()` 会把**当前所有存活控件**重新
             #   polish 一遍 —— 是平方级的。测试里每建一个主窗口就调一次，
@@ -3681,6 +3798,7 @@ class MainWindow(QMainWindow):
             tooltip_mod.apply_palette(self.theme.palette)
 
         # 自绘图标颜色是烧进位图的 —— 换肤时必须整批重画，否则会留下旧皮肤的描边
+        self._apply_chrome_metrics()
         self.peer_tree.apply_palette(self.theme.palette)
         self.peer_tree.set_current_skin(s.skin)
         self._refresh_main_icons()

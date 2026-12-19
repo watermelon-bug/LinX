@@ -380,17 +380,29 @@ class MultiChatWindow(QDialog):
         #    窗口一拉宽就消失，用户就是拿"底部没有滚动条"来指我们的。
         self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
         #    亮色细条 + 两端无箭头，逐像素照原版（#E8F5F1 底、#8BBB7A 滑块）。
-        self.table.horizontalScrollBar().setStyleSheet(
-            "QScrollBar:horizontal {"
-            f" height: {_SCROLLBAR_HEIGHT}px; background: #E8F5F1;"
-            " border: 0; border-top: 1px solid #C8DCD4; margin: 0; }"
-            "QScrollBar::handle:horizontal { background: #8BBB7A;"
-            " border-radius: 0; min-width: 24px; }"
-            "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {"
-            " width: 0; border: 0; background: transparent; }"
-            "QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {"
-            " background: transparent; }"
-        )
+        if getattr(self.palette, "is_apple", False):
+            self.table.horizontalScrollBar().setStyleSheet(
+                "QScrollBar:horizontal { background: transparent; height: 8px;"
+                " margin: 1px 2px; border: none; }"
+                f"QScrollBar::handle:horizontal {{ background: {self.palette.border};"
+                " border-radius: 3px; min-width: 24px; }"
+                "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {"
+                " width: 0; height: 0; border: 0; background: transparent; }"
+                "QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {"
+                " background: transparent; }"
+            )
+        else:
+            self.table.horizontalScrollBar().setStyleSheet(
+                "QScrollBar:horizontal {"
+                f" height: {_SCROLLBAR_HEIGHT}px; background: #E8F5F1;"
+                " border: 0; border-top: 1px solid #C8DCD4; margin: 0; }"
+                "QScrollBar::handle:horizontal { background: #8BBB7A;"
+                " border-radius: 0; min-width: 24px; }"
+                "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {"
+                " width: 0; border: 0; background: transparent; }"
+                "QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {"
+                " background: transparent; }"
+            )
 
         vheader = self.table.verticalHeader()
         vheader.setVisible(False)

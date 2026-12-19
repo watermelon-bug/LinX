@@ -222,7 +222,10 @@ class TransferPanel(QWidget):
                 #   ★ 字体用 setFont 锁宋体 9pt（§2.26 ⑧：QSS 会挑宽字体截字）；
                 #   颜色/边框交给 _style_title()，两边必须是同一套值 —— 构造期的
                 #   内联 setStyleSheet 优先级高于之后设的 QSS，写成两套会打架。
-                self.title_label.setFont(QFont("SimSun", 9))
+                self.title_label.setFont(
+                    self._title_font(palette) if getattr(palette, "is_apple", False)
+                    else QFont("SimSun", 9)
+                )
                 self._style_title()
                 self.title_label.setFixedHeight(20)
             elif compact and direction == Direction.IN:
@@ -232,11 +235,18 @@ class TransferPanel(QWidget):
                 #   这里只做样式，**不加进布局**：由 _build_receive_buttons()
                 #   拼到第一行最左边。
                 self.title_label.setObjectName("recvPanelTitle")
-                _t = QFont("SimSun", 9)
-                _t.setBold(True)
+                if getattr(palette, "is_apple", False):
+                    _t = self._title_font(palette)
+                else:
+                    _t = QFont("SimSun", 9)
+                    _t.setBold(True)
                 self.title_label.setFont(_t)
+                _recv_fg = (
+                    palette.primary if getattr(palette, "is_apple", False)
+                    else RECV_LINK_COLOR
+                )
                 self.title_label.setStyleSheet(
-                    f"color:{RECV_LINK_COLOR};border:none;background:transparent;"
+                    f"color:{_recv_fg};border:none;background:transparent;"
                     "padding:0;"
                 )
                 self.title_label.setFixedHeight(RECV_BUTTON_H)
@@ -347,28 +357,41 @@ class TransferPanel(QWidget):
                 _sb_track = _shade(palette.primary_light, 0.05)
                 _sb_handle = _shade(palette.primary, 0.55)
                 _sb_handle_hi = _shade(palette.primary, 0.42)
-                self.table.horizontalScrollBar().setStyleSheet(
-                    # ★ 两端按钮要露出来，**必须**在 `QScrollBar:horizontal` 上写
-                    #   `margin` 把滑槽两端各让出 13px —— 只给 add-line/sub-line 写
-                    #   width 是没用的（它们被挤成 0 宽），1.5.5 实测就是"杆两端
-                    #   空白、箭头不存在"。margin 让的是 13 = 按钮宽，高度仍是 16。
-                    f"QScrollBar:horizontal{{background:{_sb_track};"
-                    f"border:1px solid {_sb_edge};height:16px;"
-                    "margin:0px 13px 0px 13px;}"
-                    f"QScrollBar::handle:horizontal{{background:{_sb_handle};"
-                    f"border:1px solid {_sb_edge};border-radius:0px;min-width:24px;}}"
-                    f"QScrollBar::handle:horizontal:hover{{background:{_sb_handle_hi};}}"
-                    # 去掉 1px 边框后内容区正好 11x14，与 scroll_arrow_png() 同尺寸
-                    f"QScrollBar::sub-line:horizontal{{background:{_sb_track};"
-                    f"border:1px solid {_sb_edge};width:11px;height:14px;"
-                    "subcontrol-origin:margin;subcontrol-position:left;}"
-                    f"QScrollBar::add-line:horizontal{{background:{_sb_track};"
-                    f"border:1px solid {_sb_edge};width:11px;height:14px;"
-                    "subcontrol-origin:margin;subcontrol-position:right;}"
-                    + _arrow_qss()
-                    + f"QScrollBar::add-page:horizontal,QScrollBar::sub-page:horizontal{{"
-                    f"background:{_sb_track};}}"
-                )
+                if getattr(palette, "is_apple", False):
+                    # Apple 格局：细胶囊滚动条，不要原版那条 16px 格状条
+                    self.table.horizontalScrollBar().setStyleSheet(
+                        "QScrollBar:horizontal{background:transparent;height:8px;"
+                        "margin:1px 2px;}"
+                        f"QScrollBar::handle:horizontal{{background:{palette.border};"
+                        "border-radius:3px;min-width:24px;}"
+                        "QScrollBar::add-line,QScrollBar::sub-line{width:0;height:0;"
+                        "border:none;background:none;}"
+                        "QScrollBar::add-page,QScrollBar::sub-page{background:none;"
+                        "border:none;}"
+                    )
+                else:
+                    self.table.horizontalScrollBar().setStyleSheet(
+                        # ★ 两端按钮要露出来，**必须**在 `QScrollBar:horizontal` 上写
+                        #   `margin` 把滑槽两端各让出 13px —— 只给 add-line/sub-line 写
+                        #   width 是没用的（它们被挤成 0 宽），1.5.5 实测就是"杆两端
+                        #   空白、箭头不存在"。margin 让的是 13 = 按钮宽，高度仍是 16。
+                        f"QScrollBar:horizontal{{background:{_sb_track};"
+                        f"border:1px solid {_sb_edge};height:16px;"
+                        "margin:0px 13px 0px 13px;}"
+                        f"QScrollBar::handle:horizontal{{background:{_sb_handle};"
+                        f"border:1px solid {_sb_edge};border-radius:0px;min-width:24px;}}"
+                        f"QScrollBar::handle:horizontal:hover{{background:{_sb_handle_hi};}}"
+                        # 去掉 1px 边框后内容区正好 11x14，与 scroll_arrow_png() 同尺寸
+                        f"QScrollBar::sub-line:horizontal{{background:{_sb_track};"
+                        f"border:1px solid {_sb_edge};width:11px;height:14px;"
+                        "subcontrol-origin:margin;subcontrol-position:left;}"
+                        f"QScrollBar::add-line:horizontal{{background:{_sb_track};"
+                        f"border:1px solid {_sb_edge};width:11px;height:14px;"
+                        "subcontrol-origin:margin;subcontrol-position:right;}"
+                        + _arrow_qss()
+                        + f"QScrollBar::add-page:horizontal,QScrollBar::sub-page:horizontal{{"
+                        f"background:{_sb_track};}}"
+                    )
             else:
                 # 发送表四列 166px 正好铺满，不用滚。
                 self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -378,7 +401,10 @@ class TransferPanel(QWidget):
             #   写了 padding:6px，6 + 16(9pt 行高) + 6 = 28 > 表头高度 18
             #   ⇒ 下半截被裁。这里对紧凑表格把 padding 归零。
             self.grid_color = palette.border
-            if direction == Direction.IN:
+            if getattr(palette, "is_apple", False):
+                # Apple 格局：无网格线的简洁表格，表头是次要灰小字
+                self.table.setStyleSheet(self._apple_table_qss(palette))
+            elif direction == Direction.IN:
                 # ★ §2.63 原版接收表逐像素采样：表头是**竖向渐变**、粗体字居中，
                 #   表头下沿再压一条浅线；网格线极淡 (240,240,240)，不是深灰，
                 #   否则整块看着"脏"。
@@ -526,18 +552,28 @@ class TransferPanel(QWidget):
         btn.setToolTip(tip)
         btn.setCursor(Qt.PointingHandCursor)
         btn.setFixedSize(26, 20)
-        # 原版这四颗是**白底 + 深灰 1px 边框**的小方块（§2.62 采样：边框像素
-        # ≈ (103,108,104)），和表头格子同款。用皮肤 border 太淡，在白底栏里
-        # 几乎看不出是按钮，所以单独给一档中间灰。
-        btn.setStyleSheet(
-            # ★ §2.66：**必须显式写 border-radius:0px** —— 全局 QSS 给 QToolButton
-            #   带圆角，局部样式没声明的属性会从全局继承，于是这四颗变成圆角
-            #   小胶囊；原版是直角格子（跟表头格子同款）。边框色也按原版采样
-            #   压深到 #676C68（#A9A9A9 是系统灰，在白底栏里淡到看不出）。
-            "QToolButton{min-width:0;border:1px solid #676C68;background:#FFFFFF;"
-            "border-radius:0px;padding:0px;font-size:9pt;}"
-            "QToolButton:hover{background:#EFF6FC;}"
-        )
+        p = getattr(self, "palette", None)
+        if p is not None and getattr(p, "is_apple", False):
+            # Apple 格局：圆角浅描边小按钮（不再复刻原版直角格）
+            btn.setStyleSheet(
+                f"QToolButton{{min-width:0;border:1px solid {p.border};"
+                f"background:{p.panel_bg};color:{p.text};"
+                "border-radius:6px;padding:0px;font-size:8pt;}"
+                f"QToolButton:hover{{background:{p.primary_light};}}"
+            )
+        else:
+            # 原版这四颗是**白底 + 深灰 1px 边框**的小方块（§2.62 采样：边框像素
+            # ≈ (103,108,104)），和表头格子同款。用皮肤 border 太淡，在白底栏里
+            # 几乎看不出是按钮，所以单独给一档中间灰。
+            btn.setStyleSheet(
+                # ★ §2.66：**必须显式写 border-radius:0px** —— 全局 QSS 给 QToolButton
+                #   带圆角，局部样式没声明的属性会从全局继承，于是这四颗变成圆角
+                #   小胶囊；原版是直角格子（跟表头格子同款）。边框色也按原版采样
+                #   压深到 #676C68（#A9A9A9 是系统灰，在白底栏里淡到看不出）。
+                "QToolButton{min-width:0;border:1px solid #676C68;background:#FFFFFF;"
+                "border-radius:0px;padding:0px;font-size:9pt;}"
+                "QToolButton:hover{background:#EFF6FC;}"
+            )
         btn.clicked.connect(lambda _=False: handler())
         return btn
 
@@ -614,7 +650,10 @@ class TransferPanel(QWidget):
             btn.setObjectName("primary")
         if self.compact:
             # 右栏窄，按钮必须能压到三四十像素还不截字
-            btn.setStyleSheet("padding:1px 2px;font-size:7.5pt;border-radius:2px;")
+            if getattr(self.palette, "is_apple", False):
+                btn.setStyleSheet("padding:1px 2px;font-size:8pt;border-radius:6px;")
+            else:
+                btn.setStyleSheet("padding:1px 2px;font-size:7.5pt;border-radius:2px;")
         btn.clicked.connect(lambda _=False: slot())
         self._buttons.append(btn)
         return btn
@@ -632,30 +671,51 @@ class TransferPanel(QWidget):
         """
         btn = QPushButton(text)
         btn.setToolTip(tip)
-        _f = QFont("SimSun", 9)
-        _f.setBold(True)
-        # 字体必须 setFont：QSS 的 font-family 会挑宽字体，四字就被截成三个半
-        btn.setFont(_f)
-        # 宽度按字宽算：Qt 的宋体粗体比 GDI 宽 1px/字（原版 4 字 53px），
-        # 所以这里只留 2px 边框余量，多出来的空隙交给布局均分（见下面 grow）
-        width = max(28, QFontMetrics(_f).horizontalAdvance(text) + 2)
-        btn.setMinimumWidth(width)
-        # 允许长一点点：第二行四颗**没有 stretch**，布局会把剩下的几个像素
-        # 均分给它们 —— 原版那一行是从栏左铺到栏右、一颗不空的。
-        btn.setMaximumWidth(width + 24)
-        btn.setFixedHeight(RECV_BUTTON_H)
-        btn.setCursor(Qt.PointingHandCursor)
-        # ★ 这里**不能**写 `min-width:0`：QSS 的 min-width 会盖掉
-        #   setFixedSize，布局就敢把「接收」压到 28px（实测过）。
-        btn.setStyleSheet(
-            "QPushButton{padding:0px;border:1px solid #A9A9A9;"
-            "border-radius:0px;color:#000000;"
-            "background:qlineargradient(x1:0,y1:0,x2:0,y2:1,"
-            "stop:0 #FFFFFF,stop:1 #F1F1F1);}"
-            "QPushButton:hover{background:#EAF4FE;}"
-            "QPushButton:pressed{background:#D8E9F8;}"
-            "QPushButton:disabled{color:#9A9A9A;background:#F4F4F4;}"
-        )
+        if getattr(self.palette, "is_apple", False):
+            # Apple 格局：圆角描边小按钮（主色浅底 hover）
+            p = self.palette
+            _f = QFont()
+            _f.setPointSize(8)
+            _f.setWeight(QFont.Weight.DemiBold)
+            btn.setFont(_f)
+            width = max(34, QFontMetrics(_f).horizontalAdvance(text) + 12)
+            btn.setMinimumWidth(width)
+            btn.setMaximumWidth(width + 20)
+            btn.setFixedHeight(RECV_BUTTON_H)
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.setStyleSheet(
+                f"QPushButton{{padding:0px;border:1px solid {p.border};"
+                f"border-radius:6px;color:{p.text};background:{p.panel_bg};}}"
+                f"QPushButton:hover{{background:{p.primary_light};}}"
+                f"QPushButton:pressed{{background:{p.primary_light};}}"
+                f"QPushButton:disabled{{color:{p.text_muted};"
+                f"background:{p.window_bg};border-color:{p.border};}}"
+            )
+        else:
+            _f = QFont("SimSun", 9)
+            _f.setBold(True)
+            # 字体必须 setFont：QSS 的 font-family 会挑宽字体，四字就被截成三个半
+            btn.setFont(_f)
+            # 宽度按字宽算：Qt 的宋体粗体比 GDI 宽 1px/字（原版 4 字 53px），
+            # 所以这里只留 2px 边框余量，多出来的空隙交给布局均分（见下面 grow）
+            width = max(28, QFontMetrics(_f).horizontalAdvance(text) + 2)
+            btn.setMinimumWidth(width)
+            # 允许长一点点：第二行四颗**没有 stretch**，布局会把剩下的几个像素
+            # 均分给它们 —— 原版那一行是从栏左铺到栏右、一颗不空的。
+            btn.setMaximumWidth(width + 24)
+            btn.setFixedHeight(RECV_BUTTON_H)
+            btn.setCursor(Qt.PointingHandCursor)
+            # ★ 这里**不能**写 `min-width:0`：QSS 的 min-width 会盖掉
+            #   setFixedSize，布局就敢把「接收」压到 28px（实测过）。
+            btn.setStyleSheet(
+                "QPushButton{padding:0px;border:1px solid #A9A9A9;"
+                "border-radius:0px;color:#000000;"
+                "background:qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+                "stop:0 #FFFFFF,stop:1 #F1F1F1);}"
+                "QPushButton:hover{background:#EAF4FE;}"
+                "QPushButton:pressed{background:#D8E9F8;}"
+                "QPushButton:disabled{color:#9A9A9A;background:#F4F4F4;}"
+            )
         btn.clicked.connect(lambda _=False: slot())
         self._buttons.append(btn)
         if single:
@@ -1025,7 +1085,12 @@ class TransferPanel(QWidget):
                 # 「类型」列也是蓝的；做完的/失败的任务让状态色盖过蓝色。
                 item.setIcon(self._row_icon(kind, obj) if col == 0 else QIcon())
                 if col == 1 or kind == _ROW_OFFER:
-                    item.setForeground(QColor(RECV_LINK_COLOR))
+                    link = (
+                        self.palette.primary
+                        if getattr(self.palette, "is_apple", False)
+                        else RECV_LINK_COLOR
+                    )
+                    item.setForeground(QColor(link))
                 if col == 1:
                     # 原版的「文件 / 文件夹」在类型列里**居中**（墨迹 x470，
                     # 单元格 461..505 ⇒ 左右各留 10px）
@@ -1040,7 +1105,12 @@ class TransferPanel(QWidget):
             is_dir = os.path.isdir(obj)
         elif obj is not None:
             is_dir = bool(obj.attachment.is_directory)
-        return make_icon("folder" if is_dir else "file", "#5A5A5A", size=12)
+        color = (
+            self.palette.text_muted
+            if getattr(self.palette, "is_apple", False)
+            else "#5A5A5A"
+        )
+        return make_icon("folder" if is_dir else "file", color, size=12)
 
     def _state_text(self, task: TransferTask) -> str:
         label = _STATE_LABELS.get(task.state, str(task.state))
@@ -1057,6 +1127,8 @@ class TransferPanel(QWidget):
         if task is None:
             return QColor(p.text_muted)
         if task.state == TransferState.DONE:
+            if getattr(p, "is_apple", False):
+                return QColor("#4CD97A" if p.dark else "#1E8E3E")
             return QColor("#43a047")
         if task.state == TransferState.FAILED:
             return QColor(p.accent)
@@ -1267,14 +1339,44 @@ class TransferPanel(QWidget):
         if self.title_label is not None:
             if self.compact and self.direction == Direction.OUT:
                 # OUT 紧凑态的标题是纯粗体文字，不进色块样式（§2.26 ⑧）
+                if getattr(palette, "is_apple", False):
+                    self.title_label.setFont(self._title_font(palette))
                 self.title_label.setStyleSheet(
                     f"color:{palette.text};font-weight:600;font-size:9pt;"
                     "border:none;background:transparent;padding:0;"
                 )
             else:
+                if self.compact and getattr(palette, "is_apple", False):
+                    self.title_label.setFont(self._title_font(palette))
                 self._style_title()
         if not self.compact:
             self.hint.setStyleSheet(f"color:{palette.text_muted};")
+        if hasattr(self, "table") and getattr(palette, "is_apple", False):
+            self.table.setStyleSheet(self._apple_table_qss(palette))
+
+    @staticmethod
+    def _title_font(palette) -> QFont:
+        """Apple 格局的面板小标题字体（系统 UI 字体、半粗、10pt）。"""
+        f = QFont()
+        f.setPointSize(10)
+        f.setWeight(QFont.Weight.DemiBold)
+        return f
+
+    @staticmethod
+    def _apple_table_qss(p: Palette) -> str:
+        """Apple 格局的紧凑表格：无网格线、表头次要灰小字、选中是浅主题底。"""
+        return (
+            f"QTableWidget{{font-size:9pt;background:{p.panel_bg};"
+            f"alternate-background-color:{p.panel_bg};color:{p.text};"
+            f"border:none;gridline-color:{p.border};"
+            f"selection-background-color:{p.primary_light};"
+            f"selection-color:{p.text};}}"
+            f"QTableWidget::item:selected{{background-color:{p.primary_light};"
+            f"color:{p.text};}}"
+            f"QHeaderView::section{{background:{p.window_bg};"
+            f"color:{p.text_muted};font-weight:600;font-size:8pt;"
+            f"border:none;border-bottom:1px solid {p.border};padding:0px;}}"
+        )
 
     def _style_title(self) -> None:
         if self.title_label is None:
@@ -1285,10 +1387,24 @@ class TransferPanel(QWidget):
             #   四颗按钮**；「发送文件」本身是无框纯文字、不加粗、与按钮同字号
             #   （5x 放大截图逐像素确认）。原来这里画成 primary_light 底色 +
             #   粗体，比按钮显眼得多，一排看过去很花。
+            if getattr(p, "is_apple", False):
+                self.title_label.setStyleSheet(
+                    f"QLabel#panelTitle{{background:transparent;color:{p.text};"
+                    "font-size:10pt;font-weight:600;"
+                    "border:none;padding:0px;}"
+                )
+            else:
+                self.title_label.setStyleSheet(
+                    "QLabel#panelTitle{background:transparent;color:#000000;"
+                    "font-family:SimSun;font-size:9pt;font-weight:normal;"
+                    "border:none;padding:0px;}"
+                )
+            return
+        if getattr(p, "is_apple", False):
             self.title_label.setStyleSheet(
-                "QLabel#panelTitle{background:transparent;color:#000000;"
-                "font-family:SimSun;font-size:9pt;font-weight:normal;"
-                "border:none;padding:0px;}"
+                "QFrame#panelTitle, QLabel#panelTitle{"
+                f"background-color:transparent;color:{p.text};"
+                "font-weight:600;padding:3px 2px;border:none;}"
             )
             return
         self.title_label.setStyleSheet(

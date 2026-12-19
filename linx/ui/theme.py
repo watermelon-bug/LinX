@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import sys
 from dataclasses import dataclass, field
+from string import Template
 from typing import Optional
 
 from PySide6.QtGui import QColor, QFont
@@ -95,6 +96,10 @@ class Palette:
 
     bubble_out_text: str = "#ffffff"
     """自己气泡上的文字颜色"""
+
+    on_primary: str = ""
+    """主色填充上的文字/图标色。空 = 按主色亮度自动取黑/白（见 on_primary_c）；
+    Apple 深色皮肤的主色是浅蓝，白字不达标，所以这里显式给深色。"""
 
     dark: bool = False
 
@@ -157,13 +162,17 @@ class Palette:
 
     # ---- 格局维度（§2.111）----
     chrome: str = "modern"
-    """界面格局，只有两个合法值（其它值一律按 ``modern`` 处理）：
+    """界面格局。合法值三个（其它值一律按 ``modern`` 处理）：
 
     * ``"modern"``  —— 圆角控件 + 中性灰分隔线 + 主色浅底选中格（2026-10 起
       的默认观感）。
     * ``"classic"`` —— **原版飞秋那套格局**：直角（radius=0）、带间用主色系
       刻痕 1px、图标行选中格是**纯白**、顶部标题栏与资料区共用**一条连续
       渐变**（不出现"标题栏比资料区暗"的断口）。
+    * ``"apple"``   —— **Apple（macOS/iOS）设计语言**（1.10.18 起默认）：
+      平色表面 + 发丝分隔线 + 圆角控件 + 单色强调蓝；字体改用系统 UI 字体
+      （关掉宋体点阵），图标行是"浅色胶囊选中"，头像改成圆形首字母。
+      样式表整份由 :func:`_build_apple_qss` 生成，不复用 classic/modern 模板。
 
     配色不跟着这个字段走 —— ``classic`` 只是把形状与色阶走势对齐原版。
     """
@@ -202,6 +211,11 @@ class Palette:
     def is_classic(self) -> bool:
         """是否走"原版格局"（直角 + 主色系刻痕 + 纯白选中格）。"""
         return self.chrome == "classic"
+
+    @property
+    def is_apple(self) -> bool:
+        """是否走 Apple 设计语言（平色表面 + 圆角 + 系统 UI 字体）。"""
+        return self.chrome == "apple"
 
     @property
     def sep_c(self) -> str:
@@ -303,12 +317,20 @@ class Palette:
     @property
     def on_title_c(self) -> str:
         """标题栏上的文字/图标色：按标题渐变起始色自动取黑或白。"""
+        # Apple 格局的标题栏是浅色平底，图标直接用文字色（按主色算会取成白，
+        # 白底白图标 = 聊天窗那几颗窗口按钮整个消失）。
+        if self.is_apple:
+            return self.text
         return _contrast(self.title_a)
 
     @property
     def on_primary_c(self) -> str:
-        """主色（按钮底/选中底）上的文字色：按主色亮度自动取黑或白。"""
-        return _contrast(self.primary)
+        """主色（按钮底/选中底）上的文字色：按主色亮度自动取黑或白。
+
+        ``on_primary`` 显式给了就用它 —— Apple 深色那套的主色是浅蓝
+        ``#409CFF``，白字对比度只有 2.8，必须配深色字（6.7:1）。
+        """
+        return self.on_primary or _contrast(self.primary)
 
     @property
     def on_chat_tool_c(self) -> str:
@@ -321,6 +343,49 @@ class Palette:
 # --------------------------------------------------------------------------
 
 SKINS: dict[str, Palette] = {
+    # ---- 1.10.18：Apple 设计语言（默认）。见 docs/APPLE_UI_REDESIGN.md ----
+    # 颜色令牌直接取自 Apple 系统色并做了可读性校准（数字都是 WCAG 对比度，
+    # 在 docs/APPLE_UI_REDESIGN.md 里有完整表）：
+    #   label #1D1D1F on white 16.8:1；secondary #636366 6.0:1；
+    #   主色 #0071E3 白字 4.70:1、自身在白底 4.70:1；
+    #   徽标红 #D70015 白字 5.38:1。深色：主色 #409CFF 配深色字 #0B1220 6.7:1。
+    "apple_light": Palette(
+        key="apple_light",
+        label="Apple 浅色",
+        primary="#0071E3",
+        primary_dark="#005BB5",
+        primary_light="#E8F1FC",
+        accent="#D70015",
+        window_bg="#F5F5F7",
+        panel_bg="#FFFFFF",
+        list_bg="#FFFFFF",
+        border="#D8D8DC",
+        text="#1D1D1F",
+        text_muted="#636366",
+        bubble_in="#FFFFFF",
+        on_primary="#FFFFFF",
+        chrome="apple",
+        radius=10,
+    ),
+    "apple_dark": Palette(
+        key="apple_dark",
+        label="Apple 深色",
+        primary="#409CFF",
+        primary_dark="#66B2FF",
+        primary_light="#14385A",
+        accent="#CC2E24",
+        window_bg="#1C1C1E",
+        panel_bg="#2C2C2E",
+        list_bg="#1C1C1E",
+        border="#48484A",
+        text="#F5F5F7",
+        text_muted="#AEAEB2",
+        bubble_in="#2C2C2E",
+        on_primary="#0B1220",
+        dark=True,
+        chrome="apple",
+        radius=10,
+    ),
     # ---- §2.111 原版**格局** + 自有配色（用户 2026-11：对齐风格但不照抄配色）----    # 形状从原版逐像素量出来：直角、行高 32、带间 1px 主色系刻痕、图标行选中
     # 格纯白、标题栏与资料区**一条连续渐变**。颜色是我们自己的两套：
     #   钢蓝（冷、适合办公）/ 陶土（暖、辨识度高）。
@@ -609,7 +674,8 @@ SKINS: dict[str, Palette] = {
     ),
 }
 
-DEFAULT_SKIN = "steel"
+#: 默认皮肤：1.10.18 起是 Apple 浅色（重新设计 UI）；钢蓝（原版格局）仍在菜单里。
+DEFAULT_SKIN = "apple_light"
 
 
 def get_palette(key: Optional[str]) -> Palette:
@@ -764,10 +830,866 @@ def _selection_pair(surface: str, accent: str) -> tuple[str, str]:
 _SELECTION_CONTRAST = 4.5
 
 
+# --------------------------------------------------------------------------
+# Apple 设计语言（chrome="apple"）的样式表
+# --------------------------------------------------------------------------
+# 设计令牌与对比度数字见 docs/APPLE_UI_REDESIGN.md。这里只做一件事：把
+# Palette 的语义色翻译成 Apple 观感的 QSS —— 平色表面、发丝线、圆角、
+# 单色强调蓝、胶囊选中。**整份独立生成**，不改 classic/modern 的模板
+# （那两套的像素级约束由 tests/test_theme_chrome.py 守着）。
+_APPLE_QSS = Template(r"""
+* {
+    font-family: ${family};
+    font-size: ${font_size}pt;
+    outline: none;
+}
+QWidget {
+    color: ${text};
+    background-color: ${window};
+}
+QMainWindow, QDialog {
+    background-color: ${window};
+}
+QLabel {
+    background: transparent;
+}
+
+/* ---------- 面板 / 卡片 ---------- */
+QFrame#panel, QWidget#panel {
+    background-color: ${surface};
+    border: 1px solid ${border};
+    border-radius: 12px;
+}
+QFrame#toolbar {
+    background-color: ${surface};
+    border-bottom: 1px solid ${border};
+}
+
+/* ---------- 输入控件 ---------- */
+QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QComboBox, QDateTimeEdit {
+    background-color: ${surface};
+    color: ${text};
+    border: 1px solid ${border};
+    border-radius: 8px;
+    padding: 5px 8px;
+    selection-background-color: ${accent};
+    selection-color: ${on_accent};
+}
+QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus,
+QSpinBox:focus, QComboBox:focus {
+    border: 1px solid ${accent};
+}
+QLineEdit:disabled, QTextEdit:disabled, QComboBox:disabled, QSpinBox:disabled {
+    color: ${muted};
+    background-color: ${fill};
+    border-color: ${border};
+}
+QComboBox::drop-down {
+    border: none;
+    width: 20px;
+}
+QComboBox QAbstractItemView {
+    background-color: ${surface};
+    color: ${text};
+    border: 1px solid ${border};
+    border-radius: 8px;
+    padding: 4px;
+    outline: none;
+    selection-background-color: ${accent};
+    selection-color: ${on_accent};
+}
+QComboBox QAbstractItemView::item {
+    min-height: 24px;
+    padding: 2px 6px;
+    color: ${text};
+}
+
+/* ---------- 按钮 ---------- */
+QPushButton {
+    background-color: ${surface};
+    color: ${text};
+    border: 1px solid ${border};
+    border-radius: 8px;
+    padding: 6px 14px;
+    min-height: 18px;
+}
+QPushButton:hover {
+    background-color: ${fill};
+    border-color: ${border};
+    color: ${text};
+}
+QPushButton:pressed {
+    background-color: ${fill_press};
+}
+QPushButton:disabled {
+    color: ${muted};
+    background-color: ${fill};
+    border-color: ${border};
+}
+QPushButton:flat {
+    background-color: transparent;
+    border: none;
+    border-radius: 8px;
+    padding: 4px 8px;
+}
+QPushButton:flat:hover {
+    background-color: ${fill};
+    color: ${text};
+}
+QPushButton:flat:pressed {
+    background-color: ${fill_press};
+}
+QPushButton#primary {
+    background-color: ${accent};
+    color: ${on_accent};
+    border: 1px solid transparent;
+    border-radius: 8px;
+    font-weight: 600;
+}
+QPushButton#primary:hover {
+    background-color: ${accent_hover};
+    color: ${on_accent};
+}
+QPushButton#primary:disabled {
+    background-color: ${fill};
+    color: ${muted};
+    border-color: ${border};
+}
+QToolButton#primary {
+    background-color: ${accent};
+    color: ${on_accent};
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-weight: 600;
+}
+QToolButton#primary:hover {
+    background-color: ${accent_hover};
+}
+QToolButton#primary::menu-indicator {
+    subcontrol-origin: padding;
+    subcontrol-position: right center;
+    right: 4px;
+    width: 10px;
+}
+/* 聊天窗右下那对按钮：关闭 = 文字按钮，发送 = 实心蓝胶囊（iOS 发件风格）。
+   按钮所在底条固定 24px，所以 padding/min-height 要压在 20px 以内。 */
+QPushButton#chatAction {
+    background-color: transparent;
+    color: ${accent};
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 1px 8px;
+    min-height: 16px;
+}
+QPushButton#chatAction:hover {
+    background-color: ${fill};
+    border-color: transparent;
+    color: ${accent_hover};
+}
+QToolButton#chatAction {
+    background-color: ${accent};
+    color: ${on_accent};
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 1px 8px;
+    min-height: 16px;
+    font-weight: 600;
+}
+QToolButton#chatAction:hover {
+    background-color: ${accent_hover};
+}
+QToolButton#chatAction::menu-indicator {
+    subcontrol-origin: padding;
+    subcontrol-position: right center;
+    right: 3px;
+    width: 12px;
+}
+QToolButton {
+    border: none;
+    background: transparent;
+    padding: 4px 8px;
+    border-radius: 8px;
+    color: ${text};
+}
+QToolButton:hover {
+    background-color: ${fill};
+}
+QToolButton:pressed {
+    background-color: ${fill_press};
+}
+QToolButton:disabled {
+    color: ${muted};
+}
+QToolButton#editIcon, QToolButton#editIconShot {
+    padding: 0px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+}
+QToolButton#editIcon:hover, QToolButton#editIconShot:hover {
+    background-color: ${fill_hover};
+    border-color: transparent;
+}
+QToolButton#editIconShot::menu-indicator {
+    subcontrol-origin: padding;
+    subcontrol-position: right center;
+    right: 1px;
+    width: 8px;
+}
+QToolButton#editIconArrow {
+    padding: 0px;
+    border: none;
+    border-radius: 8px;
+}
+QToolButton#editIconArrow:hover {
+    background-color: ${fill_hover};
+}
+QToolButton#editIconArrow::menu-indicator {
+    image: none;
+    width: 0px;
+    height: 0px;
+}
+/* 凡是 setMenu() 过的 QToolButton，Qt 都会自己再画一枚小三角 —— 统一关掉。 */
+QToolButton::menu-indicator {
+    image: none;
+    width: 0px;
+    height: 0px;
+}
+
+/* ---------- 树 / 列表 / 表格 ---------- */
+QTreeWidget, QTreeView, QListWidget, QListView, QTableWidget {
+    background-color: ${surface};
+    alternate-background-color: ${surface};
+    border: none;
+}
+QTableWidget {
+    selection-background-color: ${table_sel_bg};
+    selection-color: ${table_sel_fg};
+}
+QTableWidget::item:selected {
+    background-color: ${table_sel_bg};
+    color: ${table_sel_fg};
+}
+QTableWidget::item:selected:!active {
+    background-color: ${table_sel_bg};
+    color: ${table_sel_fg};
+}
+QTreeWidget#peerTree::item {
+    padding-left: 0px;
+    border-radius: 8px;
+    background: transparent;
+}
+QTreeWidget::item {
+    border-radius: 6px;
+    padding-left: 2px;
+}
+QTreeWidget::item:hover, QListWidget::item:hover {
+    background-color: ${fill};
+}
+QTreeWidget::item:selected, QListWidget::item:selected {
+    background-color: ${tint};
+    color: ${text};
+}
+QTreeWidget::branch {
+    background: transparent;
+}
+QHeaderView::section {
+    background-color: ${window};
+    border: none;
+    border-bottom: 1px solid ${border};
+    padding: 7px 8px;
+    color: ${muted};
+    font-weight: 600;
+}
+
+/* ---------- 聊天窗 ---------- */
+QTextEdit#chatView {
+    background-color: ${surface};
+    color: ${text};
+    border: none;
+    padding: 0;
+    font-size: 12pt;
+    selection-background-color: ${accent};
+    selection-color: ${on_accent};
+}
+QWidget#chatBody {
+    background-color: ${window};
+    border: 1px solid ${border};
+}
+QToolBar#chatToolbar {
+    background: ${titlebar};
+    border: none;
+    border-bottom: 1px solid ${border};
+    padding: 0px;
+    spacing: 0px;
+}
+QToolBar#chatToolbar QToolButton {
+    padding: 0px;
+    min-width: 34px;
+    max-width: 34px;
+    min-height: 34px;
+    max-height: 34px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+}
+QToolBar#chatToolbar QToolButton:hover {
+    background-color: ${fill};
+    border-color: transparent;
+}
+QToolBar#chatToolbar::separator {
+    width: 1px;
+    background-color: ${border};
+    margin: 8px 4px;
+}
+QWidget#inputPanel {
+    background-color: ${window};
+    border: none;
+}
+QWidget#inputPanel QTextEdit {
+    background-color: ${surface};
+    color: ${text};
+    border: 1px solid ${border};
+    border-radius: 10px;
+    padding: 5px 8px;
+    font-size: 12pt;
+}
+QWidget#inputPanel QTextEdit:focus {
+    border: 1px solid ${accent};
+}
+QWidget#inputPanel QToolButton#editIcon {
+    padding: 0px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+}
+QWidget#inputPanel QToolButton#editIcon:hover {
+    background-color: ${fill_hover};
+    border-color: transparent;
+}
+QFrame#chatFoot {
+    background-color: ${window};
+    border: none;
+    border-top: 1px solid ${border};
+}
+QWidget#sidePanel {
+    background-color: ${side};
+    border: none;
+}
+QFrame#sideGutter {
+    background-color: ${side};
+    border: none;
+}
+QFrame#sideSep {
+    background-color: ${border};
+    border: none;
+}
+
+/* ---------- 「与多人对话」窗 / 群聊顶部图标带 ---------- */
+QWidget#multiRight {
+    background-color: ${side};
+    border: none;
+    border-left: 1px solid ${border};
+}
+QWidget#multiTools {
+    background-color: ${window};
+    border: none;
+}
+QWidget#multiTools QToolButton#editIcon {
+    padding: 0px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+}
+QWidget#multiTools QToolButton#editIcon:hover {
+    background-color: ${fill_hover};
+    border-color: transparent;
+}
+QLabel#multiSendFileLabel {
+    background: transparent;
+    border: none;
+    color: ${text};
+}
+QToolButton#groupTopTool {
+    background: transparent;
+    border: 0px;
+    padding: 0px;
+    border-radius: 8px;
+}
+QToolButton#groupTopTool:hover {
+    background-color: ${fill};
+}
+QToolButton#groupTopTool:pressed {
+    background-color: ${fill_press};
+}
+
+/* ---------- 设置对话框 ---------- */
+QDialog#settingsDialog {
+    background-color: ${window};
+}
+QListWidget#settingsNav, QDialog#settingsDialog QListWidget#settingsNav {
+    background: transparent;
+    border: none;
+    outline: none;
+}
+QListWidget#settingsNav::item {
+    padding: 5px 8px;
+    border-radius: 7px;
+}
+QWidget#settingsPage {
+    background-color: ${surface};
+    border: 1px solid ${border};
+    border-radius: 12px;
+}
+QLabel#settingsPageTitle {
+    color: ${text};
+    font-weight: 700;
+    font-size: 13pt;
+    background: transparent;
+    border: none;
+    padding: 4px 2px;
+}
+QWidget#settingsForm {
+    background-color: transparent;
+}
+QWidget#settingsForm QLabel#settingsHint {
+    color: ${muted};
+    font-size: 8pt;
+}
+QWidget#settingsForm QLabel {
+    color: ${text};
+}
+QWidget#settingsForm QLineEdit,
+QWidget#settingsForm QComboBox,
+QWidget#settingsForm QSpinBox,
+QWidget#settingsForm QFontComboBox,
+QWidget#settingsForm QListWidget#settingsList {
+    background-color: ${surface};
+    color: ${text};
+    border: 1px solid ${border};
+    border-radius: 7px;
+    padding: 3px 6px;
+    min-height: 20px;
+}
+QWidget#settingsForm QCheckBox {
+    color: ${text};
+    spacing: 6px;
+}
+QPushButton#settingsAction {
+    background-color: ${surface};
+    color: ${text};
+    border: 1px solid ${border};
+    border-radius: 8px;
+    padding: 4px 14px;
+    min-height: 20px;
+}
+QPushButton#settingsAction:hover {
+    background-color: ${fill};
+}
+/* 默认按钮（设置页的「确定」）：Apple 的默认操作是实心强调色 */
+QPushButton#settingsAction:default {
+    background-color: ${accent};
+    color: ${on_accent};
+    border-color: transparent;
+    font-weight: 600;
+}
+QPushButton#settingsAction:default:hover {
+    background-color: ${accent_hover};
+}
+QSpinBox::up-button, QDoubleSpinBox::up-button, QDateTimeEdit::up-button,
+QSpinBox::down-button, QDoubleSpinBox::down-button, QDateTimeEdit::down-button {
+    width: 16px;
+    border: none;
+    background: transparent;
+    subcontrol-origin: border;
+}
+QSpinBox::up-button, QDoubleSpinBox::up-button, QDateTimeEdit::up-button {
+    subcontrol-position: top right;
+    margin: 2px 3px 0 0;
+}
+QSpinBox::down-button, QDoubleSpinBox::down-button, QDateTimeEdit::down-button {
+    subcontrol-position: bottom right;
+    margin: 0 3px 2px 0;
+}
+QScrollArea#settingsScroll {
+    background: transparent;
+    border: none;
+}
+QLabel#sideTitle {
+    color: ${muted};
+    font-size: 9pt;
+}
+
+/* ---------- 主窗口 ---------- */
+QFrame#linxTitleBar {
+    background-color: ${titlebar};
+    border: none;
+    border-bottom: 1px solid ${border};
+}
+QFrame#linxTitleBar[chatWindow="true"] {
+    background-color: ${titlebar};
+    border: none;
+}
+/* 顶部那条 2px 原版边框线 —— Apple 格局里不需要，调色板驱动透明。 */
+QFrame#topEdge {
+    background: transparent;
+    border: none;
+}
+QLabel#linxTitleText {
+    color: ${text};
+    font-weight: 600;
+    font-size: 10pt;
+    background: transparent;
+}
+QFrame#linxTitleBar QToolButton {
+    padding: 0px;
+    border: none;
+    border-radius: 6px;
+}
+QFrame#linxTitleBar QToolButton:hover {
+    background-color: ${fill};
+}
+QFrame#titleSep {
+    background-color: ${border};
+    border: none;
+}
+QFrame#meHeader {
+    background-color: ${surface};
+    border: none;
+    border-bottom: 1px solid ${border};
+}
+QLabel#onlineCount {
+    color: ${muted};
+    background: transparent;
+    font-size: 8pt;
+}
+QLabel#meName {
+    color: ${text};
+    background: transparent;
+    font-size: 11pt;
+    font-weight: 600;
+}
+QFrame#meHeader QLineEdit {
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    padding: 1px 2px;
+    color: ${muted};
+}
+QFrame#meHeader QLineEdit:focus {
+    background-color: ${fill};
+    color: ${text};
+}
+QFrame#meHeader QComboBox {
+    background: transparent;
+    border: none;
+    padding: 0px;
+    color: ${muted};
+}
+QComboBox#statusCombo::drop-down {
+    width: 0px;
+    border: none;
+}
+QLabel#statusArrow {
+    color: ${muted};
+    background: transparent;
+    font-size: 8pt;
+}
+QFrame#noticeBar {
+    background-color: ${tint};
+    border: none;
+    border-bottom: 1px solid ${border};
+}
+QLabel#noticeText {
+    color: ${text};
+    background: transparent;
+}
+QLabel#noticeText a {
+    color: ${accent};
+}
+QToolButton#noticeClose {
+    border: none;
+    background: transparent;
+    padding: 0px;
+}
+QFrame#searchBox {
+    background-color: ${surface};
+    border: 1px solid ${border};
+    border-radius: 9px;
+}
+QFrame#searchBox QLineEdit {
+    background: transparent;
+    border: none;
+    padding: 2px 0;
+    color: ${text};
+}
+QFrame#searchBox QLineEdit:focus {
+    border: none;
+}
+QLabel#searchIcon {
+    background: transparent;
+}
+QLineEdit#signatureEdit {
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: ${muted};
+}
+QFrame#iconBar {
+    background: transparent;
+    border: none;
+}
+QFrame#iconBar QToolButton, QFrame#bottomBar QToolButton {
+    padding: 0px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+}
+QFrame#iconBar QToolButton:hover, QFrame#bottomBar QToolButton:hover {
+    background-color: ${fill};
+}
+QFrame#iconBar QToolButton#iconTabActive {
+    background-color: ${tint};
+}
+QFrame#iconBar QToolButton#iconTabActive:hover {
+    background-color: ${tint};
+}
+QFrame#bottomBar {
+    background-color: ${window};
+    border: none;
+    border-top: 1px solid ${border};
+}
+QToolButton#meButton {
+    padding: 0px;
+    border-radius: 22px;
+}
+QFrame#bottomBar QToolButton#meButton {
+    padding: 0px;
+    border: none;
+    border-radius: 22px;
+    background-color: ${accent};
+}
+QFrame#bottomBar QToolButton#meButton:hover {
+    background-color: ${accent_hover};
+}
+QFrame#bottomBar QToolButton#meButton:pressed {
+    background-color: ${accent_hover};
+}
+QToolButton#menuButton {
+    padding: 3px;
+    border-radius: 8px;
+}
+QToolButton#menuButton::menu-indicator {
+    image: none;
+    width: 0;
+    height: 0;
+}
+
+/* ---------- 滚动条 ---------- */
+QScrollBar:vertical {
+    background: transparent;
+    width: 8px;
+    margin: 2px 1px;
+}
+QScrollBar::handle:vertical {
+    background: ${border};
+    border-radius: 3px;
+    min-height: 28px;
+}
+QScrollBar::handle:vertical:hover {
+    background: ${muted};
+}
+QScrollBar:horizontal {
+    background: transparent;
+    height: 8px;
+    margin: 1px 2px;
+}
+QScrollBar::handle:horizontal {
+    background: ${border};
+    border-radius: 3px;
+    min-width: 28px;
+}
+QScrollBar::handle:horizontal:hover {
+    background: ${muted};
+}
+QScrollBar::add-line, QScrollBar::sub-line,
+QScrollBar::add-page, QScrollBar::sub-page {
+    background: none;
+    border: none;
+    height: 0;
+    width: 0;
+}
+
+/* ---------- 菜单 / 状态栏 ---------- */
+QMenuBar {
+    background-color: ${surface};
+    border-bottom: 1px solid ${border};
+}
+QMenuBar::item {
+    padding: 6px 10px;
+    background: transparent;
+    border-radius: 6px;
+}
+QMenuBar::item:selected {
+    background-color: ${fill};
+}
+QMenu {
+    background-color: ${surface};
+    color: ${text};
+    border: 1px solid ${border};
+    border-radius: 10px;
+    padding: 4px;
+}
+QMenu::item {
+    padding: 5px 22px 5px 14px;
+    border-radius: 6px;
+}
+QMenu::item:selected {
+    background-color: ${accent};
+    color: ${on_accent};
+}
+QMenu::item:disabled {
+    color: ${muted};
+}
+QMenu::separator {
+    height: 1px;
+    background: ${border};
+    margin: 4px 8px;
+}
+QStatusBar {
+    background-color: ${surface};
+    border-top: 1px solid ${border};
+    color: ${muted};
+}
+
+/* ---------- 其它 ---------- */
+QTabWidget::pane {
+    border: 1px solid ${border};
+    border-radius: 10px;
+    top: -1px;
+    background: ${surface};
+}
+QTabBar::tab {
+    padding: 6px 14px;
+    border: none;
+    background: transparent;
+    color: ${muted};
+    border-radius: 6px;
+}
+QTabBar::tab:selected {
+    color: ${accent};
+    background-color: ${tint};
+}
+QTabBar::tab:hover:!selected {
+    background-color: ${fill};
+}
+QGroupBox {
+    border: 1px solid ${border};
+    border-radius: 10px;
+    margin-top: 12px;
+    padding-top: 10px;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 10px;
+    padding: 0 4px;
+    color: ${muted};
+}
+QCheckBox, QRadioButton {
+    spacing: 6px;
+}
+QCheckBox::indicator, QRadioButton::indicator {
+    width: 15px;
+    height: 15px;
+    border: 1px solid ${border};
+    border-radius: 4px;
+    background: ${surface};
+}
+QCheckBox::indicator:hover, QRadioButton::indicator:hover {
+    border-color: ${accent};
+}
+QCheckBox::indicator:checked {
+    background-color: ${accent};
+    border-color: ${accent};
+}
+QRadioButton::indicator {
+    width: 14px;
+    height: 14px;
+    border-radius: 7px;
+}
+QRadioButton::indicator:checked {
+    background-color: ${surface};
+    border: 4px solid ${accent};
+}
+QProgressBar {
+    border: none;
+    border-radius: 4px;
+    background-color: ${fill};
+    height: 8px;
+    text-align: center;
+    color: ${text};
+}
+QProgressBar::chunk {
+    background-color: ${accent};
+    border-radius: 4px;
+}
+QToolTip {
+    background-color: ${surface};
+    color: ${text};
+    border: 1px solid ${border};
+    padding: 4px 6px;
+}
+QSplitter::handle {
+    background-color: ${border};
+}
+QSplitter::handle:horizontal {
+    width: 1px;
+}
+""")
+
+
+def _build_apple_qss(p: Palette, family: str, font_size: int) -> str:
+    """把调色板翻译成 Apple 设计语言的全局 QSS（令牌推导集中在这里）。"""
+    light = not p.dark
+    table_sel_bg, table_sel_fg = _selection_pair(p.list_bg, p.primary)
+    if light:
+        fill, fill_hover, fill_press = "#EFEFF4", "#E5E5EA", "#DCDCE1"
+        titlebar, side = "#FBFBFD", "#F9F9FB"
+    else:
+        fill, fill_hover, fill_press = "#3A3A3C", "#48484A", "#545458"
+        titlebar, side = "#242426", "#202022"
+    tokens = {
+        "family": family,
+        "font_size": str(int(font_size)),
+        "window": p.window_bg,
+        "surface": p.panel_bg,
+        "side": side,
+        "titlebar": titlebar,
+        "text": p.text,
+        "muted": p.text_muted,
+        "border": p.border,
+        "accent": p.primary,
+        "accent_hover": p.primary_dark,
+        "on_accent": p.on_primary_c,
+        "tint": p.primary_light,
+        "fill": fill,
+        "fill_hover": fill_hover,
+        "fill_press": fill_press,
+        "table_sel_bg": table_sel_bg,
+        "table_sel_fg": table_sel_fg,
+    }
+    return _APPLE_QSS.substitute(tokens)
+
+
 def build_qss(
     p: Palette, font_family: str = "", font_size: int = BASE_FONT_PT
 ) -> str:
     """由配色生成全局样式表。"""
+    if p.is_apple:
+        # Apple 皮肤的字号默认比 classic 大一档（10pt vs 9pt）：9pt 的无衬线
+        # 中文在 100% 缩放下发虚，而 Apple 的正文基准是 13px。
+        return _build_apple_qss(
+            p,
+            font_family or _default_font_family("apple"),
+            max(int(font_size), 10),
+        )
     family = font_family or _default_font_family()
     # ---- 圆角档位（§2.111）：radius=6 时依次 8/6/5/4/3，radius=0（原版格局）
     #      时全部退化成直角。⚠️ 收音机钮那个 7px（圆形）**不参与**这套换算。
@@ -812,19 +1734,45 @@ def build_qss(
     return ('\n* {{\n    font-family: {0};\n    font-size: {1}pt;\n    outline: none;\n}}\nQWidget {{\n    color: {2};\n    background-color: {3};\n}}\nQMainWindow, QDialog {{\n    background-color: {4};\n}}\n\n/* ---------- 面板 ---------- */\nQFrame#panel, QWidget#panel {{\n    background-color: {5};\n    border: 1px solid {6};\n    border-radius: {7}px;\n}}\nQFrame#toolbar {{\n    background-color: {8};\n    border-bottom: 1px solid {9};\n}}\n\n/* ---------- 输入控件 ---------- */\nQLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QComboBox, QDateTimeEdit {{\n    background-color: {10};\n    border: 1px solid {11};\n    border-radius: {12}px;\n    padding: 5px 8px;\n    selection-background-color: {13};\n    selection-color: {14};\n}}\nQLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus,\nQSpinBox:focus, QComboBox:focus {{\n    border: 1px solid {15};\n}}\nQLineEdit:disabled, QTextEdit:disabled, QComboBox:disabled {{\n    color: {16};\n    background-color: {17};\n}}\nQComboBox::drop-down {{\n    border: none;\n    width: 20px;\n}}\nQComboBox QAbstractItemView {{\n    background-color: {18};\n    border: 1px solid {19};\n    selection-background-color: {20};\n    selection-color: {21};\n}}\n/* §2.34：状态下拉（combo 只有 26px 宽）的每一项要正常显示文字 ——\n   没有 min-height 时行高被压到 ~14px，文字几乎不可读。 */\nQComboBox QAbstractItemView::item {{\n    min-height: 20px;\n    padding: 2px 6px;\n    color: {22};\n}}\n\n/* ---------- 按钮 ---------- */\nQPushButton {{\n    background-color: {23};\n    border: 1px solid {24};\n    border-radius: {25}px;\n    padding: 6px 14px;\n    min-height: 18px;\n}}\nQPushButton:hover {{\n    border-color: {26};\n    color: {27};\n}}\nQPushButton:pressed {{\n    background-color: {28};\n}}\nQPushButton:disabled {{\n    color: {29};\n    border-color: {30};\n}}\nQPushButton#primary {{\n    background-color: {31};\n    color: {32};\n    border: none;\n}}\nQPushButton#primary:hover {{\n    background-color: {33};\n    color: {34};\n}}\nQPushButton#primary:disabled {{\n    background-color: {35};\n    color: {36};\n}}\n/* 原版「发送(S)」是带下拉的 split button —— QToolButton 版主色按钮 */\nQToolButton#primary {{\n    background-color: {37};\n    color: {38};\n    border: none;\n    border-radius: {39}px;\n    padding: 6px 10px;\n    font-weight: 600;\n}}\nQToolButton#primary:hover {{\n    background-color: {40};\n}}\nQToolButton#primary::menu-indicator {{\n    subcontrol-origin: padding;\n    subcontrol-position: right center;\n    right: 4px;\n    width: 10px;\n}}\n/* 聊天窗右下那两颗：「关闭(C)」「发送(S) ▾」。\n   原版就是**一对等价的系统浅灰按钮**（发送那颗右边多一个小箭头），\n   不是主色高亮 —— 所以单独一套样式，不跟着 #primary 走。\n   §2.62 原版实测：按钮框 y472..492 = **20px 高**、**直角**、\n   宋体 9pt 文字几乎顶满框 ⇒ padding 1 + min-height 16 正好 20。 */\nQPushButton#chatAction, QToolButton#chatAction {{\n    background-color: {41};\n    color: {42};\n    border: 1px solid {43};\n    border-radius: 0px;\n    padding: 1px 4px;\n    min-height: 16px;\n}}\nQPushButton#chatAction:hover, QToolButton#chatAction:hover {{\n    background-color: {44};\n    border-color: {45};\n}}\nQToolButton#chatAction::menu-indicator {{\n    subcontrol-origin: padding;\n    subcontrol-position: right center;\n    right: 3px;\n    width: 11px;\n}}\nQPushButton:flat, QToolButton {{\n    border: none;\n    background: transparent;\n    padding: 4px 8px;\n    border-radius: {46}px;\n}}\nQToolButton:hover, QPushButton:flat:hover {{\n    background-color: {47};\n}}\nQToolButton:pressed, QPushButton:flat:pressed {{\n    background-color: {48};\n    color: {49};\n}}\n/* 图标按钮（22×22 一格的小线稿图标）：**不带祖先选择器**。\n   ★★ 1.9.9 踩过：这个 objectName 有三处在用 —— 单聊窗在 ``#inputPanel`` 里、\n   「与多人对话」在 ``#multiTools`` 里、群聊窗在 ``#groupFormatBar`` 里。前两处\n   各写了一条带祖先的规则，第三处没写 ⇒ 落到上面那条通用规则的\n   padding: 4px 8px ⇒ 22×22 的按钮里 17px 图标只剩 **6×6**，渲染出来是一排\n   小点（用户原话：``红框部分做的个啥？``）。\n   ⇒ 凡是"同一类按钮散落在多块面板里"，规则就别按祖先写，按 objectName 写一条。 */\nQToolButton#editIcon {{\n    padding: 0px;\n    border: 1px solid transparent;\n    border-radius: {50}px;\n}}\nQToolButton#editIcon:hover {{\n    background-color: rgba(255, 255, 255, 160);\n    border: 1px solid {51};\n}}\n/* 截图那颗：「图标 + ▾」，比别的宽 8px（原版就是一颗带小箭头的按钮）。\n   仍然要 padding: 0px，理由同上。箭头位置照 ``#chatAction`` 那套写。 */\nQToolButton#editIconShot {{\n    padding: 0px;\n    border: 1px solid transparent;\n    border-radius: {52}px;\n}}\nQToolButton#editIconShot:hover {{\n    background-color: rgba(255, 255, 255, 160);\n    border: 1px solid {53};\n}}\nQToolButton#editIconShot::menu-indicator {{\n    subcontrol-origin: padding;\n    subcontrol-position: right center;\n    right: 1px;\n    width: 8px;\n}}\n/* 截图旁边那颗**独立的**小 ▾（§2.175/§2.176）。它和 ``#editIcon`` 是两颗\n   并列的按钮，不是 ``MenuButtonPopup`` 从图标里切出来的一块。\n   ★ 必须有这条规则：没有 objectName 规则时会落到更通用的 ``QToolButton``\n   那条（padding: 4px 8px），18px 宽的按钮内容区直接被压成 0 —— 图标整体\n   消失，界面表现就是「剪刀在、箭头不见了」。 */\nQToolButton#editIconArrow {{\n    /* ★ 1.9.37（§2.183）按钮窄到 10px 之后，那 1px 透明边框会吃掉 2px 内容区\n       （只剩 8px，图标被裁一圈）⇒ 底色变化改由 hover 的 background 表达，\n       不再用边框。别再把它加回来。 */\n    padding: 0px;\n    border: none;\n    border-radius: {54}px;\n}}\nQToolButton#editIconArrow:hover {{\n    background-color: rgba(255, 255, 255, 160);\n}}\n/* ★ 必须单独关掉系统自带的 menu-indicator：``InstantPopup`` + ``setMenu`` 会让\n   QToolButton 自己在右下角再画一枚小三角，叠在自绘的 ▾ 下面 ⇒ 6 倍放大图里\n   能看到"一个三角 + 下方一块分离的小碎片"。``image: none`` 才是真正不画。 */\nQToolButton#editIconArrow::menu-indicator {{\n    image: none;\n    width: 0px;\n    height: 0px;\n}}\n/* ⚠️ 1.9.15：1.9.14 这里曾有一条 ``QToolButton#pendingRemove``（待发送缩略图卡\n   的叉号）。群里改成"图直接插进输入框"后那张卡没了，规则一并删除。\n   教训留着：通用那条 QToolButton 规则带 padding: 4px 8px，16px 宽的按钮内容区\n   会被压成 0 —— 自己起 objectName 时**别忘了补 padding: 0px**。 */\n/* 单聊窗那颗也是同一条规则：位图 ``chat-input-3`` 在（``assets/orig`` 已按\n   版权要求清空）时退回单色 17px 图标，同样要 padding: 0px。\n   ⚠️ 宽度必须 ≥30（``MenuButtonPopup`` 要留 8~11px 给 ▾），否则图标被裁。 */\n\n/* ---------- 树 / 列表 ---------- */\n/* 好友树的底色是**横向渐变** #ffffff(x0) → #daf3fa(x205)（§2.18 在空白行\n   逐像素采样：x3=#ffffff、x110=#edf8fd、x205=#daf3fa），纵向不变。\n   ⚠️ 这个渐变的**规则本身写在 peer_tree.py 的 `_apply_tree_bg()` 里**，\n   而不是这里 —— 原因有两条：\n     1) QTreeView 真正绘制的是它的 viewport，而下面的规则只作用到\n        QTreeWidget 外层 widget 上，viewport 照样露出窗口底色（踩过）；\n     2) 控件级样式表优先级高于本表，写在那边才压得住下面这条 list_bg。\n   这里保留 list_bg 是为了别的列表（群列表 / 最近联系人 / 设置页）用。 */\nQTreeWidget, QTreeView, QListWidget, QListView, QTableWidget {{\n    background-color: {55};\n    border: none;\n    alternate-background-color: {56};\n}}\n/* ---------- 表格的选中行（§2.181）----------\n   用户 2026-11-22：`选中的颜色对比几乎看不出来选中`（多人对话窗的用户表）。\n   真因：上面这条规则里**没有** `QTableWidget::item:selected` —— 于是落到样式\n   默认的 ``QPalette::Highlight``，而窗口**没有键盘焦点**时 Windows 画的是\n   "非激活高亮"（近灰白），跟白底表格几乎同色。这里显式给成主色 + 按主色\n   亮度自动取的黑/白文字（``on_primary_c``），激活与非激活都一个样。\n   ⚠️ 不要改回 ``tree_sel``（那条是给好友树的浅色块用的，白底上等于没选中）。 */\nQTableWidget {{\n    selection-background-color: {57};\n    selection-color: {58};\n}}\nQTableWidget::item:selected {{\n    background-color: {59};\n    color: {60};\n}}\nQTableWidget::item:selected:!active {{\n    background-color: {61};\n    color: {62};\n}}\n/* 好友树的行高**写在 peer_tree.py 的 setSizeHint 里**（分组 18px / 联系人 32px）。\n   ⚠️ 不要在这里写 height —— QSS 的 height 会**覆盖** setSizeHint，\n   而且 setUniformRowHeights(True) 会让 Qt 拿第 0 行的高度当所有行的高度，\n   两者一起作用时分组行和联系人行会被拉成一样高（综合踩过，见 §2.18）。 */\nQTreeWidget#peerTree::item {{\n    /* 原版分组圆盘的最左墨迹在**窗口 x6**（= 客户区 x4）。\n       §2.19 逐像素复核：这里 padding-left 写 4px 时圆盘落到了窗口 x11，\n       **整体右偏 5px**；改成 0px 之后落在 x7（只剩 1px 残差）。\n       联系人行靠 PeerRowWidget 自己的左外边距定位，所以那边的边距\n       同步从 3px 加到 7px 来抵消这 4px（见 peer_tree.py）。 */\n    padding-left: 0px;\n    border-radius: 0px;\n    /* 行必须透明，否则会把上面那条横向渐变盖掉 */\n    background: transparent;\n}}\nQTreeWidget::item {{\n    border-radius: 0px;\n    padding-left: 2px;\n}}\nQTreeWidget::item:hover, QListWidget::item:hover {{\n    background-color: {63};\n}}\nQTreeWidget::item:selected, QListWidget::item:selected {{\n    background-color: {64};\n    color: {65};\n}}\nQTreeWidget::branch {{\n    background: transparent;\n}}\nQHeaderView::section {{\n    background-color: {66};\n    border: none;\n    border-bottom: 1px solid {67};\n    padding: 6px;\n    color: {68};\n}}\n\n/* ---------- 聊天区（原版：连续文本流 + 顶部图标条 + 右侧文件区） ---------- */\nQTextEdit#chatView {{\n    /* §2.26 像素采样：原版消息区是**纯白**（255,255,255），不是淡绿 */\n    background-color: {69};\n    border: none;\n    padding: 0;\n    /* §2.61：原版消息区是**宋体 12pt**（正文墨迹 15px），跟全局 10pt 分开 */\n    font-size: {70}pt;\n    selection-background-color: {71};\n    selection-color: {72};\n}}\n/* 无边框聊天窗：自绘 1px 边线（原版是非客户区的一条窄边框） */\nQWidget#chatBody {{\n    background-color: {73};\n    border: 1px solid {74};\n}}\n/* 原版聊天窗的快捷工具条是**薄荷绿**底（#8ce6ca，和标题栏同色系），不是白底 */\nQToolBar#chatToolbar {{\n    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,\n                stop:0 {75}, stop:1 {76});\n    border: none;\n    padding: 0px 0px;\n    spacing: 0px;\n}}\n/* 原版那 8 颗是**按 36px 等距**摆开的（首格中心在客户区 x20，之后每 36px\n   一颗，§2.19 ⑦ 逐像素实测）。图标本体 24~30px，所以按钮 36×36、图标居中，\n   格与格之间自然留出 6~11px 的空隙 —— 用 spacing 是拼不出这个节奏的，\n   原版的间距来自"固定格宽 + 居中"，不是来自 padding。 */\nQToolBar#chatToolbar QToolButton {{\n    padding: 0px;\n    min-width: 34px;\n    max-width: 34px;\n    min-height: 34px;\n    max-height: 34px;\n    border: 1px solid transparent;\n    border-radius: {77}px;\n}}\nQToolBar#chatToolbar QToolButton:hover {{\n    background-color: rgba(255, 255, 255, 130);\n    border: 1px solid {78};\n}}\nQToolBar#chatToolbar::separator {{\n    width: 1px;\n    background-color: rgba(255, 255, 255, 120);\n    margin: 4px 3px;\n}}\n/* 输入区：原版是极浅薄荷 #e8f5f1 的**一整条**（编辑工具栏 + 输入框都在里面），\n   输入框本身是纯白、没有圆角也没有边框（就是一块白色文本区）。 */\nQWidget#inputPanel {{\n    background-color: {79};\n    border: none;\n}}\nQWidget#inputPanel QTextEdit {{\n    background-color: {80};\n    border: none;\n    border-radius: 0px;\n    padding: 3px 5px;\n    /* §2.61：原版输入的文字与消息正文同号（宋体 12pt） */\n    font-size: {81}pt;\n}}\nQWidget#inputPanel QTextEdit:focus {{\n    border: none;\n}}\n/* 编辑工具栏上的小图标：原版 22px 一格、无边框 */\nQWidget#inputPanel QToolButton#editIcon {{\n    padding: 0px;\n    border: 1px solid transparent;\n    border-radius: {82}px;\n}}\nQWidget#inputPanel QToolButton#editIcon:hover {{\n    background-color: rgba(255, 255, 255, 160);\n    border: 1px solid {83};\n}}\n/* 底部按钮条：原版是薄荷绿 #78e4c6（比输入区深），「关闭/发送」压在右边 */\nQFrame#chatFoot {{\n    background-color: {84};\n    border: none;\n    border-top: 1px solid {85};\n}}\n/* 右栏：极浅绿白，不是窗口灰。\n   §2.62 分隔线由 `QFrame#sideSep` 单独画在 x344（原版位置），\n   面板自己不再带 border-left —— 否则线会落在 x334，与内容差 10px。 */\nQWidget#sidePanel {{\n    background-color: {86};\n    border: none;\n}}\nQFrame#sideGutter {{\n    background-color: {87};\n    border: none;\n}}\nQFrame#sideSep {{\n    background-color: {88};\n    border: none;\n}}\n\n/* ---------- 「与多人对话」窗（§2.148） ----------\n   用户原话：`这个和普通聊天窗大同小异啊` —— 所以这几块**直接沿用单聊窗的\n   肤色**：右栏 = 单聊窗右栏色、图标条 = 输入区那条浅薄荷色、输入框同色。\n   左侧那条 1px 竖线是原版 1364×723 截图里 x=1187 那根分隔线（#69CDAF）。 */\nQWidget#multiRight {{\n    background-color: {89};\n    border: none;\n    border-left: 1px solid {90};\n}}\nQWidget#multiTools {{\n    background-color: {91};\n    border: none;\n}}\nQWidget#multiTools QToolButton#editIcon {{\n    padding: 0px;\n    border: 1px solid transparent;\n    border-radius: {92}px;\n}}\nQWidget#multiTools QToolButton#editIcon:hover {{\n    background-color: rgba(255, 255, 255, 160);\n    border: 1px solid {93};\n}}\n/* 「发送文件」在原版是**纯文字标签**（没有边框），别跟着按钮一起描边 */\nQLabel#multiSendFileLabel {{\n    background: transparent;\n    border: none;\n    color: {94};\n}} \n\n/* ---------- 群聊窗顶部图标带（§2.149） ----------\n   ★★ 这里的 ``padding: 0px`` 是**必须的**，不是抄漏的顺手一笔：\n   通用规则里那条 ``padding: 4px 8px`` 会把 28×28 的彩色图标压成\n   **16×14** 的墨迹（34×38 的按钮里只剩一个小点，用户看到的"图标都是些什么\n   玩意儿"就是这个）。实测：只有 border/background 时 16×14，补上\n   padding: 0px 后 24×19 —— 同一份图元、同一个按钮尺寸。\n   ⇒ 凡**自绘 QToolButton**（顶部图标带这种）都必须在自己的规则里写\n   padding: 0px，否则图标凭空缩水一半。\n   ⚠️ 本串是 f-string：注释里**不能**出现花括号，写成 ``padding: 4px 8px``\n   会被当表达式求值（刚踩过：NameError: name \'padding\' is not defined）。 */\nQToolButton#groupTopTool {{\n    background: transparent;\n    border: 0px;\n    padding: 0px;\n    border-radius: {95}px;\n}}\nQToolButton#groupTopTool:hover {{\n    background-color: rgba(255, 255, 255, 160);\n}}\nQToolButton#groupTopTool:pressed {{\n    background-color: rgba(255, 255, 255, 220);\n}}\n\n/* ---------- 设置对话框（原版：左侧 12 项图标竖排导航 + 右侧蓝框标题页） ---------- */\n/* 原版整窗是浅蓝灰、页面是白、标题条是"蓝字 + 蓝框 + 浅蓝渐变"。\n   这里跟着皮肤走：浅蓝换成 {96} 系，蓝框用 {97}。 */\nQDialog#settingsDialog {{\n    background-color: {98};\n}}\nQDialog#settingsDialog QListWidget#settingsNav {{\n    background: transparent;\n    border: none;\n    outline: none;\n}}\nQWidget#settingsPage {{\n    background-color: {99};\n    border: 1px solid {100};\n}}\nQLabel#settingsPageTitle {{\n    color: {101};\n    font-weight: 700;\n    font-size: 11pt;\n    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,\n                stop:0 #ffffff, stop:1 {102});\n    border: 1px solid {103};\n    border-radius: {104}px;\n    padding: 3px 8px;\n}}\nQWidget#settingsForm {{\n    background-color: {105};\n}}\nQWidget#settingsForm QLabel#settingsHint {{\n    color: {106};\n    font-size: 8pt;\n}}\nQWidget#settingsForm QLabel {{\n    color: {107};\n}}\nQWidget#settingsForm QLineEdit,\nQWidget#settingsForm QComboBox,\nQWidget#settingsForm QSpinBox,\nQWidget#settingsForm QFontComboBox,\nQWidget#settingsForm QListWidget#settingsList {{\n    background-color: {108};\n    color: {109};\n    border: 1px solid {110};\n    border-radius: {111}px;\n    padding: 2px 5px;\n    min-height: 20px;\n}}\nQWidget#settingsForm QCheckBox {{\n    color: {112};\n    spacing: 6px;\n}}\nQPushButton#settingsAction {{\n    background-color: {113};\n    color: {114};\n    border: 1px solid {115};\n    border-radius: {116}px;\n    padding: 4px 14px;\n    min-height: 20px;\n}}\nQPushButton#settingsAction:hover {{\n    background-color: {117};\n    border-color: {118};\n}}\nQScrollArea#settingsScroll {{\n    background: transparent;\n    border: none;\n}}\nQLabel#sideTitle {{\n    color: {119};\n    /* §2.61：原版「对方资料(…)」墨迹 11px，是"小一号"而不是"小两号" */\n    font-size: 9pt;\n}}\n\n/* ---------- 主窗口（原版：标题栏 / 个人资料区 / 提示条 / 搜索 / 图标行 / 好友列表 / 底排） ---------- */\n/* 自绘标题栏：原版是薄荷绿竖向渐变，高 20px，左侧深色粗体标题。 */\nQFrame#linxTitleBar {{\n    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,\n                stop:0 {120}, stop:1 {121});\n    border: none;\n}}\n/* 聊天窗那条标题栏**不能用主窗的端点**：主窗标题栏只有 20px，渐变整个压在\n   20px 里；聊天窗的是 40px，而且要和下面 40px 的工具条连成**一整块 80px 的\n   连续渐变**（§2.19 ⑦ 逐像素实测 y2..y82 无跳变）。\n   §2.34：端点改走调色板（原先写死飞秋青实测值，切皮肤时这条不跟着换）。 */\nQFrame#linxTitleBar[chatWindow="true"] {{\n    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,\n                stop:0 {122}, stop:1 {123});\n    border: none;\n}}\n/* 窗口最上面那 2px 边框线。§2.34：改为调色板的 border + 提亮档\n   （原先写死飞秋青的 #4b927a/#9decd1，切皮肤不跟着换）。 */\nQFrame#topEdge {{\n    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,\n                stop:0.0 {124}, stop:0.49 {125},\n                stop:0.5 {126}, stop:1.0 {127});\n    border: none;\n}}\nQLabel#linxTitleText {{\n    color: {128};\n    font-weight: 700;\n    /* 10pt：§2.19 逐像素量原版「飞秋2013正式版」的墨迹宽 97px / 高 12px，\n       9pt 时我们只有 88px / 11px（整整窄 9px，肉眼能看出"字小一圈"）。 */\n    font-size: 10pt;\n    background: transparent;\n}}\nQFrame#linxTitleBar QToolButton {{\n    padding: 0px;\n    border: none;\n    border-radius: {129}px;\n}}\nQFrame#linxTitleBar QToolButton:hover {{\n    background-color: rgba(255, 255, 255, 90);\n}}\n/* 标题栏里那两条竖分隔线。§2.19 逐像素量过：原版是**比背景暗**的一条\n   （客户区 y9 处 #70d7b4，比两侧的 #6de2bb 暗约 11 个 G），不是亮线。\n   以前写成半透明白（rgba(255,255,255,110)），在薄荷绿底上正好反了 ——\n   原版是"刻痕"，复写版成了"高光"。 */\nQFrame#titleSep {{\n    background-color: {130};\n    border: none;\n}}\n/* 原版是位图皮肤：资料区是一整块上下渐变的薄荷绿，没有分隔线。 */\nQFrame#meHeader {{\n    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,\n                stop:0 {131}, stop:1 {132});\n    border: none;\n}}\nQLabel#meName {{\n    color: {133};\n    background: transparent;\n    /* §2.61：原版资料区昵称是粗体、比正文大一档（墨迹 14px） */\n    font-size: 11pt;\n    font-weight: 700;\n}}\n/* 资料区的签名框：原版那儿**没有框、没有底色**，直接就是一行字\n   （§2.19 实测：签名 ink 起于客户区 x64，和上面「在线」行**左对齐**）。\n   默认 QLineEdit 的 `padding: 5px 8px` + 1px 边框会把文字右推 9px，\n   所以这里内外边距都清成 0。 */\nQFrame#meHeader QLineEdit {{\n    background: transparent;\n    border: none;\n    border-radius: {134}px;\n    padding: 0px;\n    color: {135};\n}}\nQFrame#meHeader QLineEdit:focus {{\n    background-color: rgba(255, 255, 255, 150);\n    color: {136};\n}}\nQFrame#meHeader QComboBox {{\n    background: transparent;\n    border: none;\n    padding: 0px;\n    color: {137};\n}}\n/* ★ 关掉 QComboBox 自带的箭头：原版那个 ▾ 是**独立的符号**\n   （客户区 x105..111），而 Qt 画在这里的箭头在浅色渐变上根本看不见\n   （§2.19 实测：整行 x100..117 一个墨点都没有）。改由 statusArrow 承担。 */\nQComboBox#statusCombo::drop-down {{\n    width: 0px;\n    border: none;\n}}\n/* 原版「在线」右边那个 ▾（客户区 x105..111，宽 7px）。 */\nQLabel#statusArrow {{\n    color: {138};\n    background: transparent;\n    font-size: 8pt;\n}}\n\n/* 提示条：原版是**淡黄底 + 深红"提示:" + 纯红下划线链接** + 右侧小叉。 */\nQFrame#noticeBar {{\n    background-color: {139};\n    border: none;\n}}\nQLabel#noticeText {{\n    color: {140};\n    background: transparent;\n}}\nQLabel#noticeText a {{\n    color: {141};\n}}\nQToolButton#noticeClose {{\n    border: none;\n    background: transparent;\n    padding: 0px;\n}}\n\n/* 搜索框：原版是整行**纯白**底 + 圆角细边。\n   §2.19 逐像素取样：框内三点都是 (255,255,255)，不是 #f8f8f8 ——\n   以前那个 #f8f8f8 让整行的平均色差白了 7 个色阶。 */\nQFrame#searchBox {{\n    background-color: {142};\n    border: 1px solid {143};\n    border-radius: {144}px;\n}}\nQFrame#searchBox QLineEdit {{\n    background: transparent;\n    border: none;\n    padding: 2px 0;\n    color: {145};\n}}\nQFrame#searchBox QLineEdit:focus {{\n    border: none;\n}}\n/* 放大镜那个 QLabel：全局 QSS 给所有 QWidget 铺了 window_bg，\n   不显式透明的话会在白底上压出一个**浅灰方块**（§2.19 实测：\n   复写版 x7..20 整块都是 180~245 的灰，原版那儿只有放大镜本身）。 */\nQLabel#searchIcon {{\n    background: transparent;\n}}\n\n/* ★ §2.21：上面那个坑其实**每个 QLabel 都有** —— 全局 `QWidget` 规则会把\n   window_bg 铺到所有 QLabel 上，而原版每一行文字（在线数、个性签名…）都是\n   **直接画在渐变底上**的，没有任何色块。以前只给放大镜单独补过，于是资料区\n   的「在线数:N」「请输入个性签名」在渐变上各压出一块浅色方块。\n   这里统一成"QLabel 一律透明"；有自己背景的（settingsPageTitle / meName /\n   noticeText…）走的是 ID 选择器，特异性更高，不受这条影响。\n   注意必须排在 `QWidget` 那条**之后**（同为类型选择器，靠先后定胜负）。 */\nQLabel {{\n    background: transparent;\n}}\n/* 个性签名同样是**写在渐变上的一行字**（点击可编辑，但没有输入框外观）。 */\nQLineEdit#signatureEdit {{\n    background: transparent;\n    border: none;\n    padding: 0;\n}}\n\n/* 图标行的背景是**垂直渐变**（§2.18 逐像素实测：y128 #d1f3e8 → y157 #bceddd），\n   不是纯色 —— 写死一个 mid 值会和原版差一截。\n   左右各一条薄荷绿边线（§2.19 实测：整行 y126..533 的两侧都是恒定 `#89e8c8`，\n   左边 1px、右边 4px），4 格图标正好落在中间那 200px 里。 */\nQFrame#iconBar {{\n    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,\n                                stop:0 {146}, stop:1 {147});\n    border-left: 1px solid {148};\n    border-right: 4px solid {149};\n    border-top: none;\n    border-bottom: none;\n}}\n/* ★ 凡是 `setMenu()` 过的 QToolButton，Qt 都会在它**右下角**再画一个小箭头\n   （`ToolButtonHasMenu` 指示器）。原版没有这个东西 —— 而它在浅色底上极显眼：\n   主菜单那颗大圆钮右下角会多一个黑色小钩、标题栏气泡图标会变成一个"圆角框+下箭头"。\n   （§2.19 踩过：一度以为是位图抠错了，其实是这个指示器盖在上面。） */\nQToolButton::menu-indicator {{\n    image: none;\n    width: 0px;\n    height: 0px;\n}}\n/* 图标行/底排的按钮必须**零内边距**：全局 QToolButton 有 padding 4px 8px，\n   会把 22px 的按钮挤到只剩 6px 画图标，图标看着就"缩水"了。 */\nQFrame#iconBar QToolButton, QFrame#bottomBar QToolButton {{\n    padding: 0px;\n    border: none;\n    border-radius: 0px;\n}}\n/* 原版图标行**只有当前激活的那一格**铺一层浅色底：\n   垂直渐变 #dff6f0 → #ffffff（逐像素采样，工具 tools/extract_icons.py\n   会同步输出 tab-active-bg.png，值不匹配时以那张图为准）。 */\nQFrame#iconBar QToolButton#iconTabActive {{\n    background: {150};\n}}\n/* 底排同样是垂直渐变（§2.18 实测 y534 #ffffff → y540 #fafdfc → y600 #c9eee8），\n   最后一行 y603 是 1px `#78e4c6`、y604 是窗口底边线 `#4b927a`（§2.19 复核）。\n   所以渐变最后一档直接给 `#78e4c6`（那一档只落在最后一行上），\n   再用 border-bottom 画窗口底边。 */\nQFrame#bottomBar {{\n    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,\n                                stop:0 {151}, stop:0.09 {152},\n                                stop:0.39 {153}, stop:0.7 {154},\n                                stop:0.986 {155}, stop:1 {156});\n    border: none;\n    border-bottom: 1px solid {157};\n}}\nQToolButton#meButton {{\n    padding: 2px 6px;\n    border-radius: {158}px;\n    font-weight: 600;\n    color: {159};\n}}\nQToolButton#menuButton {{\n    padding: 3px;\n    border-radius: {160}px;\n}}\nQToolButton#menuButton::menu-indicator {{\n    image: none;\n    width: 0;\n}}\n\n/* ---------- 滚动条 ---------- */\nQScrollBar:vertical {{\n    background: transparent;\n    width: 10px;\n    margin: 2px;\n}}\nQScrollBar::handle:vertical {{\n    background: {161};\n    border-radius: {162}px;\n    min-height: 30px;\n}}\nQScrollBar::handle:vertical:hover {{\n    background: {163};\n}}\nQScrollBar:horizontal {{\n    background: transparent;\n    height: 10px;\n    margin: 2px;\n}}\nQScrollBar::handle:horizontal {{\n    background: {164};\n    border-radius: {165}px;\n    min-width: 30px;\n}}\nQScrollBar::add-line, QScrollBar::sub-line,\nQScrollBar::add-page, QScrollBar::sub-page {{\n    background: none;\n    border: none;\n    height: 0;\n    width: 0;\n}}\n\n/* ---------- 菜单 / 状态栏 ---------- */\nQMenuBar {{\n    background-color: {166};\n    border-bottom: 1px solid {167};\n}}\nQMenuBar::item {{\n    padding: 6px 10px;\n    background: transparent;\n    border-radius: {168}px;\n}}\nQMenuBar::item:selected {{\n    background-color: {169};\n}}\nQMenu {{\n    background-color: {170};\n    border: 1px solid {171};\n    border-radius: {172}px;\n    padding: 2px;\n}}\nQMenu::item {{\n    /* 行高对齐原版（§2.72）：原版菜单项**间距 24px**、文字左缩进约 19px、\n       分隔线只在前 6 项之间且两端留 6px。以前是 6px/24px/6px/20px + 4px 容器\n       内边距，行长 30px，比原版松一大截。 */\n    padding: 4px 20px 4px 16px;\n    border-radius: {173}px;\n}}\nQMenu::item:selected {{\n    background-color: {174};\n    color: {175};\n}}\nQMenu::separator {{\n    height: 1px;\n    background: {176};\n    margin: 2px 6px;\n}}\nQStatusBar {{\n    background-color: {177};\n    border-top: 1px solid {178};\n    color: {179};\n}}\n\n/* ---------- 其它 ---------- */\nQTabWidget::pane {{\n    border: 1px solid {180};\n    border-radius: {181}px;\n    top: -1px;\n}}\nQTabBar::tab {{\n    padding: 6px 16px;\n    border: none;\n    background: transparent;\n    color: {182};\n    border-top-left-radius: {183}px;\n    border-top-right-radius: {184}px;\n}}\nQTabBar::tab:selected {{\n    color: {185};\n    background-color: {186};\n}}\nQTabBar::tab:hover:!selected {{\n    background-color: {187};\n}}\nQGroupBox {{\n    border: 1px solid {188};\n    border-radius: {189}px;\n    margin-top: 12px;\n    padding-top: 10px;\n}}\nQGroupBox::title {{\n    subcontrol-origin: margin;\n    left: 10px;\n    padding: 0 4px;\n    color: {190};\n}}\nQCheckBox, QRadioButton {{\n    spacing: 6px;\n}}\nQCheckBox::indicator, QRadioButton::indicator {{\n    width: 15px;\n    height: 15px;\n    border: 1px solid {191};\n    border-radius: {192}px;\n    background: {193};\n}}\nQCheckBox::indicator:checked {{\n    background-color: {194};\n    border-color: {195};\n}}\n/* ★ 1.8.21：单选钮必须单独一条 —— 上面那条是给**复选框**的（方角 3px），\n   Qt 的 `QRadioButton::indicator` 会一并吃下它，于是三个身份单选钮长得跟\n   复选框一模一样，而且**没有 `:checked` 规则** ⇒ 选中了也毫无视觉变化。\n   用户实测「管理成员」前那个密码框："单选钮选不动"（其实状态变了、只是看不出来）。\n   这里改回圆形，并用填色表示选中。 */\nQRadioButton::indicator {{\n    width: 13px;\n    height: 13px;\n    border: 1px solid {196};\n    border-radius: 7px;\n    background: {197};\n}}\nQRadioButton::indicator:hover {{\n    border-color: {198};\n}}\nQRadioButton::indicator:checked {{\n    background-color: {199};\n    border: 1px solid {200};\n    border-radius: 7px;\n}}\nQProgressBar {{\n    border: none;\n    border-radius: {201}px;\n    background-color: {202};\n    height: 8px;\n    text-align: center;\n}}\nQProgressBar::chunk {{\n    background-color: {203};\n    border-radius: {204}px;\n}}\nQToolTip {{\n    background-color: {205};\n    color: {206};\n    border: 1px solid {207};\n    padding: 4px 6px;\n}}\nQSplitter::handle {{\n    background-color: {208};\n}}\nQSplitter::handle:horizontal {{\n    width: 1px;\n}}\n{209}').format(family, font_size, p.text, p.window_bg, p.window_bg, p.panel_bg, p.border, r_panel, p.panel_bg, p.border, p.panel_bg, p.border, r_ctl, p.primary, p.on_primary_c, p.primary, p.text_muted, p.window_bg, p.panel_bg, p.border, p.primary_light, p.text, p.text, p.panel_bg, p.border, r_ctl, p.primary, p.primary, p.primary_light, p.text_muted, p.border, p.primary, p.on_primary_c, p.primary_dark, p.on_primary_c, p.border, p.text_muted, p.primary, p.on_primary_c, r_ctl, p.primary_dark, p.panel_bg, p.text, p.border, p.primary_light, p.primary, r_flat, p.primary_light, p.primary_light, p.primary_dark, r_xs, p.border, r_xs, p.border, r_xs, p.list_bg, p.list_bg, table_sel_bg, table_sel_fg, table_sel_bg, table_sel_fg, table_sel_bg, table_sel_fg, tree_hover, tree_sel, p.peer_fg_c, p.window_bg, p.border, p.text_muted, p.chat_view_c, MESSAGE_FONT_PT, p.primary, p.on_primary_c, p.window_bg, p.border, p.chat_tool_c, p.chat_tool_c2, r_xs, p.border, p.chat_edit_c, p.panel_bg, INPUT_FONT_PT, r_xs, p.border, p.chat_foot_c, p.border, p.chat_side_c, p.chat_side_c, p.border, p.chat_side_c, p.border, p.chat_edit_c, r_xs, p.border, p.text, r_xs, p.window_bg, p.primary, p.window_bg, p.panel_bg, p.border, p.primary_dark, p.primary_light, p.primary, r_xs, p.panel_bg, p.text_muted, p.text, p.panel_bg, p.text, p.border, r_xs, p.text, p.panel_bg, p.text, p.border, r_xs, p.primary_light, p.primary, p.text_muted, p.title_a, p.title_b, p.title_a, p.title_b, frame_dark, frame_dark, edge_hi, edge_hi, p.on_title_c, r_xs, edge, p.profile_a, p.profile_b, p.text, r_xs, p.text_muted, p.text, p.text, p.text, p.notice_bg_c, p.notice_fg_c, p.notice_link_c, p.panel_bg, p.border, r_xs, p.text, icon_top, icon_bottom, edge, edge, tab_active, bottom_top, bottom_1, bottom_2, bottom_2, bottom_c, edge_hi, edge, r_small, p.text, r_small, p.border, r_flat, p.text_muted, p.border, r_flat, p.panel_bg, p.border, r_flat, p.primary_light, p.panel_bg, p.border, r_xs, r_xs, p.primary_light, p.primary_dark, p.border, p.panel_bg, p.border, p.text_muted, p.border, r_ctl, p.text_muted, r_ctl, r_ctl, p.primary_dark, p.primary_light, p.window_bg, p.border, r_ctl, p.text_muted, p.border, r_xs, p.panel_bg, p.primary, p.primary, p.border, p.panel_bg, p.primary, p.primary, p.primary, r_small, p.window_bg, p.primary, r_small, p.panel_bg, p.text, p.border, p.border, classic_extra)
 
 
-def _default_font_faces() -> list[str]:
-    """按平台挑一组界面字体**族名**（给 ``QFont.setFamilies`` 用的列表）。
+#: 当前生效的界面格局（``classic`` / ``modern`` / ``apple``）。``content_font``
+#: 和 ``_default_font_faces`` 这类不接 ThemeState 的调用点靠它挑字体族 ——
+#: 由 :func:`apply_global_font` 在每次换肤时写入。
+_ACTIVE_CHROME = ""
 
-    ★ **宋体在前**（§2.61）。原版飞秋是 Delphi/VCL，中文系统上 VCL 的默认
-    FaceName 就是「宋体」—— 所以原版界面上**连数字和英文都是宋体**（等宽、
-    带衬线感），不是 Tahoma。以前我们把 Tahoma 排在前面，结果消息区、好友树
-    里的 ``LinX.zip``、``172.23.239.14`` 全落成无衬线，跟原版混排两种字形，
-    这正是用户说的"又小又丑"的一半原因（另一半是字号，见 :func:`apply_global_font`）。
 
-    宋体在 12px(9pt) 及以上带**内嵌点阵** ⇒ 中文点阵化、零抗锯齿，正是原版
-    那种"方硬"的字（实测 ``tools/font_lab.py --metrics`` 灰阶像素 0.0%）。
+def set_active_chrome(chrome: str) -> None:
+    """记录当前界面格局（只认三个合法值，其它回退 ``modern``）。"""
+    global _ACTIVE_CHROME
+    _ACTIVE_CHROME = chrome if chrome in ("classic", "modern", "apple") else "modern"
+
+
+def _font_faces(chrome: str = "") -> list[str]:
+    """按平台 + 界面格局挑界面字体族列表。
+
+    * ``apple``：**系统 UI 无衬线**（Segoe UI Variable / 微软雅黑 UI、苹方、
+      Noto Sans CJK），和 Apple 的 SF Pro / PingFang 观感对齐；不关抗锯齿。
+    * 其它格局：**宋体在前**（§2.61 原版点阵），保持 classic/modern 的现有观感。
     """
     import sys
+
+    mode = chrome or _ACTIVE_CHROME
+    if mode == "apple":
+        if sys.platform.startswith("win"):
+            return [
+                "Segoe UI Variable Text",
+                "Microsoft YaHei UI",
+                "Segoe UI",
+                "Microsoft YaHei",
+            ]
+        if sys.platform == "darwin":
+            return ["SF Pro Text", "PingFang SC", "Helvetica Neue"]
+        return [
+            "Inter",
+            "Noto Sans CJK SC",
+            "Noto Sans SC",
+            "Source Han Sans SC",
+            "DejaVu Sans",
+        ]
 
     if sys.platform.startswith("win"):
         return ["SimSun", "Tahoma"]
@@ -842,15 +1790,33 @@ def _default_font_faces() -> list[str]:
     ]
 
 
-def _default_font_family() -> str:
+def _default_font_faces() -> list[str]:
+    """按平台挑一组界面字体**族名**（给 ``QFont.setFamilies`` 用的列表）。
+
+    ★ **宋体在前**（§2.61）。原版飞秋是 Delphi/VCL，中文系统上 VCL 的默认
+    FaceName 就是「宋体」—— 所以原版界面上**连数字和英文都是宋体**（等宽、
+    带衬线感），不是 Tahoma。以前我们把 Tahoma 排在前面，结果消息区、好友树
+    里的 ``LinX.zip``、``172.23.239.14`` 全落成无衬线，跟原版混排两种字形，
+    这正是用户说的"又小又丑"的一半原因（另一半是字号，见 :func:`apply_global_font`）。
+
+    宋体在 12px(9pt) 及以上带**内嵌点阵** ⇒ 中文点阵化、零抗锯齿，正是原版
+    那种"方硬"的字（实测 ``tools/font_lab.py --metrics`` 灰阶像素 0.0%）。
+
+    实际字体族由 :func:`_font_faces` 按当前格局决定（``apple`` 走系统 UI 字体）。
+    """
+    return _font_faces(_ACTIVE_CHROME)
+
+
+def _default_font_family(chrome: str = "") -> str:
     """同上的 **CSS** 写法（给 QSS 的 ``font-family`` 用）。"""
     faces = [
-        f'"{f}"' if " " in f else f for f in _default_font_faces()
+        f'"{f}"' if " " in f else f for f in _font_faces(chrome)
     ]
     return ", ".join([*faces, "sans-serif"])
 
 
-def apply_global_font(app, family: str = "", size: int = BASE_FONT_PT) -> None:
+def apply_global_font(app, family: str = "", size: int = BASE_FONT_PT,
+                      chrome: str = "") -> None:
     """把界面字体设成**原版那样的单色点阵**（§2.21），字号按 §2.61 放大。
 
     原版界面上的每个字都是 GDI ``TextOut`` 画的，而 GDI 默认**不做抗锯齿**，
@@ -867,6 +1833,9 @@ def apply_global_font(app, family: str = "", size: int = BASE_FONT_PT) -> None:
     3. **字号 ≥9pt**：宋体的点阵只覆盖 12px 及以上，SimSun 8pt(11px) 没有
        点阵可用，抗锯齿率反而飙到 75%。
 
+    ``chrome="apple"`` 时整条策略反过来：用系统 UI 无衬线字体、所有平台
+    都开抗锯齿（Apple 的字就是灰阶平滑的），见 :func:`_font_faces`。
+
     实测对照（``tools/font_lab.py --metrics``）::
 
         变体                        中文灰阶   西文灰阶
@@ -877,18 +1846,23 @@ def apply_global_font(app, family: str = "", size: int = BASE_FONT_PT) -> None:
     """
     import sys
 
+    set_active_chrome(chrome)
+    apple = _ACTIVE_CHROME == "apple"
     font = QFont()
     if family:
         # 用户自定义字体：可能是 QSS 风格的一串，取第一个族名即可
         font.setFamily(family.split(",")[0].strip().strip('"'))
     else:
-        font.setFamilies(_default_font_faces())
+        font.setFamilies(_font_faces(_ACTIVE_CHROME))
     font.setPointSize(size)
-    style = (
-        QFont.StyleStrategy.NoAntialias
-        if sys.platform.startswith("win")
-        else QFont.StyleStrategy.PreferAntialias
-    )
+    if apple:
+        style = QFont.StyleStrategy.PreferAntialias
+    else:
+        style = (
+            QFont.StyleStrategy.NoAntialias
+            if sys.platform.startswith("win")
+            else QFont.StyleStrategy.PreferAntialias
+        )
     font.setStyleStrategy(style)
     app.setFont(font)
 
@@ -901,14 +1875,18 @@ def content_font(size: int = MESSAGE_FONT_PT) -> QFont:
     """
     import sys
 
+    apple = _ACTIVE_CHROME == "apple"
     font = QFont()
-    font.setFamilies(_default_font_faces())
+    font.setFamilies(_font_faces(_ACTIVE_CHROME))
     font.setPointSize(size)
-    style = (
-        QFont.StyleStrategy.NoAntialias
-        if sys.platform.startswith("win")
-        else QFont.StyleStrategy.PreferAntialias
-    )
+    if apple:
+        style = QFont.StyleStrategy.PreferAntialias
+    else:
+        style = (
+            QFont.StyleStrategy.NoAntialias
+            if sys.platform.startswith("win")
+            else QFont.StyleStrategy.PreferAntialias
+        )
     font.setStyleStrategy(style)
     return font
 
@@ -917,18 +1895,20 @@ def content_font(size: int = MESSAGE_FONT_PT) -> QFont:
 # 状态色
 # --------------------------------------------------------------------------
 
-#: 用户状态 -> 指示灯颜色（在线绿色，离开黄色，隐身灰色）
+#: 用户状态 -> 指示灯颜色（在线绿色，离开黄色，隐身灰色）。
+#: 1.10.18 统一成 Apple 系统色（#34C759 绿 / #FF9F0A 橙 / #FF453A 红 /
+#: #5E5CE6 靛 / #8E8E93 灰）—— 这些只做圆点指示，不承担文字信息。
 ABSENCE_COLORS: dict[int, str] = {
-    0x00: "#4caf50",
-    0x01: "#ffb300",
-    0x02: "#ffb300",
-    0x03: "#ff7043",
-    0x04: "#ff7043",
-    0x05: "#ffb300",
-    0x06: "#ffb300",
-    0x07: "#9575cd",
-    0x08: "#4caf50",
-    0x09: "#9e9e9e",
+    0x00: "#34C759",
+    0x01: "#FF9F0A",
+    0x02: "#FF9F0A",
+    0x03: "#FF453A",
+    0x04: "#FF453A",
+    0x05: "#FF9F0A",
+    0x06: "#FF9F0A",
+    0x07: "#5E5CE6",
+    0x08: "#34C759",
+    0x09: "#8E8E93",
 }
 
 

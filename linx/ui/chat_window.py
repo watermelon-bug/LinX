@@ -497,6 +497,25 @@ class ChatTitleBar(QFrame):
 
     def refresh(self) -> None:
         self.title_label.setText(self._win._title())  # noqa: SLF001
+        # Apple 格局：标题栏是 39px 浅色平底 —— 头像缩到 28px 垂直居中、
+        # 左边留 10px；classic 保持原版"头像 39px 贴左上角"的摆位。
+        pal = getattr(self._win, "palette", None)
+        apple = bool(getattr(pal, "is_apple", False))
+        row = self.layout()
+        if apple:
+            self.avatar.set_size(28)
+            if row is not None:
+                row.setContentsMargins(10, 0, 8, 0)
+                row.setAlignment(self.avatar, Qt.AlignVCenter)
+                row.setAlignment(self.title_label, Qt.AlignVCenter | Qt.AlignLeft)
+            self.title_label.setContentsMargins(0, 0, 0, 0)
+        else:
+            self.avatar.set_size(self.HEIGHT)
+            if row is not None:
+                row.setContentsMargins(0, 2, 3, 0)
+                row.setAlignment(self.avatar, Qt.AlignTop)
+                row.setAlignment(self.title_label, Qt.AlignTop | Qt.AlignLeft)
+            self.title_label.setContentsMargins(4, 5, 0, 0)
         self.avatar.set(self._win._peer_name())  # noqa: SLF001
 
     # ---- 拖动 / 双击最大化（无边框窗口必须自己实现） ----

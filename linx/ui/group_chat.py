@@ -928,17 +928,29 @@ class GroupChatWindow(QDialog):
         )
         # 底部那条 12px 亮色滚动条：与多人对话窗用的是**同一套**实测值
         # （原版 ``#E8F5F1`` 底 + ``#8BBB7A`` 滑块 + 两端没有箭头）。
-        self.member_list.horizontalScrollBar().setStyleSheet(
-            "QScrollBar:horizontal {"
-            f" height: {_SCROLLBAR_HEIGHT}px; background: #E8F5F1;"
-            " border: 0; border-top: 1px solid #C8DCD4; margin: 0; }"
-            "QScrollBar::handle:horizontal { background: #8BBB7A;"
-            " border-radius: 0; min-width: 24px; }"
-            "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {"
-            " width: 0; border: 0; background: transparent; }"
-            "QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {"
-            " background: transparent; }"
-        )
+        if getattr(self.palette, "is_apple", False):
+            self.member_list.horizontalScrollBar().setStyleSheet(
+                "QScrollBar:horizontal { background: transparent; height: 8px;"
+                " margin: 1px 2px; border: none; }"
+                f"QScrollBar::handle:horizontal {{ background: {self.palette.border};"
+                " border-radius: 3px; min-width: 24px; }"
+                "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {"
+                " width: 0; height: 0; border: 0; background: transparent; }"
+                "QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {"
+                " background: transparent; }"
+            )
+        else:
+            self.member_list.horizontalScrollBar().setStyleSheet(
+                "QScrollBar:horizontal {"
+                f" height: {_SCROLLBAR_HEIGHT}px; background: #E8F5F1;"
+                " border: 0; border-top: 1px solid #C8DCD4; margin: 0; }"
+                "QScrollBar::handle:horizontal { background: #8BBB7A;"
+                " border-radius: 0; min-width: 24px; }"
+                "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {"
+                " width: 0; border: 0; background: transparent; }"
+                "QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {"
+                " background: transparent; }"
+            )
         self.member_list.itemDoubleClicked.connect(self._on_member_activated)
         col.addWidget(self.member_list, 2)
         return box

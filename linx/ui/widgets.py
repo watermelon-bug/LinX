@@ -67,9 +67,36 @@ _AVATAR_COLORS = (
     "#00acc1", "#f4511e", "#6d4c41", "#546e7a",
 )
 
+#: Apple 格局的圆形首字母头像配色（白字对比度全部 ≥ 4.5:1，见设计文档）。
+_MONOGRAM_COLORS = (
+    "#0A66C2", "#5856D6", "#8944AB", "#B45309", "#157A43",
+    "#C2255C", "#0E7C86", "#475569", "#9A3412", "#7C3AED",
+)
+
+#: 头像画法：``person`` = 原版橙色光泽小人（classic/modern 格局）；
+#: ``monogram`` = Apple 格局的圆形首字母。由主窗口 apply_theme 统一切换。
+_AVATAR_STYLE = "person"
+
+
+def set_avatar_style(style: str) -> None:
+    """切换头像画法（``"monogram"`` / 其它一律 ``"person"``）。"""
+    global _AVATAR_STYLE
+    _AVATAR_STYLE = "monogram" if style == "monogram" else "person"
+
+
+def avatar_style() -> str:
+    return _AVATAR_STYLE
+
 
 def color_for(text: str) -> QColor:
     """由文本稳定地推导出一个配色（同名同色）。"""
+    if _AVATAR_STYLE == "monogram":
+        if not text:
+            return QColor(_MONOGRAM_COLORS[0])
+        acc = 0
+        for ch in text:
+            acc = (acc * 131 + ord(ch)) & 0xFFFFFFFF
+        return QColor(_MONOGRAM_COLORS[acc % len(_MONOGRAM_COLORS)])
     if not text:
         return QColor(_AVATAR_COLORS[0])
     # 不用内置 hash()：它受 PYTHONHASHSEED 影响，重启后会变色
@@ -119,10 +146,16 @@ class InitialsAvatar(QLabel):
     def set_scaled_contents(self, on: bool) -> None:
         self.setScaledContents(on)
 
+    def set_size(self, size: int) -> None:
+        """改头像尺寸并重新出图（换格局时用：Apple 标题栏的头像小一圈）。"""
+        self._size = int(size)
+        self.setFixedSize(self._size, self._size)
+        self.set(self._text)
+
     def set(self, text: str) -> None:
         """设置这个头像代表谁（换人时重新出图）。"""
         self._text = text or "?"
-        if self._bitmap_name:
+        if self._bitmap_name and _AVATAR_STYLE == "person":
             px = icons.bitmap(self._bitmap_name)
             if px is not None:
                 # ★ 指定了专用位图就**按原始尺寸用、不缩放**。
@@ -135,6 +168,10 @@ class InitialsAvatar(QLabel):
         self.setPixmap(self._render())
 
     def _render(self) -> QPixmap:
+        # Apple 格局：圆形首字母头像（unified 风格）。忽略 framed/bitmap。
+        if _AVATAR_STYLE == "monogram":
+            return self._render_monogram()
+
         # ★ 资料区那种"带白框的橙色小人"**直接用抠出来的原版位图**（§2.19）。
         #   自绘那套比例和原版对不上：自绘肩宽是 0.76s（42px 时约 32px），
         #   原版量出来只有 20px，头也偏大 —— 比例不对，调参数是治不好的。
@@ -155,6 +192,38 @@ class InitialsAvatar(QLabel):
                 self._render_person(painter)
             else:
                 self._render_initials(painter)
+        finally:
+            painter.end()
+        return px
+
+    def _render_monogram(self) -> QPixmap:
+        """圆形首字母头像：稳定的主题色 + 轻微自上而下渐变 + 白色首字。"""
+        dpr = self.devicePixelRatioF() or 1.0
+        px = QPixmap(int(self._size * dpr), int(self._size * dpr))
+        px.setDevicePixelRatio(dpr)
+        px.fill(Qt.transparent)
+        painter = QPainter(px)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        try:
+            s = float(self._size)
+            base = color_for(self._text)
+            grad = QLinearGradient(0.0, 0.0, 0.0, s)
+            grad.setColorAt(0.0, base.lighter(112))
+            grad.setColorAt(1.0, base.darker(108))
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(grad)
+            painter.drawEllipse(QRectF(0.0, 0.0, s, s))
+            # 首字：粗体、白色；中文取第一个字，拉丁取大写首字母
+            initial = _first_grapheme(self._text)
+            font = QFont()
+            font.setFamilies(["Segoe UI", "Microsoft YaHei UI", "PingFang SC"])
+            font.setPixelSize(max(8, int(round(s * 0.44))))
+            font.setWeight(QFont.Weight.DemiBold)
+            painter.setFont(font)
+            painter.setPen(QColor("#FFFFFF"))
+            painter.drawText(
+                QRectF(0.0, 0.0, s, s), Qt.AlignCenter, initial
+            )
         finally:
             painter.end()
         return px

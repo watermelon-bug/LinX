@@ -130,6 +130,44 @@ class _NavDelegate(QStyledItemDelegate):
         rect = option.rect
         selected = bool(option.state & QStyle.State_Selected)
 
+        # Apple 格局：系统设置式侧栏 —— 没有渐变圆球；选中是一枚浅色胶囊 +
+        # 强调色图标，未选中是次要灰图标 + 正文色文字。
+        if getattr(self.palette, "is_apple", False):
+            body = rect.adjusted(4, 3, -4, -3)
+            if selected:
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(self.palette.primary_light))
+                painter.drawRoundedRect(body, 7, 7)
+            elif option.state & QStyle.State_MouseOver:
+                hover = "#E5E5EA" if not self.palette.dark else "#3A3A3C"
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(hover))
+                painter.drawRoundedRect(body, 7, 7)
+            name = index.data(Qt.UserRole + 1) or "person"
+            px = icons.pixmap(
+                name,
+                self.palette.primary if selected else self.palette.text_muted,
+                15,
+            )
+            if not px.isNull():
+                painter.drawPixmap(
+                    body.left() + 9, body.top() + (body.height() - px.height()) // 2, px
+                )
+            font = QFont(option.font)
+            font.setPointSizeF(10.0)
+            font.setBold(selected)
+            painter.setFont(font)
+            painter.setPen(QColor(self.palette.text))
+            text_rect = QRect(
+                body.left() + 34, body.top(), body.width() - 36, body.height()
+            )
+            painter.drawText(
+                text_rect, Qt.AlignVCenter | Qt.AlignLeft,
+                index.data(Qt.DisplayRole) or "",
+            )
+            painter.restore()
+            return
+
         # 底色：选中 = 白（和右侧页面连成一片），未选中 = 主色的浅色竖渐变。
         # 原版这里是浅蓝灰；换成"皮肤的浅色调"才不至于在别的皮肤下突兀。
         if selected:

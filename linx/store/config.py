@@ -508,10 +508,11 @@ class Settings:
     """
 
     # ---- 外观 ----
-    skin: str = "steel"
-    """皮肤：默认 **钢蓝 · 原版格局**（§2.111：形状对齐原版飞秋，配色是我们
-    自己的）+ 陶土 / Fluent 浅色 / 贵族紫 / 水晶蓝 / 天际蓝 / 苹果绿 / 沙漠黄 /
-    玫瑰红 / Windows 经典 / 石墨深色 / Material 3 浅紫 / Catppuccin / Nord。
+    skin: str = "apple_light"
+    """皮肤：默认 **Apple 浅色**（1.10.18 重新设计 UI，Apple 设计语言）。
+    其它可选：Apple 深色 / 钢蓝（原版格局）/ 陶土 / Fluent 浅色 / 贵族紫 /
+    水晶蓝 / 天际蓝 / 苹果绿 / 沙漠黄 / 玫瑰红 / Windows 经典 / 石墨深色 /
+    Material 3 浅紫 / Catppuccin / Nord。
     ★ 原版采样的"飞秋青"已整体移除（版权，§2.34）—— 老配置里的
     ``"linx"``/``"windows"`` 由 :func:`linx.ui.theme.get_palette` 回退到默认。"""
     opacity: float = 1.0
@@ -624,15 +625,17 @@ class Settings:
     knock_enabled: bool = True
 
     # ---- 内部 ----
-    version: int = 4
+    version: int = 5
     """配置结构版本。2 = §2.61 字号体系（**基准字号仍是 9pt**，只把聊天区
     独立提到 12pt；这是一次"语义变更"标记，不再迁移 ``font_size`` 的值）。
     3 = 1.5.12 起「Enter 只换行」（把老配置里的 ``send_with_enter=True`` 强制改掉）。
     4 = 1.8.23 §2.111：默认皮肤从 ``fluent`` 换成 ``steel``（原版格局）。
+    5 = 1.10.18 重新设计 UI：默认皮肤从 ``steel`` 换成 ``apple_light``（Apple 设计语言）。
 
-    ⚠️ 4 的迁移**只改"还是老默认值"的配置**：磁盘上 ``skin == "fluent"`` 才换成
-    ``steel``。用户自己挑过的其它皮肤（含主动挑 fluent 后重新保存的）不动；
-    迁移只跑一次（``version`` 落到 4），之后用户再挑回 fluent 也不会被改。"""
+    ⚠️ 4/5 的迁移**只改"还是老默认值"的配置**：磁盘上 ``skin == "fluent"`` 才换成
+    ``steel``，``skin == "steel"`` 才换成 ``apple_light``。用户自己挑过的其它皮肤
+    （含主动挑 fluent/steel 后重新保存的）不动；迁移只跑一次（``version`` 落到 5），
+    之后用户再挑回老皮肤也不会被改。"""
 
     # ------------------------------------------------------------------
     # 派生身份（只读，不参与序列化）
@@ -714,6 +717,12 @@ class Settings:
             if inst.skin == "fluent":
                 inst.skin = "steel"
             inst.version = 4
+        # ★ 1.10.18：默认皮肤 steel → apple_light（Apple 设计语言，重新设计 UI）。
+        #   只迁"还是老默认值 steel"的配置；用户主动挑过的其它皮肤不动。
+        if stored_version < 5:
+            if inst.skin == "steel":
+                inst.skin = "apple_light"
+            inst.version = 5
         # ★ 1.8.24（§2.113）：这里原来有一句
         #   `if not inst.user_name: inst.user_name = _default_user_name()`，
         #   是"自己看自己显示成登录名"的**直接元凶**：它把系统登录名写进了

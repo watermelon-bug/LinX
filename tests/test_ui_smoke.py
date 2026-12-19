@@ -353,14 +353,29 @@ class TestUISmoke(unittest.TestCase):
         """
         from linx.core.application import LinxApp
 
-        app = LinxApp()
-        target = free_udp_port()
-        app.settings.port = target
-        try:
-            self.assertTrue(app.start(), "改过端口后应能启动")
-            self.assertEqual(app.engine.port, target)
-        finally:
-            app.shutdown()
+        # setUp 已构造并 start() 了一个 LinxApp，它正占着临时目录里的 linx.db。
+        # 本例要验证的恰恰是"再构造一个 → 改端口 → start"，所以第二个实例必须
+        # 用独立数据目录：否则两个 History() 同开一个库，阶段迁移的 UPDATE
+        # 会撞 sqlite 锁（夹具问题，不是产品缺陷）。
+        isolated_data = os.path.join(self.tmp.name, "port_rebind_data")
+        isolated_config = os.path.join(self.tmp.name, "port_rebind_config")
+        os.makedirs(isolated_data, exist_ok=True)
+        os.makedirs(isolated_config, exist_ok=True)
+        isolated_env = {
+            "APPDATA": isolated_config,
+            "LOCALAPPDATA": isolated_data,
+            "XDG_CONFIG_HOME": isolated_config,
+            "XDG_DATA_HOME": isolated_data,
+        }
+        with patch.dict(os.environ, isolated_env):
+            app = LinxApp()
+            target = free_udp_port()
+            app.settings.port = target
+            try:
+                self.assertTrue(app.start(), "改过端口后应能启动")
+                self.assertEqual(app.engine.port, target)
+            finally:
+                app.shutdown()
 
     def test_main_window_shows_product_name_and_version(self) -> None:
         """★ 1.9.0 用户要求：主界面显示 **英文名 + 版本号**（``LinX 1.9.0``）。
@@ -667,7 +682,14 @@ class TestUISmoke(unittest.TestCase):
         self.assertEqual(top[0].childCount(), 2)
         ungrouped = top[0].child(0)
         self.assertEqual(ungrouped.text(0), "对方未分组好友 (1)")
-        self.assertEqual(ungrouped.foreground(0).color().name(), "#007aa2")
+        if tree.palette.is_apple:
+            # Apple 格局：分组标题统一是"小节标题"次要灰
+            self.assertEqual(
+                ungrouped.foreground(0).color().name().lower(),
+                tree.palette.text_muted.lower(),
+            )
+        else:
+            self.assertEqual(ungrouped.foreground(0).color().name(), "#007aa2")
         # 好友行是自绘 widget（不是纯文本），所以只验数量
         self.assertEqual(ungrouped.childCount(), 1)
         sub = top[0].child(1)
@@ -676,6 +698,24 @@ class TestUISmoke(unittest.TestCase):
         # 自己那一支有且只有一行
         self.assertEqual(top[1].childCount(), 1)
         self.assertEqual(top[2].childCount(), 0)
+
+        # 原版格局（钢蓝）下的颜色不能被 Apple 改动带跑：未分组仍是青色 #007aa2
+        from linx.ui.theme import get_palette
+
+        try:
+            tree.apply_palette(get_palette("steel"))
+            tree.populate(
+                [("我的好友", [peers[1]]), ("PC", [peers[0]])],
+                {"192.168.1.10", "192.168.1.11"},
+                self_peer=self.window.self_peer(),
+            )
+            self.qapp.processEvents()
+            top0 = tree.tree.topLevelItem(0)
+            self.assertEqual(
+                top0.child(0).foreground(0).color().name(), "#007aa2"
+            )
+        finally:
+            tree.apply_palette(self.window.theme.palette)
 
 
     def test_peer_context_menu_keeps_every_item(self) -> None:
@@ -1353,29 +1393,43 @@ class TestUISmoke(unittest.TestCase):
         """
         from linx.ui.transfer_panel import scroll_arrow_png
 
-        win = self.window.open_chat("192.168.1.86", focus=False)
+        before = self.window.app.settings.skin
         try:
-            title = win.send_panel.title_label
-            self.assertIsNotNone(title)
-            self.assertEqual(title.font().family(), "SimSun")
-            self.assertFalse(title.font().bold(), "「发送文件」在原版里不加粗")
-            sheet = title.styleSheet()
-            self.assertNotIn("border:1px", sheet, "「发送文件」在原版里没有外框")
-            self.assertNotIn("background:#FFFFFF", sheet, "「发送文件」在原版里没有白底")
-
-            bar = win.recv_panel.table.horizontalScrollBar()
-            css = bar.styleSheet()
-            self.assertIn(
-                "margin:0px 13px 0px 13px", css,
-                "滑槽两端不留 margin，add-line/sub-line 会被挤成 0 宽",
-            )
-            self.assertIn("left-arrow", css)
-            self.assertIn("right-arrow", css)
-            for left in (True, False):
-                path = scroll_arrow_png(left)
-                self.assertTrue(os.path.exists(path), f"箭头图没生成：{path!r}")
+            for skin in ("apple_light", "steel"):
+                self.window.app.settings.skin = skin
+                self.window.apply_theme()
+                win = self.window.open_chat("192.168.1.86", focus=False)
+                try:
+                    title = win.send_panel.title_label
+                    self.assertIsNotNone(title)
+                    sheet = title.styleSheet()
+                    self.assertNotIn("border:1px", sheet, "「发送文件」没有外框")
+                    self.assertNotIn("background:#FFFFFF", sheet, "「发送文件」没有白底")
+                    bar = win.recv_panel.table.horizontalScrollBar()
+                    css = bar.styleSheet()
+                    if win.palette.is_apple:
+                        # Apple 格局：面板小标题是系统 UI 字体、半粗，滚动条是 8px 细胶囊
+                        self.assertNotEqual(title.font().family(), "SimSun")
+                        self.assertIn("border-radius:3px", css)
+                        self.assertNotIn("margin:0px 13px 0px 13px", css)
+                        continue
+                    # ---- 原版格局（钢蓝）：逐像素照原版 ----
+                    self.assertEqual(title.font().family(), "SimSun")
+                    self.assertFalse(title.font().bold(), "「发送文件」在原版里不加粗")
+                    self.assertIn(
+                        "margin:0px 13px 0px 13px", css,
+                        "滑槽两端不留 margin，add-line/sub-line 会被挤成 0 宽",
+                    )
+                    self.assertIn("left-arrow", css)
+                    self.assertIn("right-arrow", css)
+                    for left in (True, False):
+                        path = scroll_arrow_png(left)
+                        self.assertTrue(os.path.exists(path), f"箭头图没生成：{path!r}")
+                finally:
+                    win.close()
         finally:
-            win.close()
+            self.window.app.settings.skin = before
+            self.window.apply_theme()
 
     def test_send_panel_clears_visible_rows_after_sending(self) -> None:
         """§2.68：点了「发送」后右下角**屏幕上也**不能留下那一条。
@@ -1462,11 +1516,18 @@ class TestUISmoke(unittest.TestCase):
             QEvent.MouseMove, QPointF(1, 1), QPointF(gpos),
             Qt.NoButton, Qt.NoButton, Qt.NoModifier,
         )
+        from PySide6.QtWidgets import QApplication
+
         self.assertFalse(win.eventFilter(child, move), "移动事件不该被吃掉")
         self.assertEqual(win._edge_cursor_state, Qt.Edge.RightEdge,
                          "右边缘没被认出来（过滤器不可达或坐标没换算）")
-        self.assertEqual(child.cursor().shape(), Qt.SizeHorCursor,
-                         "光标要设在鼠标下的那个子控件上，不是只设在窗口上")
+        # 1.10.2 起光标改成应用级覆盖：设在子控件上会残留（子控件普遍没开
+        # mouseTracking，滑进去后没人再清双箭头）。所以这里验证的是覆盖光标，
+        # 而不是子控件自己的 cursor。
+        override = QApplication.overrideCursor()
+        self.assertIsNotNone(override, "边缘光标应作为应用级覆盖光标生效")
+        self.assertEqual(override.shape(), Qt.SizeHorCursor,
+                         "覆盖光标应是水平拖拽箭头")
         win.close()
 
     def test_transfer_monitor_shows_the_peers_receiving_progress(self) -> None:
@@ -3297,6 +3358,11 @@ class TestUISmoke(unittest.TestCase):
             win.show()
             win.move(100, 0)
             win._docked = False
+            # 启动时 _dock_wait_enter=True（主界面刚出来先保持展开，等鼠标进过
+            # 面板才允许收）。直接调 _dock_tick 得先把这个前置状态摆好，
+            # 否则这条用例测的是防抖闸门、不是置顶策略。
+            win._dock_wait_enter = False
+            win._dock_hold_until = 0.0
             win._set_topmost = record  # type: ignore[method-assign]
 
             with patch("linx.ui.main_window.QCursor.pos",
@@ -3379,6 +3445,9 @@ class TestUISmoke(unittest.TestCase):
             win.show()
             win.move(100, 0)
             win._docked = False
+            # 同上：跳过"等鼠标进过面板"的启动防抖，只验证贴顶 + 离开 → 收起
+            win._dock_wait_enter = False
+            win._dock_hold_until = 0.0
             # 贴顶 + 鼠标在屏幕别处 → 收起（压成 3px 边条，位置不动）
             before_h = win.height()
             with patch("linx.ui.main_window.QCursor.pos",
@@ -3428,6 +3497,10 @@ class TestUISmoke(unittest.TestCase):
             win.move(100, 0)
             win._docked = False
             win._apply_dock_size(False)
+            # Wayland 下光标不可信，_dock_wait_enter 那道闸门仍会拦住首次 tick；
+            # 这里直接置为"已进过面板"，只验证失焦收起 + enterEvent 展开
+            win._dock_wait_enter = False
+            win._dock_hold_until = 0.0
 
             before_h = win.height()
             with patch.object(type(win), "isActiveWindow", return_value=False):
@@ -3672,19 +3745,17 @@ class TestUISmoke(unittest.TestCase):
         self.assertFalse(hasattr(win, "history_link"), "history_link 已删，别加回来")
         win.close()
 
-    def test_default_skin_is_steel(self) -> None:
-        """默认皮肤是「原版格局」steel（§2.111 起，1.8.23 改的）。
+    def test_default_skin_is_apple(self) -> None:
+        """默认皮肤是 Apple 浅色（1.10.18 重新设计 UI 起；此前是 steel）。
 
-        §2.34 只移除了"逐像素采样原版的飞秋青"那一套，默认皮肤后来换成了
-        自绘的 steel —— 这条判据当时没跟着改，一直在按旧值 fluent 断言。
-        老配置里的 "linx"/"windows"/"feiq" 都回退到当前默认。
+        老配置里的 "linx"/"windows"/"feiq" 等已移除的皮肤 key 回退到当前默认。
         """
         from linx.ui.theme import DEFAULT_SKIN, get_palette
 
-        self.assertEqual(DEFAULT_SKIN, "steel")
+        self.assertEqual(DEFAULT_SKIN, "apple_light")
         for legacy in ("windows", "linx", "feiq"):
-            self.assertEqual(get_palette(legacy).key, "steel", legacy)
-        self.assertEqual(get_palette(None).key, "steel")
+            self.assertEqual(get_palette(legacy).key, "apple_light", legacy)
+        self.assertEqual(get_palette(None).key, "apple_light")
 
     # ------------------------------------------------------------------
     # §2.14 主窗口不再有传输面板 + 截图是内嵌图片

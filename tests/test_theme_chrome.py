@@ -37,15 +37,22 @@ from linx.ui import theme  # noqa: E402
 
 CLASSIC = "steel"
 MODERN = "fluent"
+#: 1.10.18 起默认皮肤是 Apple 浅色（重新设计 UI）；classic 仍是可选皮肤，
+#: 下面所有"原版格局"的判据都显式针对 CLASSIC 那一套，不随默认值漂移。
+DEFAULT = "apple_light"
 
 
 class TestChromeDimension(unittest.TestCase):
-    def test_default_skin_is_the_classic_one(self) -> None:
-        """默认皮肤 = 原版格局那一套（新装用户第一眼看到的就是它）。"""
-        self.assertEqual(theme.DEFAULT_SKIN, CLASSIC)
+    def test_default_skin_is_the_apple_one(self) -> None:
+        """默认皮肤 = Apple 浅色（新装用户第一眼看到的就是它）。"""
+        self.assertEqual(theme.DEFAULT_SKIN, DEFAULT)
+        self.assertTrue(theme.SKINS[DEFAULT].is_apple)
+        # 列表顺序：Apple 两套排在最前，设置页下拉框里一眼就能看到
+        self.assertEqual(theme.skin_labels()[0][0], DEFAULT)
+        # 原版格局那一套还在，只是不再是默认
         self.assertTrue(theme.SKINS[CLASSIC].is_classic)
-        # 列表顺序：两套 classic 排在最前，设置页下拉框里一眼就能看到
-        self.assertEqual(theme.skin_labels()[0][0], CLASSIC)
+        self.assertTrue(theme.SKINS["apple_dark"].is_apple)
+        self.assertTrue(theme.SKINS["apple_dark"].dark)
 
     def test_classic_is_square_and_modern_is_round(self) -> None:
         classic = theme.build_qss(theme.get_palette(CLASSIC))
@@ -234,28 +241,42 @@ class TestDefaultSkinMigration(unittest.TestCase):
     def test_old_default_moves_to_the_new_one(self) -> None:
         from linx.store.config import Settings
 
+        # v3 的老默认 fluent：先随 v4 迁到 steel，再随 v5 迁到 Apple 浅色
         self._write(version=3, skin="fluent")
         inst = Settings.load(self.path)
-        self.assertEqual(inst.skin, CLASSIC)
-        self.assertEqual(inst.version, 4)
+        self.assertEqual(inst.skin, DEFAULT)
+        self.assertEqual(inst.version, 5)
+
+    def test_v4_default_steel_moves_to_apple(self) -> None:
+        """1.10.17 及以前的老默认值 steel（version=4）→ Apple 浅色。"""
+        from linx.store.config import Settings
+
+        self._write(version=4, skin="steel")
+        inst = Settings.load(self.path)
+        self.assertEqual(inst.skin, DEFAULT)
+        self.assertEqual(inst.version, 5)
 
     def test_explicit_choice_is_left_alone(self) -> None:
         from linx.store.config import Settings
 
         self._write(version=3, skin="rose")
         self.assertEqual(Settings.load(self.path).skin, "rose")
+        self._write(version=5, skin="steel")
+        self.assertEqual(Settings.load(self.path).skin, "steel")
 
     def test_migration_runs_only_once(self) -> None:
-        """迁过一次之后，用户再主动挑回 fluent 就不能被改。"""
+        """迁过一次之后，用户再主动挑回 fluent / steel 就不能被改。"""
         from linx.store.config import Settings
 
         self._write(version=4, skin="fluent")
         self.assertEqual(Settings.load(self.path).skin, "fluent")
+        self._write(version=5, skin="steel")
+        self.assertEqual(Settings.load(self.path).skin, "steel")
 
-    def test_class_default_is_the_classic_skin(self) -> None:
+    def test_class_default_is_the_apple_skin(self) -> None:
         from linx.store.config import Settings
 
-        self.assertEqual(Settings().skin, CLASSIC)
+        self.assertEqual(Settings().skin, DEFAULT)
 
 
 if __name__ == "__main__":
