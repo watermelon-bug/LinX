@@ -439,6 +439,7 @@ class MultiChatWindow(QDialog):
         # ★ 1.9.31（§2.172）：剪贴板粘进来的图 —— 缩略图输入框自己插好了，
         #   这里只登记待发队列（同单聊窗 / 群聊窗）。
         self.input.imagePasted.connect(self._on_image_pasted)
+        self.input.filesPasted.connect(self._on_files_pasted)
         panel = QWidget()
         panel.setObjectName("inputPanel")
         panel_layout = QVBoxLayout(panel)
@@ -1520,6 +1521,19 @@ class MultiChatWindow(QDialog):
             return
         self._pending_images = list(getattr(self, "_pending_images", [])) + [path]
         self._show_hint("图片已放进输入框，点「发送」发出去")
+
+    def _on_files_pasted(self, paths: list[str]) -> None:
+        """剪贴板粘来文件：进「发送资料」队列（与拖放同一条路），不写输入框。
+
+        2026-12-19 用户：粘贴文件应进待发送状态，而不是把路径名写进录入框。
+        """
+        if not paths:
+            return
+        added = self.add_paths(paths)
+        if added:
+            self._show_hint(
+                tr('已加入 {0} 个资料，选好发送人后点「发送」').format(added)
+            )
 
     def _pick_image(self) -> None:
         """「发送图片」：多选图 → 逐张放进输入区（选完**不**自动发，§2.174 口径）。"""

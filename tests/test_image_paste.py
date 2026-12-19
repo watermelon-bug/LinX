@@ -13,7 +13,10 @@
 * 剪贴板有**位图**（浏览器 / 截图工具 / 看图软件）→ 落盘 PNG、光标处插缩略图、
   发 ``imagePasted(path)`` 让窗口登记待发送；
 * 剪贴板是**图片文件**（资源管理器 Ctrl+C 一个 png）→ 同一条路；
-* 纯文本 / 非图片文件 → 一律走基类默认行为，**不许**被我们截胡；
+* 剪贴板是**文件**（非单个图片，2026-12-19 用户）→ 发 ``filesPasted``，
+  进对应窗口的待发送队列（单聊待发送面板 / 群聊待发送列表 / 多聊发送资料），
+  **不把文件路径名写进输入框**；
+* 纯文本 → 走基类默认行为；
 * 缩略图只插一次（``ChatInput`` 插，窗口只登记）—— 两边都插会变成两张图；
 * 落盘失败时什么都不做：输入框里不许出现"看着在、发出去是空"的图。
 
@@ -152,12 +155,39 @@ class TestChatInputPasteImage(unittest.TestCase):
         self.assertEqual(self.rec.calls, [], "纯文本粘贴不该变成图片")
         self.assertEqual(self.input.toPlainText(), "你好，世界")
 
-    def test_paste_non_image_file_is_not_swallowed(self) -> None:
+    def test_paste_non_image_file_goes_to_files_queue_not_text(self) -> None:
+        """2026-12-19：剪贴板是文件 → filesPasted，输入框里不写路径。"""
         doc = os.path.join(tempfile.mkdtemp(prefix="linx_paste_txt_"), "a.txt")
         with open(doc, "w", encoding="utf-8") as handle:
             handle.write("x")
+        files: list[list[str]] = []
+        self.input.filesPasted.connect(files.append)
         self.input.insertFromMimeData(_file_mime(doc))
         self.assertEqual(self.rec.calls, [], "非图片文件不该被当成待发图片")
+        self.assertEqual(files, [[os.path.normpath(doc)]], "应发 filesPasted 带路径")
+        self.assertEqual(self.input.toPlainText(), "", "文件路径不许写进输入框")
+
+    def test_paste_multiple_files_emits_all(self) -> None:
+        folder = tempfile.mkdtemp(prefix="linx_paste_multi_")
+        a = os.path.join(folder, "a.txt")
+        b = os.path.join(folder, "b.txt")
+        for path in (a, b):
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("x")
+        mime = QMimeData()
+        mime.setUrls([QUrl.fromLocalFile(a), QUrl.fromLocalFile(b)])
+        files: list[list[str]] = []
+        self.input.filesPasted.connect(files.append)
+        self.input.insertFromMimeData(mime)
+        self.assertEqual(files, [[os.path.normpath(a), os.path.normpath(b)]])
+        self.assertEqual(self.input.toPlainText(), "")
+
+    def test_can_insert_allows_file_list(self) -> None:
+        """剪贴板是文件时 Ctrl+V 菜单项不能变灰。"""
+        doc = os.path.join(tempfile.mkdtemp(prefix="linx_paste_can_"), "a.txt")
+        with open(doc, "w", encoding="utf-8") as handle:
+            handle.write("x")
+        self.assertTrue(self.input.canInsertFromMimeData(_file_mime(doc)))
 
     def test_can_insert_reports_images_as_allowed(self) -> None:
         """``canInsertFromMimeData`` 决定 Ctrl+V 那颗菜单项是不是灰的。"""
@@ -216,6 +246,15 @@ class TestSingleChatPaste(unittest.TestCase):
         self.win._on_send()                     # noqa: SLF001
         self.assertEqual(len(self.sent.calls), 1)
 
+    def test_paste_file_enters_pending_files_not_input(self) -> None:
+        """2026-12-19：单聊粘来文件 → 进待发送队列，输入框不写路径。"""
+        doc = os.path.join(tempfile.mkdtemp(prefix="linx_paste_single_"), "报告.txt")
+        with open(doc, "w", encoding="utf-8") as handle:
+            handle.write("x")
+        self.win.input.insertFromMimeData(_file_mime(doc))
+        self.assertEqual(self.win.pending_files(), [os.path.abspath(doc)])
+        self.assertEqual(self.win.input.toPlainText(), "", "文件路径不许写进输入框")
+
 
 class TestGroupChatPaste(unittest.TestCase):
     """群聊窗：同一个 ``ChatInput``，共用一条待发图片链路。"""
@@ -258,6 +297,43 @@ class TestGroupChatPaste(unittest.TestCase):
         group_id, image_path = grouped.first()
         self.assertEqual(group_id, GROUP_ID, "群图没带上群 id")
         self.assertTrue(os.path.isfile(image_path), "群图路径不存在")
+
+    def test_paste_file_enters_pending_files_and_sends_on_click(self) -> None:
+        """2026-12-19：群聊粘来文件 → 待发送列表，点「发送」才发给群成员。"""
+        doc = os.path.join(tempfile.mkdtemp(prefix="linx_paste_group_"), "资料.txt")
+        with open(doc, "w", encoding="utf-8") as handle:
+            handle.write("x")
+        self.win.input_edit.insertFromMimeData(_file_mime(doc))
+        self.assertEqual(self.win._pending_files, [os.path.normpath(doc)])  # noqa: SLF001
+        self.assertEqual(self.win.input_edit.toPlainText(), "", "路径不许写进输入框")
+
+        calls: list[tuple] = []
+        with patch.object(self.app, "is_online", return_value=True), patch.object(
+            self.app.engine, "send_files",
+            side_effect=lambda ip, paths, *a, **k: calls.append((ip, list(paths))),
+        ):
+            self.win.send_current()
+        self.assertEqual(calls, [(PEER_IP, [os.path.normpath(doc)])])
+        self.assertEqual(self.win._pending_files, [])  # noqa: SLF001
+
+
+class TestMultiChatPaste(unittest.TestCase):
+    """多人对话窗：粘来文件 → 「发送资料」队列。"""
+
+    def setUp(self) -> None:
+        from linx.ui.multi_chat import MultiChatWindow
+
+        self.app = LinxApp()
+        self.win = MultiChatWindow(self.app, palette=get_palette("steel"))
+        self.addCleanup(self.win.deleteLater)
+
+    def test_paste_file_enters_send_list_not_input(self) -> None:
+        doc = os.path.join(tempfile.mkdtemp(prefix="linx_paste_multi_"), "资料.txt")
+        with open(doc, "w", encoding="utf-8") as handle:
+            handle.write("x")
+        self.win.input.insertFromMimeData(_file_mime(doc))
+        self.assertIn(os.path.normpath(doc), self.win._files)  # noqa: SLF001
+        self.assertEqual(self.win.input.toPlainText(), "", "路径不许写进输入框")
 
 
 if __name__ == "__main__":

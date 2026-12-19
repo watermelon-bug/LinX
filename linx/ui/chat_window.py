@@ -159,6 +159,9 @@ class ChatInput(QTextEdit):
     #: 缩略图由本控件插在**光标处**（粘贴就该落在光标位置，不是文末），
     #: 窗口只负责登记待发送队列 —— 别在窗口里再插一次，会变成两张图。
     imagePasted = Signal(str)
+    #: 从剪贴板粘进来的**文件**（非单个图片文件）：参数是本地路径列表。
+    #: 2026-12-19 用户：粘贴文件应进「待发送」，不许把文件路径名写进输入框。
+    filesPasted = Signal(list)
 
     #: 输入区缩略图宽度上限（与截图那条路同一个值，§2.36）
     #: ★ 1.9.57（§2.211）：240 → **360**。用户两次反馈"粘进录入区的图被缩小了"——
@@ -252,16 +255,26 @@ class ChatInput(QTextEdit):
     def canInsertFromMimeData(self, source) -> bool:  # noqa: N802
         if self.clipboard_image(source) is not None:
             return True
+        if paths_from_mime(source):
+            return True
         return super().canInsertFromMimeData(source)
 
     def insertFromMimeData(self, source) -> None:  # noqa: N802
-        """Ctrl+V：位图 / 图片文件走「待发送图片」，其余照旧交给基类。
+        """Ctrl+V：位图 / 单个图片文件 → 待发图片；其它文件 → 待发文件；文本照旧。
 
-        用户 1.9.31 的诉求就是这一条 —— 以前粘图片**什么都没发生**。
+        用户 1.9.31：粘图片要能发 → 走 ``imagePasted``。
+        用户 2026-12-19：剪贴板里是文件时，进「待发送文件队列」——以前落到
+        ``QTextEdit`` 基类，把 ``file:///...`` 路径名写进了输入框。
         """
         image = self.clipboard_image(source)
-        if image is not None:
+        files = paths_from_mime(source)
+        # 单个图片文件仍按"粘贴图片"处理（§2.172 的既有行为：插缩略图）；
+        # 多个文件 / 非图片文件 → 待发送文件队列，输入框里不写路径。
+        if image is not None and len(files) <= 1:
             self.attach_image(image)
+            return
+        if files:
+            self.filesPasted.emit(files)
             return
         super().insertFromMimeData(source)
 
@@ -1513,6 +1526,7 @@ class ChatWindow(QMainWindow):
         # ★ 1.9.31（§2.172）：剪贴板粘进来的图 —— 缩略图输入框自己插好了，
         #   这里只登记路径（再插一次会变成两张图）。
         self.input.imagePasted.connect(self._on_image_pasted)
+        self.input.filesPasted.connect(self._on_files_pasted)
         self.input.setContentsMargins(0, 0, 0, 0)
         root.addWidget(self.input, 1)
 
@@ -2118,6 +2132,14 @@ class ChatWindow(QMainWindow):
             # ★ §2.68 用户点名：原版把文件拖进来 / 选进来**只**在右下角出现一行，
             #   消息区一句话都不说（"已加入发送队列"是我们的发明，原版没有）。
             #   别再加回来 —— 消息区只放真正的聊天内容和系统级故障提示。
+
+    def _on_files_pasted(self, paths: list[str]) -> None:
+        """剪贴板粘来文件（非单个图片）：进右下「待发送」队列，不写输入框。
+
+        与拖放 / 「选择文件」同一条路（``_send_paths``）—— 点「发送(S)」才发。
+        """
+        if paths:
+            self._send_paths(paths)
 
     # ---- 拖放 ----
 

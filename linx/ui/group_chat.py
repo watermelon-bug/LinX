@@ -729,10 +729,13 @@ class GroupChatWindow(QDialog):
         # ★ 1.9.31（§2.172）：剪贴板粘进来的图，与单聊窗同一条路 —— 缩略图输入框
         #   自己插好，这里只登记待发队列（别在这边再插一次）。
         self.input_edit.imagePasted.connect(self._on_image_pasted)
+        self.input_edit.filesPasted.connect(self._on_files_pasted)
         bcol.addWidget(self.input_edit, 1)
 
         # 待发送图片（截图）：与单聊窗同构 —— 只记路径，图已插进输入框
         self._pending_images: list[str] = []
+        # 待发送文件（剪贴板粘进来的文件，2026-12-19）：点「发送」才发给群成员
+        self._pending_files: list[str] = []
 
         footer = QWidget()
         footer.setObjectName("groupFooter")
@@ -1043,6 +1046,7 @@ class GroupChatWindow(QDialog):
             return
         # 待发送的截图属于**上一个群**，切群就清掉（免得发错群）
         self._clear_pending_images()
+        self._pending_files = []
         edit = getattr(self, "input_edit", None)
         if edit is not None:
             edit.clear()
@@ -1540,6 +1544,30 @@ class GroupChatWindow(QDialog):
         self._pending_images.append(path)
         self.status_label.setText(tr("图片已放进输入框，点「发送」发给群成员"))
 
+    def _on_files_pasted(self, paths: list[str]) -> None:
+        """剪贴板粘来文件（非单个图片）：进待发送列表，不写输入框、不立刻发。
+
+        2026-12-19 用户：粘贴文件应进待发送状态，而不是把路径名写进录入框。
+        """
+        added = 0
+        for raw in paths or []:
+            path = os.path.normpath(os.path.abspath(str(raw)))
+            if not os.path.exists(path):
+                continue
+            if path in self._pending_files:
+                continue
+            self._pending_files.append(path)
+            added += 1
+        if not added:
+            return
+        self._show_send_hint(
+            tr('已加入 {0} 个待发送文件，点「发送」发给群成员').format(
+                len(self._pending_files)
+            ),
+            warn=False,
+            quiet=True,
+        )
+
     def _clear_pending_images(self) -> None:
         """发送完 / 换群时把待发送队列清掉（输入框里的图由调用方清）。"""
         self._pending_images = []
@@ -1766,16 +1794,19 @@ class GroupChatWindow(QDialog):
         # ★ 1.9.42：表情是位图 + ImageAltText，用 serialize_text() 还原成报文码。
         text = self.input_edit.serialize_text().strip()
         images = list(self._pending_images)
-        if not text and not images:
+        files = list(getattr(self, "_pending_files", []))
+        if not text and not images and not files:
             self._show_send_hint("输入是空的，没有可发送的内容", warn=True)
             return
 
         log.info(
-            "群聊发送开始：群=%s 成员=%d 文字=%d字 图片=%d张",
-            group.get("name", ""), len(group.get("members") or []), len(text), len(images),
+            "群聊发送开始：群=%s 成员=%d 文字=%d字 图片=%d张 文件=%d个",
+            group.get("name", ""), len(group.get("members") or []), len(text),
+            len(images), len(files),
         )
         notes: list[str] = []
         text_ok = False
+        files_ok = True
 
         if text:
             try:
@@ -1788,6 +1819,15 @@ class GroupChatWindow(QDialog):
                 notes.append("已发送到群")
             else:
                 notes.append("文字没发出去：群通道不可用（缺少原版群标识或组播未就绪）")
+
+        if files:
+            sent_f, _offline_f = self._send_paths_to_members(files)
+            if sent_f:
+                self._pending_files = []
+                notes.append(tr('已发送 {0} 个文件').format(len(files)))
+            else:
+                files_ok = False
+                notes.append(tr("成员都不在线，文件没发出去（仍在待发送列表）"))
 
         if images:
             # ★★ 1.9.46（§2.199）：**图立刻从输入区摘走，进队列后台发**。
@@ -1820,7 +1860,7 @@ class GroupChatWindow(QDialog):
                 )
             return
 
-        self._finish_send(text, text_ok, notes, had_images=False)
+        self._finish_send(text, text_ok, notes, had_images=False, files_ok=files_ok)
 
     def _pump_image_queue(self) -> None:
         """把队列里下一批图交给后台线程（已有在发就直接返回）。
@@ -1931,14 +1971,16 @@ class GroupChatWindow(QDialog):
 
     def _finish_send(
         self, text: str, text_ok: bool, notes: list[str], *,
-        had_images: bool, image_ok: bool = False,
+        had_images: bool, image_ok: bool = False, files_ok: bool = True,
     ) -> None:
         """收尾：决定清不清输入框、弹不弹红字（成功那句只进状态栏）。"""
         # ★ 只有**每一路都成功**才清空。文字组播失败、图却发出去时若一古脑
         #   clear()，用户那句没发出去的话会凭空消失 —— 1.9.17 探针 C 抓到的
         #   真 bug。部分成功时保留输入框，只把已发出的图从队列摘掉，
         #   免得用户重试时把图再发一遍。
-        all_ok = (not text or text_ok) and (not had_images or image_ok)
+        all_ok = (
+            (not text or text_ok) and (not had_images or image_ok) and files_ok
+        )
         if all_ok:
             self.input_edit.clear()
             self._clear_pending_images()
