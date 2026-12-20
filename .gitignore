@@ -1,6 +1,7 @@
 # ---- 构建产物（体积大、且含本机数据，绝不能进仓库）----
 dist*
 build_dist*
+_release_*/
 build/
 dist/
 *.spec.bak

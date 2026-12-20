@@ -68,7 +68,7 @@ from . import icons as icons_mod
 # ★ 1.9.15（§2.155）：输入框直接复用单聊窗那颗 —— 它支持插图（QTextEdit 系），
 #   截图才能像单聊窗一样"插在输入框里"。chat_window 不 import group_chat，无环。
 from .chat_window import ChatInput
-from .group_dialogs import (
+from .group_panels import (
     EditGroupDialog,
     GroupShareDialog,
     IdentityDialog,
@@ -960,7 +960,7 @@ class GroupChatWindow(QDialog):
 
     def refresh_members(self) -> None:
         """重填右栏成员列表；原版那颗「刷新群成员」也是这个动作。"""
-        from .group_dialogs import add_member_row, group_member_entries
+        from .group_panels import add_member_row, group_member_entries
 
         self.member_list.clear()
         group = self._current_group()

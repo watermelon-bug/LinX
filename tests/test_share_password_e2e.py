@@ -165,6 +165,18 @@ class TestSharePasswordRoundTrip(unittest.TestCase):
         )
         self.assertEqual(pair.b.share_list_of("127.0.0.1"), [], "错密码不能拿到内容")
 
+    def test_password_never_written_to_logs(self) -> None:
+        """密码（含加扰后的可逆字节）不能进日志。"""
+        pair = self.pair
+        peer = pair.a.service.peers.get("127.0.0.1")
+        self.assertIsNotNone(peer)
+        with self.assertLogs("linx.service", level="INFO") as cap:
+            pair.a.service.send_share_password(peer, PASSWORD)
+        joined = "\n".join(cap.output)
+        self.assertNotIn(PASSWORD, joined)
+        self.assertNotIn(fs.mask_password(PASSWORD).hex(), joined)
+        self.assertNotIn(PASSWORD, "\n".join(pair.logs))
+
     def test_password_may_arrive_in_the_second_segment(self) -> None:
         """对端把密码放在附加段第 2 段也要认（§2.85 ②的真实形态）。"""
         pair = self.pair

@@ -255,6 +255,16 @@ def _parse_offset(text: str, size: int) -> int:
     return 0
 
 
+#: 任务表只留最近这么多条；同时最多 8 个发送连接线程。
+_MAX_TASK_HISTORY = 256
+_MAX_SEND_CONNS = 8
+
+
+def _trim_tasks(tasks: dict) -> None:
+    while len(tasks) > _MAX_TASK_HISTORY:
+        tasks.pop(next(iter(tasks)))
+
+
 class FileServer:
     """TCP 文件发送服务。
 
@@ -268,6 +278,7 @@ class FileServer:
         self._thread: Optional[threading.Thread] = None
         self._accept_thread: Optional[threading.Thread] = None
         self._running = threading.Event()
+        self._send_slots = threading.BoundedSemaphore(_MAX_SEND_CONNS)
 
         #: 发送限速参数（0 = 不限速，0~10000，值越大越慢）。见 :data:`LIMIT_RANGE`。
         self._limit = 0
@@ -383,7 +394,11 @@ class FileServer:
             self._registry.pop((peer_ip, file_id), None)
             q = self._queues.get(peer_ip)
             if q:
-                self._queues[peer_ip] = [r for r in q if r.file_id != file_id]
+                rest = [r for r in q if r.file_id != file_id]
+                if rest:
+                    self._queues[peer_ip] = rest
+                else:
+                    self._queues.pop(peer_ip, None)
 
     # ---------------- 接受连接并推送 ----------------
 
@@ -397,12 +412,25 @@ class FileServer:
             except OSError:
                 break
             peer_ip = addr[0]
+            if not self._send_slots.acquire(blocking=False):
+                self.log(f"并发发送连接已满（{_MAX_SEND_CONNS}），暂拒 {peer_ip}")
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+                continue
             threading.Thread(
-                target=self._serve_one,
+                target=self._serve_one_guarded,
                 args=(conn, peer_ip),
                 name=f"linx-tcp-send-{peer_ip}",
                 daemon=True,
             ).start()
+
+    def _serve_one_guarded(self, conn: socket.socket, peer_ip: str) -> None:
+        try:
+            self._serve_one(conn, peer_ip)
+        finally:
+            self._send_slots.release()
 
     def _serve_one(self, conn: socket.socket, peer_ip: str) -> None:
         """为一个已接受的连接选择文件并推送。"""
@@ -429,6 +457,8 @@ class FileServer:
                 with self._lock:
                     q = self._queues.get(peer_ip) or []
                     pending = q.pop(0) if q else None
+                    if not q:
+                        self._queues.pop(peer_ip, None)
 
             if pending is None:
                 # 仍然没有：可能是探测连接或过期重连，直接关闭
@@ -479,6 +509,7 @@ class FileServer:
                 file_id=pending.file_id,
             )
             self._tasks[task.uid] = task
+            _trim_tasks(self._tasks)
 
             conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             sent = start
@@ -572,6 +603,8 @@ class FileServer:
             task.transferred = sent
             if not is_dir:
                 self.log(f"已发送 {task.attachment.name}（{sent} 字节）→ {peer_ip}")
+            with self._lock:
+                self._registry.pop((peer_ip, pending.file_id), None)
             if self.on_done:
                 self.on_done(task)
 
@@ -841,6 +874,7 @@ class FileReceiver:
             started_at=time.time(),
         )
         self.tasks[task.uid] = task
+        _trim_tasks(self.tasks)
 
         os.makedirs(os.path.dirname(os.path.abspath(save_path)) or ".", exist_ok=True)
         # 先落到临时文件，成功后再改名，避免半个文件被当成完整文件

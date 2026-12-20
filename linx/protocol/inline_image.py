@@ -73,6 +73,10 @@ CHUNK_SIZE = 512
 #: 每块重复发送次数。原版实测 3。
 REPEAT = 3
 
+#: 单张内嵌图字节上限：对端声明的 total 不可信，超过就是坏包/恶意包。
+#: 群图最大约 2800 块 ×512B ≈ 1.4MB，留足余量。
+MAX_IMAGE_BYTES = 4 * 1024 * 1024
+
 #: 头部后 3 个字段（含义未定）。**只用于发送**：实测原版对我们发的
 #: ``0|2|0`` 照常逐块回执；但它自己发出来的是 ``0|1|0``（见
 #: :meth:`ImageHeader.parse`）。收端不许拿这个值当校验条件（§2.37）。
@@ -255,7 +259,8 @@ class ImageHeader:
                 int(raw)
         except ValueError:
             return None
-        if total <= 0 or offset < 0 or chunk_size <= 0 or chunk_total <= 0:
+        if (total <= 0 or total > MAX_IMAGE_BYTES
+                or offset < 0 or chunk_size <= 0 or chunk_total <= 0):
             return None
         return cls(
             transfer_id=transfer_id,
@@ -470,7 +475,7 @@ class ImageAssembler:
         self, ip: str, header: ImageHeader, blob: bytes
     ) -> Optional[bytes]:
         """喂一块。凑满整图时返回完整字节，否则返回 ``None``。"""
-        if not blob or header.total <= 0 or header.offset < 0:
+        if not blob or header.total <= 0 or header.total > MAX_IMAGE_BYTES or header.offset < 0:
             return None
         if header.offset + len(blob) > header.total:
             # 越界说明头部和载荷对不上，这包不能信

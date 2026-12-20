@@ -83,6 +83,14 @@ class TestSkinPackage(unittest.TestCase):
                 f"颜色字段 {field} 在皮肤包里走丢了",
             )
 
+    def test_apple_chrome_survives_import(self) -> None:
+        path = self._write(
+            "apple-custom.fsp",
+            {"format": skin.PACKAGE_FORMAT, "base": "steel", "chrome": "apple"},
+        )
+        palette = skin.palette_from_package(skin.read_skin(path), "user:applelike")
+        self.assertEqual(palette.chrome, "apple")
+
     def test_export_records_base_and_tree(self) -> None:
         path = self._package_path()
         raw = skin.read_skin(path)

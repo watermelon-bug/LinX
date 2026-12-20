@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from linx.model.message import Direction, Message, MessageKind, MessageState  # noqa: E402
 from linx.model.peer import Peer  # noqa: E402
 from linx.protocol.attachment import Attachment  # noqa: E402
-from linx.store.config import Settings  # noqa: E402
+from linx.store.config import Settings, SettingsManager  # noqa: E402
 from linx.store.history import History, export_messages_to_text  # noqa: E402
 
 
@@ -109,6 +109,18 @@ class TestHistory(unittest.TestCase):
         only_a = self.history.search_messages("开会", peer_ip="a")
         self.assertEqual(len(only_a), 1)
         self.assertEqual(only_a[0].peer_ip, "a")
+
+    def test_search_escapes_like_wildcards(self) -> None:
+        self.history.add_message(Message(peer_ip="a", text="进度 100%"))
+        self.history.add_message(Message(peer_ip="a", text="进度 1000"))
+        self.history.add_message(Message(peer_ip="a", text="a_b"))
+        self.history.add_message(Message(peer_ip="a", text="axb"))
+        self.assertEqual(
+            [m.text for m in self.history.search_messages("100%")], ["进度 100%"]
+        )
+        self.assertEqual(
+            [m.text for m in self.history.search_messages("a_b")], ["a_b"]
+        )
 
     def test_message_state_update(self) -> None:
         msg = Message(peer_ip="a", text="hi", direction=Direction.OUT,
@@ -282,6 +294,36 @@ class TestHistory(unittest.TestCase):
         self.history.save_peer(Peer(ip="a", name="A"))
         self.history.flush()  # 不应抛异常
 
+    def test_restore_rejects_foreign_db_and_keeps_backup(self) -> None:
+        import sqlite3
+
+        self.history.add_message(Message(peer_ip="a", text="我的记录"))
+        foreign = os.path.join(self.tmp.name, "foreign.db")
+        conn = sqlite3.connect(foreign)
+        conn.execute("CREATE TABLE other(x)")
+        conn.commit()
+        conn.close()
+        with self.assertRaises(ValueError):
+            self.history.restore_from(foreign)
+        self.assertEqual(
+            [m.text for m in self.history.recent_messages("a")], ["我的记录"]
+        )
+
+        good = os.path.join(self.tmp.name, "good.db")
+        self.history.backup_to(good)
+        self.history.restore_from(good)
+        backups = [n for n in os.listdir(self.tmp.name) if ".before-restore-" in n]
+        self.assertEqual(len(backups), 1, "还原前必须留下当前库的备份")
+
+    def test_methods_are_safe_after_close(self) -> None:
+        self.history.close()
+        self.assertEqual(self.history.load_peers(), [])
+        self.assertEqual(self.history.recent_messages("a"), [])
+        self.assertEqual(self.history.search_messages("x"), [])
+        self.history.add_message(Message(peer_ip="a", text="关闭后写入"))
+        with self.assertRaises(RuntimeError):
+            self.history.restore_from(self.db_path)
+
 
 class TestExport(unittest.TestCase):
     def test_export_text_format(self) -> None:
@@ -404,6 +446,29 @@ class TestSettings(unittest.TestCase):
             fh.write("{ 这不是合法 JSON")
         s = Settings.load(self.path)  # 不应抛异常
         self.assertEqual(s.port, 2425)
+
+    def test_non_object_and_bad_types_fall_back(self) -> None:
+        with open(self.path, "w", encoding="utf-8") as fh:
+            json.dump([], fh)
+        self.assertEqual(Settings.load(self.path).port, 2425)
+        with open(self.path, "w", encoding="utf-8") as fh:
+            json.dump({"version": "abc", "port": "2444", "save_history": "yes"}, fh)
+        s = Settings.load(self.path)
+        self.assertEqual(s.port, 2425)
+        self.assertTrue(s.save_history)
+
+    def test_import_rejects_non_object_and_drops_bad_types(self) -> None:
+        mgr = SettingsManager(self.path)
+        bad = os.path.join(self.tmp.name, "bad.json")
+        with open(bad, "w", encoding="utf-8") as fh:
+            fh.write("[]")
+        with self.assertRaises(ValueError):
+            mgr.import_json(bad)
+        with open(bad, "w", encoding="utf-8") as fh:
+            json.dump({"port": "oops", "user_name": "张三"}, fh)
+        mgr.import_json(bad)
+        self.assertEqual(mgr.settings.port, 2425)
+        self.assertEqual(mgr.settings.user_name, "张三")
 
     def test_atomic_save_leaves_no_temp(self) -> None:
         s = Settings.load(self.path)

@@ -28,7 +28,7 @@ import shutil
 import sys
 import tempfile
 import threading
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import MISSING, asdict, dataclass, field, fields
 from typing import Any, Optional
 
 log = logging.getLogger(__name__)
@@ -663,6 +663,38 @@ class Settings:
         return (self.user_name or "").strip() or self.login_name
 
     @classmethod
+    def _clean_fields(cls, raw: dict[str, Any]) -> dict[str, Any]:
+        """只留已知字段，且值类型要与默认值一致（坏字段沿用默认值）。"""
+        out: dict[str, Any] = {}
+        for f in fields(cls):
+            if f.name not in raw:
+                continue
+            value = raw[f.name]
+            if f.default is not MISSING:
+                sample = f.default
+            elif f.default_factory is not MISSING:
+                sample = f.default_factory()
+            else:
+                sample = None
+            if isinstance(sample, bool):
+                ok = isinstance(value, bool)
+            elif isinstance(sample, int):
+                ok = isinstance(value, int) and not isinstance(value, bool)
+            elif isinstance(sample, float):
+                ok = isinstance(value, (int, float)) and not isinstance(value, bool)
+            elif isinstance(sample, str):
+                ok = isinstance(value, str)
+            elif isinstance(sample, dict):
+                ok = isinstance(value, dict)
+            elif isinstance(sample, list):
+                ok = isinstance(value, list)
+            else:
+                ok = True
+            if ok:
+                out[f.name] = value
+        return out
+
+    @classmethod
     def load(cls, path: Optional[str] = None) -> "Settings":
         """从磁盘读取配置；文件缺失或损坏时返回默认值。"""
         path = path or os.path.join(config_dir(), "settings.json")
@@ -679,19 +711,23 @@ class Settings:
         try:
             with open(path, "r", encoding="utf-8") as fh:
                 raw = json.load(fh)
-        except (OSError, json.JSONDecodeError):
+        except (OSError, ValueError):
             # 配置损坏不应导致程序无法启动
             inst = cls()
             inst.download_dir = _default_download_dir()
             _ensure_download_dir(inst)
             return inst
+        if not isinstance(raw, dict):
+            raw = {}
 
-        known = {f.name for f in fields(cls)}
-        clean = {k: v for k, v in raw.items() if k in known}
+        clean = cls._clean_fields(raw)
         # ★ 判"老配置"要看**磁盘上有没有 version 这个键**，不能看 `inst.version`：
         #   `cls(**clean)` 对缺失的键会用类默认值（2），那样 `inst.version < 2`
         #   恒为假，迁移永远不会触发 —— 1.4.9 存下来的配置里根本没这个键。
-        stored_version = int(raw.get("version") or 0)
+        try:
+            stored_version = int(raw.get("version") or 0)
+        except (TypeError, ValueError):
+            stored_version = 0
         inst = cls(**clean)
         # §2.61：**Windows 上不做 font_size 的 9→10 迁移**。第一版曾把默认字号
         # 提到 10pt，实测比原版大一号（好友树分组标题墨迹 84px vs 原版 71px），
@@ -809,8 +845,8 @@ class SettingsManager:
         with self._lock:
             try:
                 self.settings.save(self.path)
-            except OSError:
-                pass
+            except OSError as exc:
+                log.warning("保存设置失败：%s", exc)
 
     def export_json(self, target: str) -> None:
         """导出设置（对应飞秋"导出设置及数据"）。"""
@@ -818,14 +854,17 @@ class SettingsManager:
             json.dump(self.settings.to_dict(), fh, ensure_ascii=False, indent=2)
 
     def import_json(self, source: str) -> None:
-        """导入设置。"""
-        with open(source, "r", encoding="utf-8") as fh:
-            raw = json.load(fh)
-        known = {f.name for f in fields(Settings)}
+        """导入设置；文件读不了或不是 JSON 对象时抛 ``ValueError`` 给界面提示。"""
+        try:
+            with open(source, "r", encoding="utf-8") as fh:
+                raw = json.load(fh)
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"无法读取设置文件：{exc}") from exc
+        if not isinstance(raw, dict):
+            raise ValueError("不是有效的设置文件")
         with self._lock:
-            for k, v in raw.items():
-                if k in known:
-                    setattr(self.settings, k, v)
+            for k, v in Settings._clean_fields(raw).items():
+                setattr(self.settings, k, v)
             self.flush()
 
 

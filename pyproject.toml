@@ -41,8 +41,8 @@ linx = "main:main"
 linx-gui = "main:main"
 
 [project.urls]
-Homepage = "https://github.com/your-org/linx"
-Documentation = "https://github.com/your-org/linx/blob/main/README.md"
+Homepage = "https://github.com/watermelon-bug/LinX"
+Documentation = "https://github.com/watermelon-bug/LinX/blob/master/README.md"
 
 [tool.setuptools]
 packages = ["linx", "linx.protocol", "linx.model", "linx.net", "linx.store", "linx.core", "linx.ui"]

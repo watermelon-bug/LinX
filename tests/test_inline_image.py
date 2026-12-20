@@ -93,6 +93,7 @@ class TestImageHeader(unittest.TestCase):
         """宽容 ≠ 什么都收：结构不对的（含附件清单/缺字段/非整数）照样拒绝。"""
         for bad in (
             "1fea7b37|328907|0|643|1|512|x|2|0|00000000#",   # 恒定字段不是整数
+            "1fea7b37|999999999|0|643|1|512|0|2|0|00000000#",  # 总长超上限
             "1fea7b37|328907|0|643|1|512|0|2|0#",            # 只有 9 段
             "|328907|0|643|1|512|0|2|0|00000000#",           # 传输号为空
             "zzzzzzzz|328907|0|643|1|512|0|2|0|00000000#",   # 传输号非十六进制
@@ -155,6 +156,16 @@ class TestImageAssembler(unittest.TestCase):
         asm = ImageAssembler()
         header = ImageHeader(
             transfer_id="x", total=10, offset=0, chunk_total=1,
+            chunk_index=1, chunk_size=512,
+        )
+        self.assertIsNone(asm.feed("10.0.0.9", header, b"\xff" * 512))
+        self.assertEqual(asm.pending(), 0)
+
+    def test_huge_header_does_not_allocate(self) -> None:
+        """对端声明 1GB 总长：不建缓冲、不留半成品（原来会直接 bytearray(1GB)）。"""
+        asm = ImageAssembler()
+        header = ImageHeader(
+            transfer_id="x", total=10**9, offset=0, chunk_total=1,
             chunk_index=1, chunk_size=512,
         )
         self.assertIsNone(asm.feed("10.0.0.9", header, b"\xff" * 512))

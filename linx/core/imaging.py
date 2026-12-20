@@ -24,6 +24,7 @@ from __future__ import annotations
 import logging
 import os
 import struct
+import threading
 from typing import Optional
 
 from ..protocol import lzw_image
@@ -146,7 +147,7 @@ def _blocks(data: bytes) -> int:
     return (len(data) + CHUNK_BYTES - 1) // CHUNK_BYTES
 
 
-def encode_jpeg(
+def _encode_jpeg_uncached(
     path: str, quality: int = DEFAULT_QUALITY,
     max_chunks: int = MAX_INLINE_CHUNKS,
     max_side: int = JPEG_MAX_SIDE,
@@ -231,6 +232,41 @@ def encode_jpeg(
         "%s 降到最小档 %d×%d 仍是 %d 块（上限 %d），照发 —— 对端可能收不全",
         os.path.basename(path), last_w, last_h, _blocks(data), max_chunks,
     )
+    return data
+
+
+#: 同一张图多人发送时只压一次（按 路径+mtime+大小+参数 命中，留最近 8 张）。
+_JPEG_CACHE: dict[tuple, bytes] = {}
+_JPEG_CACHE_MAX = 8
+_JPEG_CACHE_LOCK = threading.Lock()
+
+
+def encode_jpeg(
+    path: str, quality: int = DEFAULT_QUALITY,
+    max_chunks: int = MAX_INLINE_CHUNKS,
+    max_side: int = JPEG_MAX_SIDE,
+) -> Optional[bytes]:
+    """带缓存的 :func:`_encode_jpeg_uncached`：多人对话发同一张图不重复编码。"""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    key = (
+        os.path.abspath(path), st.st_mtime_ns, st.st_size,
+        quality, max_chunks, max_side,
+    )
+    with _JPEG_CACHE_LOCK:
+        hit = _JPEG_CACHE.get(key)
+    if hit is not None:
+        return hit
+    data = _encode_jpeg_uncached(
+        path, quality=quality, max_chunks=max_chunks, max_side=max_side
+    )
+    if data is not None:
+        with _JPEG_CACHE_LOCK:
+            while len(_JPEG_CACHE) >= _JPEG_CACHE_MAX:
+                _JPEG_CACHE.pop(next(iter(_JPEG_CACHE)))
+            _JPEG_CACHE[key] = data
     return data
 
 

@@ -181,11 +181,10 @@ def package_label(raw: dict, fallback: str = "") -> str:
 def _chrome_from(raw: dict, base: Palette) -> tuple[str, int]:
     """包里的格局与圆角（缺项 / 非法项一律回落到 base 皮肤的值）。
 
-    §2.111：``chrome`` 只认两个值，别的一律当 ``modern`` —— 这个字段直接决定
-    QSS 分支，认错一个值就会让整套界面走错风格，比"没读到"更糟。
+    §2.111：``chrome`` 只认 modern / classic / apple，别的一律回落到 base 皮肤的值。
     """
     chrome = raw.get("chrome")
-    if chrome not in ("modern", "classic"):
+    if chrome not in ("modern", "classic", "apple"):
         chrome = base.chrome
     try:
         radius = int(raw.get("radius", base.radius))

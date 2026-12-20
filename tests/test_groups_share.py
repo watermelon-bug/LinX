@@ -145,6 +145,14 @@ class TestShareModel(unittest.TestCase):
         self.assertEqual(share_io.decode_list("{}"), [])
         self.assertEqual(share_io.decode_list('[{"name": ""}]'), [])
 
+    def test_decode_list_bad_numbers_keep_the_entry(self) -> None:
+        got = share_io.decode_list(
+            '[{"name": "a.txt", "size": "1.2MB", "mtime": "x"}, '
+            '{"name": "b.txt", "size": "12"}]'
+        )
+        self.assertEqual([e["name"] for e in got], ["a.txt", "b.txt"])
+        self.assertEqual([e["size"] for e in got], [0, 12])
+
     def test_decode_name(self) -> None:
         self.assertEqual(share_io.decode_name(share_io.encode_name("报告.pdf")), "报告.pdf")
         self.assertEqual(share_io.decode_name("不是 json"), "")
@@ -961,7 +969,7 @@ class TestGroupWindow(_EngineCase):
         群号码只读且是 10 位十进制、群主/管理员**各一对**密码框、
         群简介与群公告是多行、成员表有 6 列 + 勾选列、四个批量按钮。
         """
-        from linx.ui.group_dialogs import NewGroupDialog
+        from linx.ui.group_panels import NewGroupDialog
 
         dlg = NewGroupDialog(self.app)
         self.addCleanup(dlg.deleteLater)
@@ -1000,7 +1008,7 @@ class TestGroupWindow(_EngineCase):
         1.7.9 却把 ``history.load_peers()``（历史联系人，含离线）并了进来，
         用户打开「新建群」看到一屏过期的 `haha / DESKTOP-SG7APHV` 反复出现。
         """
-        from linx.ui.group_dialogs import member_rows
+        from linx.ui.group_panels import member_rows
 
         app_ = _MemberApp(
             online=[_MemberPeer("10.0.0.1", "在线的人")],
@@ -1019,7 +1027,7 @@ class TestGroupWindow(_EngineCase):
         表底下那行原版注释写着「正使用飞鸽…不可见」；如果这里只列既有成员，
         「向选择的用户发送加群邀请」就永远选不到新人 —— 按钮等于摆设。
         """
-        from linx.ui.group_dialogs import ManageMembersDialog
+        from linx.ui.group_panels import ManageMembersDialog
 
         app_ = _MemberApp(
             online=[_MemberPeer("10.0.0.1", "老朋友"),
@@ -1041,7 +1049,7 @@ class TestGroupWindow(_EngineCase):
         报文发了、本地名单也记了、文案说的是真的。
         """
         from unittest import mock
-        from linx.ui import group_dialogs as gd
+        from linx.ui import group_panels as gd
 
         app_ = _MemberApp(
             online=[_MemberPeer("10.0.0.1", "老朋友"),
@@ -1081,7 +1089,7 @@ class TestGroupWindow(_EngineCase):
         这条守的是"点了没反应，却弹了个成功框"这种最招人恨的情况。
         """
         from unittest import mock
-        from linx.ui import group_dialogs as gd
+        from linx.ui import group_panels as gd
 
         app_ = _MemberApp(online=[_MemberPeer("10.0.0.2", "新人")], offline=[])
         app_.engine.invite_result = lambda ips: (0, list(ips))
@@ -1119,7 +1127,7 @@ class TestGroupWindow(_EngineCase):
         * 原版那个 483px 的窄表里，**任何情况都不许冒横向滚动条**
           （真放不下就让单元格出省略号，滚动条比省略号更误导人）。
         """
-        from linx.ui.group_dialogs import MEMBER_COLUMNS, MemberTable
+        from linx.ui.group_panels import MEMBER_COLUMNS, MemberTable
 
         table = MemberTable()
         self.addCleanup(table.deleteLater)
@@ -1153,7 +1161,7 @@ class TestGroupWindow(_EngineCase):
         原版这四颗是 62x20 紧排（宋体 9pt）；微软雅黑下 4 个汉字就要 ~62px，
         再加 QSS 的左右 padding 就放不下了。
         """
-        from linx.ui.group_dialogs import ManageMembersDialog, NewGroupDialog
+        from linx.ui.group_panels import ManageMembersDialog, NewGroupDialog
 
         group = groups_mod.create([], "群B")
         new_dlg = NewGroupDialog(self.app)
@@ -1180,7 +1188,7 @@ class TestGroupWindow(_EngineCase):
         **上下各被削掉一截**（用户原话"群号码和群名称内容显示不全"）。
         判据：内容矩形的高度必须装得下字高。
         """
-        from linx.ui.group_dialogs import (
+        from linx.ui.group_panels import (
             EditGroupDialog,
             IdentityDialog,
             NewGroupDialog,
@@ -1237,7 +1245,7 @@ class TestGroupWindow(_EngineCase):
         from PySide6.QtWidgets import QDialog
 
         from linx.ui.group_chat import GroupChatWindow
-        from linx.ui.group_dialogs import NewGroupDialog
+        from linx.ui.group_panels import NewGroupDialog
 
         win = GroupChatWindow(self.app)
         self.addCleanup(win.deleteLater)
@@ -1261,7 +1269,7 @@ class TestGroupWindow(_EngineCase):
 
     def test_edit_group_dialog_is_the_two_column_version(self) -> None:
         """「修改群资料」514x373 两栏，比新建多出群主/创建时间/修改人/修改时间。"""
-        from linx.ui.group_dialogs import EditGroupDialog
+        from linx.ui.group_panels import EditGroupDialog
 
         group = groups_mod.create([], "老群", notice="旧公告", owner="(7070FC074F17)")
         dlg = EditGroupDialog(group)
@@ -1278,7 +1286,7 @@ class TestGroupWindow(_EngineCase):
 
     def test_identity_dialog_defaults_to_member(self) -> None:
         """原版标题问的是群主/管理员密码，单选钮却默认停在**成员**上。"""
-        from linx.ui.group_dialogs import IdentityDialog
+        from linx.ui.group_panels import IdentityDialog
 
         group = groups_mod.create([], "群A", pwd_owner="a", pwd_admin="b")
         dlg = IdentityDialog(group)
@@ -1302,12 +1310,12 @@ class TestGroupWindow(_EngineCase):
 
         from PySide6.QtWidgets import QDialog
 
-        from linx.ui.group_dialogs import NewGroupDialog
+        from linx.ui.group_panels import NewGroupDialog
 
         dlg = NewGroupDialog(self.app)
         self.addCleanup(dlg.deleteLater)
         dlg.name_edit.setText("   ")
-        with patch("linx.ui.group_dialogs.QMessageBox.warning") as warn:
+        with patch("linx.ui.group_panels.QMessageBox.warning") as warn:
             dlg._on_ok()   # noqa: SLF001
         self.assertTrue(warn.called)
         self.assertEqual(warn.call_args[0][2], "您还没有输入群名称。")
@@ -2680,7 +2688,7 @@ class TestGroupUI185(_EngineCase):
     # ---- 成员行：IP 在行尾、行宽按字宽钉住、能横向拖（用户两次指出）----
 
     def test_member_entries_put_ip_last_and_self_has_no_ip(self) -> None:
-        from linx.ui.group_dialogs import group_member_entries
+        from linx.ui.group_panels import group_member_entries
 
         entries = group_member_entries(self.app, self._group())
         self.assertEqual(len(entries), 3, "原版成员数含自己：2/2 是自己 + 对方")
@@ -2693,7 +2701,7 @@ class TestGroupUI185(_EngineCase):
         """行尾 IP 要能靠底部横向滚动条拖到 —— 断言滚动条真的存在。"""
         from PySide6.QtGui import QFontMetrics
         from PySide6.QtWidgets import QListWidget
-        from linx.ui.group_dialogs import add_member_row
+        from linx.ui.group_panels import add_member_row
 
         lst = QListWidget()
         lst.resize(120, 90)
@@ -2742,7 +2750,7 @@ class TestGroupUI185(_EngineCase):
         from types import SimpleNamespace
 
         from PySide6.QtWidgets import QListWidget, QListWidgetItem
-        from linx.ui.group_dialogs import add_member_row
+        from linx.ui.group_panels import add_member_row
         from linx.ui.main_window import MainWindow
 
         lst = QListWidget()
@@ -2827,7 +2835,7 @@ class TestGroupUI185(_EngineCase):
     # ---- 「新建群」成员表：自己那行 ----
 
     def test_new_group_dialog_shows_self_but_does_not_save_it(self) -> None:
-        from linx.ui.group_dialogs import NewGroupDialog
+        from linx.ui.group_panels import NewGroupDialog
 
         dlg = NewGroupDialog(self.app)
         self.addCleanup(dlg.deleteLater)
@@ -2845,7 +2853,7 @@ class TestGroupUI185(_EngineCase):
         from unittest.mock import patch
 
         from PySide6.QtWidgets import QDialog
-        from linx.ui.group_dialogs import GroupShareDialog
+        from linx.ui.group_panels import GroupShareDialog
 
         group = self._group()
         before = list(getattr(self.settings, "shared_paths", None) or [])
@@ -2853,10 +2861,10 @@ class TestGroupUI185(_EngineCase):
         self.addCleanup(dlg.deleteLater)
         with tempfile.TemporaryDirectory() as folder:
             with patch(
-                "linx.ui.group_dialogs.GroupShareSettingsDialog.exec",
+                "linx.ui.group_panels.GroupShareSettingsDialog.exec",
                 return_value=QDialog.Accepted,
             ), patch(
-                "linx.ui.group_dialogs.GroupShareSettingsDialog.values",
+                "linx.ui.group_panels.GroupShareSettingsDialog.values",
                 return_value=[folder],
             ):
                 dlg._settings()
@@ -2866,7 +2874,7 @@ class TestGroupUI185(_EngineCase):
                          before, "群共享绝不碰全局「文件共享」")
 
     def test_group_share_dialog_title_matches_original(self) -> None:
-        from linx.ui.group_dialogs import GroupShareDialog
+        from linx.ui.group_panels import GroupShareDialog
 
         dlg = GroupShareDialog(None, self._group(), app=self.app)
         self.addCleanup(dlg.deleteLater)
@@ -4988,7 +4996,7 @@ class TestGroupShareWire187(_EngineCase):
     # ---- 界面层 ---------------------------------------------------------
 
     def test_dialog_lists_local_and_remote_entries(self) -> None:
-        from linx.ui.group_dialogs import GroupShareDialog
+        from linx.ui.group_panels import GroupShareDialog
 
         group = self._group()
         group["remote_share_entries"] = {
@@ -5009,7 +5017,7 @@ class TestGroupShareWire187(_EngineCase):
         用户连着三次甩日志问"为什么原版共享我这里看不到"，窗口却空着不说话。
         结论是协议层不可达（``0x9A`` 的密钥只在原版进程里），那就得写在界面上。
         """
-        from linx.ui.group_dialogs import GroupShareDialog
+        from linx.ui.group_panels import GroupShareDialog
 
         dlg = GroupShareDialog(None, self._group(), app=self.app)
         self.addCleanup(dlg.deleteLater)
@@ -5024,7 +5032,7 @@ class TestGroupShareWire187(_EngineCase):
                              f"说明行会切字：需要 {need}px，只有 {dlg.hint.width()}px")
 
     def test_hint_disappears_once_a_remote_entry_shows_up(self) -> None:
-        from linx.ui.group_dialogs import GroupShareDialog
+        from linx.ui.group_panels import GroupShareDialog
 
         group = self._group()
         group["remote_share_entries"] = {
@@ -5045,7 +5053,7 @@ class TestGroupShareWire187(_EngineCase):
         显示 ``1KB``；``Downloads`` 递归 **1078 字节** 显示 ``2KB``；
         那份 pdf **1096082 字节** 显示 ``1.0MB``；目录 ``5.1MB``。
         """
-        from linx.ui.group_dialogs import group_size_text
+        from linx.ui.group_panels import group_size_text
 
         self.assertEqual(group_size_text(93), "1KB")
         self.assertEqual(group_size_text(1078), "2KB")
@@ -5058,7 +5066,7 @@ class TestGroupShareWire187(_EngineCase):
 
     def test_local_directory_row_uses_original_collar(self) -> None:
         """目录行：类型=目录、大小=2KB、时间带秒，**只有下载次数留空**。"""
-        from linx.ui.group_dialogs import GroupShareDialog, group_share_entries
+        from linx.ui.group_panels import GroupShareDialog, group_share_entries
 
         group = self._group()
         folder = os.path.join(self.tmp.name, "群目录")
@@ -5086,7 +5094,7 @@ class TestGroupShareWire187(_EngineCase):
                         "目录行的「来自于」不能是空白")
 
     def test_file_row_keeps_down_count_and_sender(self) -> None:
-        from linx.ui.group_dialogs import GroupShareDialog, group_share_entries
+        from linx.ui.group_panels import GroupShareDialog, group_share_entries
 
         group = self._group()
         path = os.path.join(self.tmp.name, "本机网络.txt")
@@ -5106,7 +5114,7 @@ class TestGroupShareWire187(_EngineCase):
 
     def test_group_row_keeps_dir_downs_and_sender_for_the_wire(self) -> None:
         """显示层留空不许污染数据层：0x9B 里目录条目的 downs 要照发。"""
-        from linx.ui.group_dialogs import group_row
+        from linx.ui.group_panels import group_row
 
         row = group_row({
             "name": "共享目录", "kind": "目录", "size": "2KB",
@@ -5152,7 +5160,7 @@ class TestGroupShareWire187(_EngineCase):
         """用户原话「界面都卡住了」：成功时绝不弹 QMessageBox。"""
         from unittest.mock import patch
         from PySide6.QtCore import Qt
-        from linx.ui.group_dialogs import GroupShareDialog
+        from linx.ui.group_panels import GroupShareDialog
 
         group = self._group()
         group["remote_share_entries"] = {
@@ -5175,7 +5183,7 @@ class TestGroupShareWire187(_EngineCase):
         self.addCleanup(dlg.deleteLater)
         dlg.table.item(1, 0).setCheckState(Qt.Checked)
         self.engine.request_group_share_download = lambda gid, item: True
-        with patch("linx.ui.group_dialogs.QMessageBox.information") as box:
+        with patch("linx.ui.group_panels.QMessageBox.information") as box:
             dlg._download()                            # noqa: SLF001
         box.assert_not_called()
         self.assertEqual(dlg.closed, 1, "按原版行为发完直接关窗")
@@ -5183,11 +5191,11 @@ class TestGroupShareWire187(_EngineCase):
     def test_download_without_selection_shows_inline_error(self) -> None:
         """没勾选 ⇒ 表格下方红字，不弹窗。"""
         from unittest.mock import patch
-        from linx.ui.group_dialogs import GroupShareDialog
+        from linx.ui.group_panels import GroupShareDialog
 
         dlg = GroupShareDialog(None, self._group(), app=self.app)
         self.addCleanup(dlg.deleteLater)
-        with patch("linx.ui.group_dialogs.QMessageBox.information") as box:
+        with patch("linx.ui.group_panels.QMessageBox.information") as box:
             dlg._download()                            # noqa: SLF001
         box.assert_not_called()
         self.assertFalse(dlg.hint.isHidden(), "提示行要露出来")
@@ -5197,7 +5205,7 @@ class TestGroupShareWire187(_EngineCase):
     def test_directory_row_blank_downs_is_display_only(self) -> None:
         """界面目录行下载次数留空，但数据条目里计数还在。"""
         import os
-        from linx.ui.group_dialogs import GroupShareDialog, group_share_entries
+        from linx.ui.group_panels import GroupShareDialog, group_share_entries
 
         folder = os.path.join(self.tmp.name, "共享目录")
         os.makedirs(folder, exist_ok=True)
@@ -5214,7 +5222,7 @@ class TestGroupShareWire187(_EngineCase):
 
     def test_remote_short_time_is_padded_to_seconds(self) -> None:
         """远端清单只给到分时，补成原版那样带秒，别让同一列两种长度。"""
-        from linx.ui.group_dialogs import group_row
+        from linx.ui.group_panels import group_row
 
         row = group_row({"name": "a.txt", "kind": "文件", "size": "9 KB",
                          "mtime": "2026-11-06 22:02", "downs": "3", "from": "haha"})
@@ -5270,7 +5278,7 @@ class TestGroupShareWire187(_EngineCase):
             group["id"], {"name": "a.pdf", "ip": ALICE}))
 
     def _dialog_with_remote(self):
-        from linx.ui.group_dialogs import GroupShareDialog
+        from linx.ui.group_panels import GroupShareDialog
 
         group = self._group()
         group["share_entries"] = []
@@ -5299,13 +5307,13 @@ class TestGroupShareWire187(_EngineCase):
         )
 
         dlg.table.selectRow(0)                     # 只是高亮
-        with patch("linx.ui.group_dialogs.QMessageBox.information"):
+        with patch("linx.ui.group_panels.QMessageBox.information"):
             dlg._download()
         self.assertEqual(calls, [], "只选中不勾选时不许发请求")
 
         dlg.table.item(0, 0).setCheckState(Qt.Checked)
         self.assertEqual(dlg.checked_rows(), [0])
-        with patch("linx.ui.group_dialogs.QMessageBox.information"):
+        with patch("linx.ui.group_panels.QMessageBox.information"):
             dlg._download()
         self.assertEqual(calls, [(group["id"], "课件.pdf")])
 
@@ -5394,7 +5402,7 @@ class TestGroupShareWire187(_EngineCase):
         )
 
     def test_refresh_button_really_asks_the_group(self) -> None:
-        from linx.ui.group_dialogs import GroupShareDialog
+        from linx.ui.group_panels import GroupShareDialog
 
         group = self._group()
         asked: list[str] = []
@@ -5474,7 +5482,7 @@ class TestGroupShareWire187(_EngineCase):
     def test_group_share_window_is_modeless_and_reused(self) -> None:
         """开着「群共享文件」窗要能回群聊窗说话 —— 不许 ``exec()``。"""
         from linx.ui.group_chat import GroupChatWindow
-        from linx.ui.group_dialogs import GroupShareDialog
+        from linx.ui.group_panels import GroupShareDialog
 
         group = self._group()
         self.engine.request_group_share = lambda gid: True
@@ -5495,7 +5503,7 @@ class TestGroupShareWire187(_EngineCase):
 
     def test_group_share_view_matches_original_pixels(self) -> None:
         """列宽/单行不换行/行高/小图标：按 2026-11-16 原版截图逐项对齐。"""
-        from linx.ui.group_dialogs import GroupShareDialog
+        from linx.ui.group_panels import GroupShareDialog
 
         group = self._group()
         dlg = GroupShareDialog(None, group, app=self.app)
@@ -5510,7 +5518,7 @@ class TestGroupShareWire187(_EngineCase):
 
     def test_double_click_enters_group_share_dir_and_goes_up(self) -> None:
         """双击目录进去看明细，第一行 ``..`` 退回上层，``..`` 不许被下载。"""
-        from linx.ui.group_dialogs import GroupShareDialog
+        from linx.ui.group_panels import GroupShareDialog
 
         group = self._group()
         self.engine.group_share_entries = lambda gid: [{
@@ -5534,7 +5542,7 @@ class TestGroupShareWire187(_EngineCase):
 
     def test_subdir_multi_download_uses_093_not_group_channel(self) -> None:
         """子目录里勾多个条目下载 ⇒ 原版 ``0x93`` 点名，不是群通道 ``0x9C``。"""
-        from linx.ui.group_dialogs import GroupShareDialog
+        from linx.ui.group_panels import GroupShareDialog
 
         group = self._group()
         self.engine.group_share_entries = lambda gid: [{
@@ -5589,7 +5597,7 @@ class TestGroupShareWire187(_EngineCase):
         所以改成"并进来 + 诚实标注"：条目仍在，但「来自于」列必须写明
         ``（文件共享）``，用户一眼能分辨它的出处。
         """
-        from linx.ui.group_dialogs import GroupShareDialog
+        from linx.ui.group_panels import GroupShareDialog
 
         group = self._group()
         self.engine._share_lists[ALICE] = [     # noqa: SLF001
@@ -5661,7 +5669,7 @@ class TestGroupShareWire187(_EngineCase):
 
     def test_download_of_remote_entry_really_requests_the_file(self) -> None:
         from unittest.mock import patch
-        from linx.ui.group_dialogs import GroupShareDialog
+        from linx.ui.group_panels import GroupShareDialog
 
         group = self._group()
         group["remote_share_entries"] = {
@@ -5979,7 +5987,7 @@ class TestDialogFontMetrics(unittest.TestCase):
         from PySide6.QtGui import QFont
         from PySide6.QtWidgets import QDialog
 
-        from linx.ui.group_dialogs import _use_pixel_font
+        from linx.ui.group_panels import _use_pixel_font
 
         _qapp()
         dlg = QDialog()

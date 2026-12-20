@@ -532,7 +532,7 @@ class TestUISmoke(unittest.TestCase):
         from PySide6.QtWidgets import QDialog
 
         from linx.model import groups as groups_mod
-        from linx.ui.group_dialogs import NewGroupDialog
+        from linx.ui.group_panels import NewGroupDialog
         from linx.ui.main_window import MainWindow
 
         win = self.window

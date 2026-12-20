@@ -233,6 +233,8 @@ class History:
         if (peer.ip or "").strip().lower() in ("127.0.0.1", "localhost"):
             return
         with self._lock:
+            if self._conn is None:
+                return
             self._conn.execute(
                 """
                 INSERT INTO peers(ip, name, host, login_name, grp, signature,
@@ -255,6 +257,8 @@ class History:
 
     def load_peers(self) -> list[Peer]:
         with self._lock:
+            if self._conn is None:
+                return []
             # 顺手清掉历史版本存进来的回环条目（§2.230）
             self._conn.execute(
                 "DELETE FROM peers WHERE ip IN ('127.0.0.1','localhost')"
@@ -264,11 +268,15 @@ class History:
 
     def set_note(self, ip: str, note: str) -> None:
         with self._lock:
+            if self._conn is None:
+                return
             self._conn.execute("UPDATE peers SET note=? WHERE ip=?", (note, ip))
             self._conn.commit()
 
     def delete_peer(self, ip: str) -> None:
         with self._lock:
+            if self._conn is None:
+                return
             self._conn.execute("DELETE FROM peers WHERE ip=?", (ip,))
             self._conn.commit()
 
@@ -278,6 +286,8 @@ class History:
 
     def ensure_group(self, name: str) -> None:
         with self._lock:
+            if self._conn is None:
+                return
             self._conn.execute(
                 "INSERT OR IGNORE INTO groups(name) VALUES(?)", (name,)
             )
@@ -285,6 +295,8 @@ class History:
 
     def list_groups(self) -> list[tuple[str, bool]]:
         with self._lock:
+            if self._conn is None:
+                return []
             cur = self._conn.execute(
                 "SELECT name, collapsed FROM groups ORDER BY sort_order, name"
             )
@@ -292,6 +304,8 @@ class History:
 
     def rename_group(self, old: str, new: str) -> None:
         with self._lock:
+            if self._conn is None:
+                return
             self._conn.execute("UPDATE groups SET name=? WHERE name=?", (new, old))
             self._conn.execute("UPDATE peers SET grp=? WHERE grp=?", (new, old))
             self._conn.commit()
@@ -299,6 +313,8 @@ class History:
     def delete_group(self, name: str) -> None:
         """删除分组，组内成员回到默认分组（不删好友）。"""
         with self._lock:
+            if self._conn is None:
+                return
             self._conn.execute("DELETE FROM groups WHERE name=?", (name,))
             self._conn.execute(
                 "UPDATE peers SET grp='我的好友' WHERE grp=?", (name,)
@@ -314,6 +330,8 @@ class History:
             return
         atts = _encode_attachments(msg.attachments)
         with self._lock:
+            if self._conn is None:
+                return
             self._conn.execute(
                 """
                 INSERT OR REPLACE INTO messages(
@@ -334,6 +352,8 @@ class History:
 
     def update_message_state(self, uid: str, state: MessageState) -> None:
         with self._lock:
+            if self._conn is None:
+                return
             self._conn.execute(
                 "UPDATE messages SET state=? WHERE uid=?", (state.value, uid)
             )
@@ -348,6 +368,8 @@ class History:
             把清空之前的记录挡在聊天窗外面（§2.73），记录本身不删。
         """
         with self._lock:
+            if self._conn is None:
+                return []
             cur = self._conn.execute(
                 """
                 SELECT * FROM (
@@ -365,6 +387,8 @@ class History:
         """记下"这个对端在 ``ts`` 之前的内容已经在聊天窗里消掉了"。"""
         stamp = time.time() if ts is None else ts
         with self._lock:
+            if self._conn is None:
+                return stamp
             self._conn.execute(
                 "INSERT OR REPLACE INTO view_clear(peer_ip, ts) VALUES(?,?)",
                 (peer_ip, stamp),
@@ -375,6 +399,8 @@ class History:
     def view_cleared_at(self, peer_ip: str) -> float:
         """聊天窗该从哪个时间点之后开始显示（没消空过就是 0）。"""
         with self._lock:
+            if self._conn is None:
+                return 0.0
             row = self._conn.execute(
                 "SELECT ts FROM view_clear WHERE peer_ip=?", (peer_ip,)
             ).fetchone()
@@ -383,6 +409,8 @@ class History:
     def clear_view_cursor(self, peer_ip: str) -> None:
         """把游标撤掉（现在没界面用到，留给"恢复显示"这类将来功能）。"""
         with self._lock:
+            if self._conn is None:
+                return
             self._conn.execute("DELETE FROM view_clear WHERE peer_ip=?", (peer_ip,))
             self._conn.commit()
 
@@ -396,6 +424,8 @@ class History:
         由调用方从 ``peers`` 表补。
         """
         with self._lock:
+            if self._conn is None:
+                return []
             cur = self._conn.execute(
                 """
                 SELECT peer_ip,
@@ -411,6 +441,8 @@ class History:
     def maintain(self) -> str:
         """「修复日志文件」：校验 + 压实数据库（原版修的是 txt 日志）。"""
         with self._lock:
+            if self._conn is None:
+                return "失败：数据库已关闭"
             try:
                 row = self._conn.execute("PRAGMA integrity_check").fetchone()
                 status = (row[0] if row else "unknown")
@@ -424,17 +456,22 @@ class History:
         self, keyword: str, peer_ip: Optional[str] = None, limit: int = 500
     ) -> list[Message]:
         """关键词搜索聊天记录（飞秋"查看全部聊天记录"）。"""
-        pattern = f"%{keyword}%"
+        escaped = (
+            keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        )
+        pattern = f"%{escaped}%"
         with self._lock:
+            if self._conn is None:
+                return []
             if peer_ip:
                 cur = self._conn.execute(
-                    "SELECT * FROM messages WHERE body LIKE ? AND peer_ip=? "
-                    "ORDER BY ts DESC LIMIT ?",
+                    "SELECT * FROM messages WHERE body LIKE ? ESCAPE '\\' "
+                    "AND peer_ip=? ORDER BY ts DESC LIMIT ?",
                     (pattern, peer_ip, limit),
                 )
             else:
                 cur = self._conn.execute(
-                    "SELECT * FROM messages WHERE body LIKE ? "
+                    "SELECT * FROM messages WHERE body LIKE ? ESCAPE '\\' "
                     "ORDER BY ts DESC LIMIT ?",
                     (pattern, limit),
                 )
@@ -442,6 +479,8 @@ class History:
 
     def clear_history(self, peer_ip: Optional[str] = None) -> None:
         with self._lock:
+            if self._conn is None:
+                return
             if peer_ip:
                 self._conn.execute("DELETE FROM messages WHERE peer_ip=?", (peer_ip,))
             else:
@@ -450,6 +489,8 @@ class History:
 
     def stats(self) -> dict[str, int]:
         with self._lock:
+            if self._conn is None:
+                return {}
             out = {}
             for table in ("peers", "groups", "messages", "transfers"):
                 cur = self._conn.execute(f"SELECT COUNT(*) AS c FROM {table}")
@@ -471,6 +512,8 @@ class History:
         transferred: int,
     ) -> None:
         with self._lock:
+            if self._conn is None:
+                return
             self._conn.execute(
                 """
                 INSERT OR REPLACE INTO transfers(
@@ -489,6 +532,8 @@ class History:
     def pending_transfers(self) -> list[sqlite3.Row]:
         """未完成的传输，用于断点续传。"""
         with self._lock:
+            if self._conn is None:
+                return []
             cur = self._conn.execute(
                 "SELECT * FROM transfers WHERE state IN ('pending','active','paused')"
             )
@@ -505,6 +550,8 @@ class History:
         if not name:
             return ""
         with self._lock:
+            if self._conn is None:
+                return ""
             row = self._conn.execute(
                 "SELECT local_path FROM transfers WHERE peer_ip=? AND name=? "
                 "AND local_path<>'' ORDER BY ts DESC LIMIT 1",
@@ -518,6 +565,8 @@ class History:
 
     def enqueue_offline(self, uid: str, peer_ip: str, body: str) -> None:
         with self._lock:
+            if self._conn is None:
+                return
             self._conn.execute(
                 "INSERT OR REPLACE INTO offline_queue(uid, peer_ip, body, ts) "
                 "VALUES(?,?,?,?)",
@@ -527,6 +576,8 @@ class History:
 
     def dequeue_offline(self, peer_ip: str) -> list[str]:
         with self._lock:
+            if self._conn is None:
+                return []
             cur = self._conn.execute(
                 "SELECT uid, body FROM offline_queue WHERE peer_ip=? ORDER BY ts",
                 (peer_ip,),
@@ -547,19 +598,44 @@ class History:
     def backup_to(self, target: str) -> None:
         """用 SQLite 原生备份 API 导出，保证一致性快照。"""
         with self._lock:
+            if self._conn is None:
+                raise RuntimeError("聊天记录未打开")
             dest = sqlite3.connect(target)
             try:
                 self._conn.backup(dest)
             finally:
                 dest.close()
 
+    #: 还原前来源库必须有的表（缺一个就不是本程序的聊天库）
+    _RESTORE_TABLES = frozenset({"meta", "messages", "peers"})
+
     def restore_from(self, source: str) -> None:
-        with self._lock:
-            src = sqlite3.connect(source)
-            try:
+        """校验来源是本程序的库 → 备份当前库 → 覆盖。坏文件抛异常，不碰当前数据。"""
+        if not os.path.isfile(source):
+            raise ValueError(f"找不到备份文件：{source}")
+        src = sqlite3.connect(source)
+        try:
+            tables = {
+                row[0]
+                for row in src.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                )
+            }
+            if not self._RESTORE_TABLES <= tables:
+                raise ValueError("选中的不是本程序的聊天数据备份")
+            with self._lock:
+                if self._conn is None:
+                    raise RuntimeError("聊天记录未打开")
+                backup = sqlite3.connect(
+                    f"{self.path}.before-restore-{time.strftime('%Y%m%d-%H%M%S')}"
+                )
+                try:
+                    self._conn.backup(backup)
+                finally:
+                    backup.close()
                 src.backup(self._conn)
-            finally:
-                src.close()
+        finally:
+            src.close()
 
 
 # --------------------------------------------------------------------------

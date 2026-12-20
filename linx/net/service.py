@@ -1699,7 +1699,7 @@ class LinxService:
     ) -> bool:
         """把**本机在这个群里共享的条目**答回去（``0x9B``，§2.103）。
 
-        ``entries`` 用 :func:`group_dialogs.group_share_entries` 那套 7 键形状。
+        ``entries`` 用 :func:`group_panels.group_share_entries` 那套 7 键形状。
 
         ★ 1.8.15 纠正：应答命令号是 **``0x9B``（不是 ``0xAC``）**，明文是
         ``<gid 8位十六进制>**<清单正文>``，**没有** ``QUNMSGMARK`` 头。
@@ -1939,7 +1939,7 @@ class LinxService:
             peer_ip=peer.ip,
         )
         self._send_share(
-            peer, p, f"<mask {password!r} → {raw_extra.hex()}>", raw_extra=raw_extra
+            peer, p, f"<masked {len(password)} 字符>", raw_extra=raw_extra
         )
 
     def send_share_answer(
@@ -2004,11 +2004,13 @@ class LinxService:
         """
         if raw_extra is None:
             raw = self._wire(packet, peer.ip)
+            detail = f"extra={extra!r} 原文={raw.hex()}"
         else:
+            # 密码报文：线上字节是 XOR 0x7F 的，原文 hex 等于明文密码，不能落日志
             raw = self._wire_with_raw_extra(packet, raw_extra, peer.ip)
+            detail = f"（密码报文，{len(raw)} 字节，内容不记）"
         self.log(
-            f"共享报文【发】cmd=0x{int(packet.command_id):02X} @{peer.ip} "
-            f"extra={extra!r} 原文={raw.hex()}"
+            f"共享报文【发】cmd=0x{int(packet.command_id):02X} @{peer.ip} {detail}"
         )
         self._send_to(peer.ip, raw)
 
@@ -2294,7 +2296,7 @@ class LinxService:
         if base in (
             Command.SHARE_PUB_REQ,
             Command.SHARE_LIST_REQ,
-            Command.SHARE_PWD,
+            # SHARE_PWD 不在此列：密码加扰可逆，原文 hex 等于明文密码
             Command.SHARE_PUB_ANS,
             Command.SHARE_LIST_ANS,
             Command.SHARE_OPEN_DIR_REQ,

@@ -157,10 +157,15 @@ def decode_list(text: str) -> list[dict]:
         name = str(item.get("name") or "")
         if not name:
             continue
+        try:
+            size = int(item.get("size") or 0)
+            mtime = int(item.get("mtime") or 0)
+        except (TypeError, ValueError):
+            size, mtime = 0, 0
         out.append({
             "name": name,
-            "size": int(item.get("size") or 0),
-            "mtime": int(item.get("mtime") or 0),
+            "size": size,
+            "mtime": mtime,
             "dir": bool(item.get("dir")),
         })
     return out

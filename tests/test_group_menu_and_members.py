@@ -39,7 +39,7 @@ from linx.model.message import (  # noqa: E402
 )
 from linx.protocol.attachment import Attachment  # noqa: E402
 from linx.ui.group_chat import GroupChatWindow  # noqa: E402
-from linx.ui.group_dialogs import group_member_entries  # noqa: E402
+from linx.ui.group_panels import group_member_entries  # noqa: E402
 from linx.ui.message_menu import (  # noqa: E402
     IMAGE_MENU_ENTRIES, TEXT_MENU_ENTRIES,
 )

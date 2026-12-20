@@ -2816,16 +2816,8 @@ class LinxEngine:
             self._note_served(ip, "", self._tagged(entries, ""))
             self._send_entries(peer, entries, public=False)
         else:
-            # 诊断用：把**形状**记下来（字母数字打码，分隔符/空白保留）。
-            # 原版交上来的就是一句 GBK 明文，形状应该全是 x；要不是，说明对端
-            # 是第三方客户端，看这一行就能判断它把密码编成了什么花样。
-            shape = "".join("x" if ch.isalnum() else ch for ch in str(payload or ""))
-            self.callbacks.emit(
-                "log",
-                f"{ip} 的共享密码不正确（收到 {len(payload or '')} 字节，"
-                f"{len(str(payload or '').split(chr(0)))} 段，形状 {shape!r}；"
-                f"我设的密码 {len(expected)} 字符）",
-            )
+            # 密码长度/形状也不记：日志会随故障反馈外流
+            self.callbacks.emit("log", f"{ip} 的共享密码不正确")
             self.service.send_share_answer(
                 peer,
                 share_proto.encode_error(share_proto.ERR_PASSWORD_WRONG),
@@ -3812,6 +3804,8 @@ class LinxEngine:
 
         if msg.direction == Direction.IN and msg.kind == MessageKind.IMAGE:
             self._image_msgs[(msg.peer_ip, msg.packet_no)] = msg
+            while len(self._image_msgs) > 256:
+                self._image_msgs.pop(next(iter(self._image_msgs)))
 
         if self.settings.save_history and msg.kind != MessageKind.SYSTEM:
             try:
@@ -3860,6 +3854,8 @@ class LinxEngine:
             if exists is not None:
                 return exists
             self._pending_offers[key] = offer
+            while len(self._pending_offers) > 256:
+                self._pending_offers.pop(next(iter(self._pending_offers)))
         return offer
 
     def pending_offers(self, ip: Optional[str] = None) -> list[PendingOffer]:
@@ -4199,6 +4195,7 @@ class LinxEngine:
 
     def _on_transfer_error(self, task: TransferTask, error: str) -> None:
         task = self._reconcile_task(task)
+        self._image_msgs.pop((task.peer_ip, task.packet_no), None)
         with self._tasks_lock:
             self._tasks[task.uid] = task
         self._persist_transfer(task)

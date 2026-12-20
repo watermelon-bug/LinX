@@ -41,6 +41,7 @@ def _chat_window_is_open(host, key: str) -> bool:
 
 import os
 import socket
+import sqlite3
 import shutil
 import subprocess
 import sys
@@ -1299,7 +1300,7 @@ class MainWindow(QMainWindow):
         用 ``insertItem`` 而不是重刷整个列表：双击群行时 Qt 传进来的
         ``QListWidgetItem`` 指针必须保持有效，整表 ``clear()`` 会把它删掉。
         """
-        from .group_dialogs import add_member_row, group_member_entries
+        from .group_panels import add_member_row, group_member_entries
 
         org = QListWidgetItem("    ├─ 群内组织")
         org.setData(Qt.UserRole, gid)
@@ -3622,19 +3623,29 @@ class MainWindow(QMainWindow):
         target, _ = QFileDialog.getSaveFileName(
             self, tr("导出设置"), "linx-settings.json", "JSON (*.json)"
         )
-        if target:
+        if not target:
+            return
+        try:
             self.app.export_settings(target)
-            self._on_log(tr('设置已导出到 {0}').format(target))
+        except (OSError, TypeError, ValueError) as exc:
+            QMessageBox.warning(self, tr("导出设置"), str(exc))
+            return
+        self._on_log(tr('设置已导出到 {0}').format(target))
 
     def _import_settings(self) -> None:
         from PySide6.QtWidgets import QFileDialog
 
         source, _ = QFileDialog.getOpenFileName(self, tr("导入设置"), "", "JSON (*.json)")
-        if source:
+        if not source:
+            return
+        try:
             self.app.import_settings(source)
-            self.apply_theme()
-            self.refresh_peers()
-            self._on_log("设置已导入")
+        except (OSError, TypeError, ValueError) as exc:
+            QMessageBox.warning(self, tr("导入设置"), str(exc))
+            return
+        self.apply_theme()
+        self.refresh_peers()
+        self._on_log("设置已导入")
 
     def _backup_data(self) -> None:
         from PySide6.QtWidgets import QFileDialog
@@ -3643,9 +3654,14 @@ class MainWindow(QMainWindow):
             self, tr("备份聊天数据"), f"linx-backup-{time.strftime('%Y%m%d')}.db",
             "SQLite 数据库 (*.db)"
         )
-        if target:
+        if not target:
+            return
+        try:
             self.app.backup_history(target)
-            self._on_log(tr('已备份到 {0}').format(target))
+        except (OSError, sqlite3.Error, RuntimeError) as exc:
+            QMessageBox.warning(self, tr("备份聊天数据"), str(exc))
+            return
+        self._on_log(tr('已备份到 {0}').format(target))
 
     def _restore_data(self) -> None:
         from PySide6.QtWidgets import QFileDialog
@@ -3655,10 +3671,15 @@ class MainWindow(QMainWindow):
             return
         if QMessageBox.question(
             self, tr("确认还原"), tr("还原会覆盖当前聊天数据，确定继续？")
-        ) == QMessageBox.Yes:
+        ) != QMessageBox.Yes:
+            return
+        try:
             self.app.restore_history(source)
-            self.refresh_peers()
-            self._on_log("数据已还原")
+        except (OSError, sqlite3.Error, ValueError, RuntimeError) as exc:
+            QMessageBox.warning(self, tr("还原聊天数据"), str(exc))
+            return
+        self.refresh_peers()
+        self._on_log("数据已还原")
 
     def _open_data_dir(self) -> None:
         reveal_in_file_manager(data_dir())
