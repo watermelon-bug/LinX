@@ -370,7 +370,7 @@
   "已暂停": "Paused",
   "保存截图": "Save screenshot",
   "截图-{0}.png": "screenshot-{0}.png",
-  "主窗口始终保存在其他窗口前端": "Keep the main window always on top",
+  "主窗口始终保持在其他窗口前端": "Keep the main window always on top",
   "关于…": "About…",
   "查看运行日志": "Open the log",
   "重置应用…": "Reset…",

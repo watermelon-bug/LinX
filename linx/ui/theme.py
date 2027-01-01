@@ -456,8 +456,8 @@ SKINS: dict[str, Palette] = {
     # 2026-12-19 按用户要求精简：只保留 Apple 浅色 / Apple 深色 / 钢蓝 / 陶土 四套。
 }
 
-#: 默认皮肤：1.10.18 起是 Apple 浅色（重新设计 UI）；钢蓝（原版格局）仍在菜单里。
-DEFAULT_SKIN = "apple_light"
+#: 默认皮肤：2027-01-01 起改回钢蓝（原版格局，用户要求）；Apple 浅色仍在菜单里。
+DEFAULT_SKIN = "steel"
 
 
 def get_palette(key: Optional[str]) -> Palette:

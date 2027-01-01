@@ -428,7 +428,8 @@ class Settings:
     auto_start: bool = False
     start_minimized: bool = False
     double_click_to_tray: bool = False
-    always_on_top: bool = True
+    always_on_top: bool = False
+    """主窗口始终保持在其他窗口前端（2027-01-01 起默认**不勾**，用户要求）"""
     auto_hide_dock: bool = True
     """主窗口停靠边缘时自动隐藏（"主动停靠隐藏"）"""
     save_history: bool = True
@@ -508,9 +509,9 @@ class Settings:
     """
 
     # ---- 外观 ----
-    skin: str = "apple_light"
-    """皮肤：默认 **Apple 浅色**（1.10.18 重新设计 UI，Apple 设计语言）。
-    其它可选：Apple 深色 / 钢蓝（原版格局）/ 陶土 / Fluent 浅色 / 贵族紫 /
+    skin: str = "steel"
+    """皮肤：默认 **钢蓝**（原版格局，2027-01-01 用户要求改回；1.10.18~1.10.22 是
+    Apple 浅色）。其它可选：Apple 浅色 / Apple 深色 / 陶土 / Fluent 浅色 / 贵族紫 /
     水晶蓝 / 天际蓝 / 苹果绿 / 沙漠黄 / 玫瑰红 / Windows 经典 / 石墨深色 /
     Material 3 浅紫 / Catppuccin / Nord。
     ★ 原版采样的"飞秋青"已整体移除（版权，§2.34）—— 老配置里的
@@ -625,17 +626,18 @@ class Settings:
     knock_enabled: bool = True
 
     # ---- 内部 ----
-    version: int = 5
+    version: int = 6
     """配置结构版本。2 = §2.61 字号体系（**基准字号仍是 9pt**，只把聊天区
     独立提到 12pt；这是一次"语义变更"标记，不再迁移 ``font_size`` 的值）。
     3 = 1.5.12 起「Enter 只换行」（把老配置里的 ``send_with_enter=True`` 强制改掉）。
     4 = 1.8.23 §2.111：默认皮肤从 ``fluent`` 换成 ``steel``（原版格局）。
     5 = 1.10.18 重新设计 UI：默认皮肤从 ``steel`` 换成 ``apple_light``（Apple 设计语言）。
+    6 = 2027-01-01 用户要求：默认皮肤改回 ``steel``；``always_on_top`` 默认改不勾。
 
-    ⚠️ 4/5 的迁移**只改"还是老默认值"的配置**：磁盘上 ``skin == "fluent"`` 才换成
-    ``steel``，``skin == "steel"`` 才换成 ``apple_light``。用户自己挑过的其它皮肤
-    （含主动挑 fluent/steel 后重新保存的）不动；迁移只跑一次（``version`` 落到 5），
-    之后用户再挑回老皮肤也不会被改。"""
+    ⚠️ 4/5/6 的迁移**只改"还是老默认值"的配置**：磁盘上 ``skin == "fluent"`` 才换成
+    ``steel``，``skin == "steel"`` 才换成 ``apple_light``，``skin == "apple_light"``
+    才换回 ``steel``。用户自己挑过的其它皮肤不动；迁移只跑一次（``version`` 落到
+    当前值），之后用户再挑回老皮肤也不会被改。"""
 
     # ------------------------------------------------------------------
     # 派生身份（只读，不参与序列化）
@@ -759,6 +761,14 @@ class Settings:
             if inst.skin == "steel":
                 inst.skin = "apple_light"
             inst.version = 5
+        # ★ 2027-01-01 用户要求：默认皮肤 apple_light → steel（改回原版格局）；
+        #   always_on_top 默认改为不勾（老配置里存的是旧默认 True，同 send_with_enter
+        #   的先例，按版本号强制改一次，之后用户自己打开就不再覆盖）。
+        if stored_version < 6:
+            if inst.skin == "apple_light":
+                inst.skin = "steel"
+            inst.always_on_top = False
+            inst.version = 6
         # ★ 1.8.24（§2.113）：这里原来有一句
         #   `if not inst.user_name: inst.user_name = _default_user_name()`，
         #   是"自己看自己显示成登录名"的**直接元凶**：它把系统登录名写进了

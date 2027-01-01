@@ -377,6 +377,32 @@ class TestSettings(unittest.TestCase):
         self.assertEqual(back.extra_subnets, ["192.168.2.10", "10.1.1.1"])
         self.assertAlmostEqual(back.opacity, 0.85)
 
+    def test_v6_migrates_old_defaults(self) -> None:
+        """v6 迁移（2027-01-01 用户要求）：默认皮肤 apple_light→steel、
+        always_on_top 改默认不勾；用户自己挑过的皮肤不动、version 落到 6。"""
+        import json as _json
+
+        # 老默认配置（version 5、apple_light、置顶 True）→ 迁成新默认
+        with open(self.path, "w", encoding="utf-8") as fh:
+            _json.dump({"version": 5, "skin": "apple_light", "always_on_top": True}, fh)
+        s = Settings.load(self.path)
+        self.assertEqual(s.skin, "steel")
+        self.assertFalse(s.always_on_top)
+        self.assertEqual(s.version, 6)
+        s.save(self.path)
+
+        # 用户主动挑过的皮肤（如 apple_light 重新保存后 version=6）不再被改
+        back = Settings.load(self.path)
+        self.assertEqual(back.skin, "steel")   # 上面迁移后保存的就是 steel
+        back.skin = "apple_light"
+        back.save(self.path)
+        again = Settings.load(self.path)
+        self.assertEqual(again.skin, "apple_light", "迁移只跑一次，用户再挑回不被改")
+        # 用户主动开回置顶也不再被覆盖
+        again.always_on_top = True
+        again.save(self.path)
+        self.assertTrue(Settings.load(self.path).always_on_top)
+
     def test_dead_download_dir_falls_back_without_being_persisted(self) -> None:
         """下载目录"建不出来"时要退回默认目录，且**不许改掉用户存的值**。
 

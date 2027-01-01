@@ -453,7 +453,7 @@ class TestUISmoke(unittest.TestCase):
         self.assertEqual(
             titles[:4],
             [
-                "主窗口始终保存在其他窗口前端",
+                "主窗口始终保持在其他窗口前端",
                 "主面板自动停靠隐藏",
                 "开机自动运行此程序",
                 "关于…",
@@ -3796,16 +3796,16 @@ class TestUISmoke(unittest.TestCase):
         win.close()
 
     def test_default_skin_is_apple(self) -> None:
-        """默认皮肤是 Apple 浅色（1.10.18 重新设计 UI 起；此前是 steel）。
+        """默认皮肤是钢蓝（原版格局；2027-01-01 用户要求改回，1.10.18~1.10.22 是 Apple 浅色）。
 
         老配置里的 "linx"/"windows"/"feiq" 等已移除的皮肤 key 回退到当前默认。
         """
         from linx.ui.theme import DEFAULT_SKIN, get_palette
 
-        self.assertEqual(DEFAULT_SKIN, "apple_light")
+        self.assertEqual(DEFAULT_SKIN, "steel")
         for legacy in ("windows", "linx", "feiq"):
-            self.assertEqual(get_palette(legacy).key, "apple_light", legacy)
-        self.assertEqual(get_palette(None).key, "apple_light")
+            self.assertEqual(get_palette(legacy).key, "steel", legacy)
+        self.assertEqual(get_palette(None).key, "steel")
 
     # ------------------------------------------------------------------
     # §2.14 主窗口不再有传输面板 + 截图是内嵌图片

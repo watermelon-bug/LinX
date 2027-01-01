@@ -2659,7 +2659,7 @@ class MainWindow(QMainWindow):
         原版实测 5 项，前三项是带勾的开关；第四项按用户要求从「软件联机帮助和反馈」
         改名「关于…」，第五项「新增功能和在线教程」已删除（§2.245）::
 
-            ✓ 主窗口始终保存在其他窗口前端
+            ✓ 主窗口始终保持在其他窗口前端
             ✓ 主面板自动停靠隐藏
             ✓ 开机自动运行此程序
             关于…
@@ -2678,7 +2678,7 @@ class MainWindow(QMainWindow):
         self.main_menu = menu
 
         self.act_always_on_top = _add(
-            menu, tr("主窗口始终保存在其他窗口前端"), None, self._toggle_always_on_top,
+            menu, tr("主窗口始终保持在其他窗口前端"), None, self._toggle_always_on_top,
             checkable=True, checked=bool(self.app.settings.always_on_top),
         )
         self.act_auto_hide = _add(
@@ -4523,7 +4523,7 @@ class MainWindow(QMainWindow):
     # ==================================================================
 
     def _toggle_always_on_top(self, checked: bool) -> None:
-        """气泡菜单第 1 项：主窗口始终保存在其他窗口前端。"""
+        """气泡菜单第 1 项：主窗口始终保持在其他窗口前端。"""
         self.app.update_settings(always_on_top=bool(checked))
         flags = self.windowFlags()
         if checked:
