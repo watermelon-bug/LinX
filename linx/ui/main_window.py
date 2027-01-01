@@ -261,6 +261,9 @@ class LinxTitleBar(QFrame):
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.LeftButton:
+            self._win._log_window_state("titlebar.press", force=True)
+            # 用户抓起标题栏把主窗拖走：不再按"从边条展开"的自动收起处理
+            self._win._wayland_expanded_from_dock = False
             # ★ 1.9.93：Wayland 下 `move()` 会被合成器忽略（客户端无权定位窗口），
             #   必须交给 `startSystemMove()` 让合成器接管拖动，否则整个窗口拖不动。
             if getattr(self._win, "_wayland", False):
@@ -274,14 +277,28 @@ class LinxTitleBar(QFrame):
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         if self._drag_from is not None and event.buttons() & Qt.LeftButton:
-            self._win.move(event.globalPosition().toPoint() - self._drag_from)
+            pt = event.globalPosition().toPoint() - self._drag_from
+            if sys.platform.startswith("linux"):
+                # GNOME 会把 X11 窗口钳在顶栏下沿（screen_top），继续按光标
+                # 往上推会与合成器反复拉扯（32↔-23 抖动）。拖动时直接夹住。
+                top = self._win._screen_top()
+                if pt.y() < top:
+                    pt.setY(top)
+            self._win.move(pt)
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if self._drag_from is not None:
+            self._win._log_window_state("titlebar.release", force=True)
+            # Linux：拖到顶边松手即收起（不依赖"鼠标离开面板"的 120ms 轮询，
+            # 避免顶部热区收放循环与窗口被顶栏钳制的抖动）。
+            if sys.platform.startswith("linux") and self._win._at_screen_top():
+                self._win._dock_now()
         self._drag_from = None
         super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
+        self._win._log_window_state("titlebar.dblclick", force=True)
         if self._win.isMaximized():
             self._win.showNormal()
         else:
@@ -428,6 +445,15 @@ class MainWindow(QMainWindow):
         #: 主动显示主窗后的一小段"别急着收起"保护期（双击托盘时鼠标还在托盘角，
         #: 不加这个保护，窗口刚展开就被贴顶逻辑压回 3px 边条）
         self._dock_hold_until = 0.0
+        #: Linux 停靠状态机：计划收起的时间戳（0 表示未计划），见 _linux_dock_tick
+        self._dock_hide_at = 0.0
+        #: 鼠标是否在面板内。XWayland 在指针移到 GNOME 桌面/顶栏等原生
+        #: Wayland 表面时会冻结全局坐标（QCursor.pos 停在旧位置），必须用
+        #: 窗口自己的 enter/leave 事件判断真实进出（2026-12-31 实测）。
+        self._pointer_inside = False
+        #: 原生 Wayland 拿不到窗口 y 坐标，只有"从收起边条展开"的主窗才允许
+        #: 鼠标离开后再次自动收起；用户把主窗拖走后不触发（见 _linux_dock_tick）。
+        self._wayland_expanded_from_dock = False
         #: 被"叫出来"之后，**等鼠标第一次移到面板上**再恢复自动收起。
         #: 固定 2.5 秒保护期不够：双击托盘时鼠标在托盘角，时间一到面板又缩回
         #: 3px 边条，用户看到的就是"双击了没反应"（2026-12-11 报障）。
@@ -440,7 +466,7 @@ class MainWindow(QMainWindow):
         #: 当前是否处于"置顶"状态（收起时置顶，边条才不会被最大化的窗口盖住）
         self._topmost = False        #: 收起前的 (最小高度, 最大高度, 高度)——展开时原样恢复
         self._dock_saved: Optional[tuple[int, int, int]] = None
-        #: Wayland 没有全局光标查询，"贴顶收起"改由失焦触发（见 _dock_tick）
+        #: Wayland 没有全局光标查询，贴顶由合成器的顶边最大化信号触发（见 changeEvent）
         self._wayland = _is_wayland_session()
 
         self._dock_timer = QTimer(self)
@@ -496,10 +522,83 @@ class MainWindow(QMainWindow):
                 return True
             except (OSError, AttributeError):  # pragma: no cover - 非 Windows 兜底
                 logging.getLogger("linx.ui").exception("置顶调用异常，退回 Qt 实现")
-        self.setWindowFlag(Qt.WindowStaysOnTopHint, bool(on))
-        self.show()
+        if getattr(self, "_wayland", False):
+            # Wayland 没有置顶协议，setWindowFlag 会销毁并重建 xdg_surface；
+            # 合成器还在派发 configure 时重建会直接触发 Qt Wayland 段错误
+            # （QWaylandXdgSurface::applyConfigure，2026-12-30 实测）。
+            self._topmost = bool(on)
+            if on:
+                self.raise_()
+            self._log_window_state("topmost.wayland", force=True)
+            return True
+        # X11(xcb)：用 _NET_WM_STATE_ABOVE 置顶，**不重建窗口**。
+        # setWindowFlag(WindowStaysOnTopHint) 会 hide/show 重建原生窗口，
+        # 在 GNOME/XWayland 上触发 enter/activation 抖动与收起死循环（2026-12-30）。
+        if self._set_x11_above(bool(on)):
+            self._topmost = bool(on)
+            if on:
+                self.raise_()
+            self._log_window_state("topmost.x11", force=True)
+            return True
         self._topmost = bool(on)
+        if on:
+            self.raise_()
+        self._log_window_state("topmost.fallback", force=True)
         return True
+
+    def _set_x11_above(self, on: bool) -> bool:
+        """X11 下无重建地设置/取消 `_NET_WM_STATE_ABOVE`（仅 xcb 平台有效）。"""
+        if QGuiApplication.platformName().lower() != "xcb":
+            return False
+        try:
+            import ctypes
+
+            class _ClientMessage(ctypes.Structure):
+                _fields_ = [
+                    ("type", ctypes.c_int),
+                    ("serial", ctypes.c_ulong),
+                    ("send_event", ctypes.c_int),
+                    ("display", ctypes.c_void_p),
+                    ("window", ctypes.c_ulong),
+                    ("message_type", ctypes.c_ulong),
+                    ("format", ctypes.c_int),
+                    ("data", ctypes.c_long * 5),
+                ]
+
+            x11 = ctypes.CDLL("libX11.so.6")
+            x11.XOpenDisplay.restype = ctypes.c_void_p
+            x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+            x11.XInternAtom.restype = ctypes.c_ulong
+            x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+            x11.XDefaultRootWindow.restype = ctypes.c_ulong
+            x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+            x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+            x11.XSendEvent.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int,
+                                       ctypes.c_long, ctypes.c_void_p]
+            x11.XFlush.argtypes = [ctypes.c_void_p]
+
+            dpy = x11.XOpenDisplay(None)
+            if not dpy:
+                return False
+            try:
+                root = x11.XDefaultRootWindow(dpy)
+                buf = ctypes.create_string_buffer(192)  # sizeof(XEvent)
+                msg = ctypes.cast(buf, ctypes.POINTER(_ClientMessage)).contents
+                msg.type = 33  # ClientMessage
+                msg.window = int(self.winId())
+                msg.message_type = x11.XInternAtom(dpy, b"_NET_WM_STATE", 0)
+                msg.format = 32
+                msg.data[0] = 1 if on else 0
+                msg.data[1] = x11.XInternAtom(dpy, b"_NET_WM_STATE_ABOVE", 0)
+                msg.data[3] = 1
+                mask = (1 << 20) | (1 << 19)  # SubstructureRedirect | SubstructureNotify
+                x11.XSendEvent(dpy, root, 0, mask, ctypes.cast(buf, ctypes.c_void_p))
+                x11.XFlush(dpy)
+                return True
+            finally:
+                x11.XCloseDisplay(dpy)
+        except Exception:                                    # noqa: BLE001
+            return False
 
     def _screen_top(self) -> int:
         """屏幕工作区上沿（有顶栏的桌面上是顶栏下沿，没有就是 0）。"""
@@ -524,7 +623,10 @@ class MainWindow(QMainWindow):
         旧实现只判 ``y <= 屏幕顶 + 4``，完全没管 x —— 收起后整条屏幕顶边都成了
         展开热区，鼠标在顶部随便一晃面板就弹出来。必须同时限制横向范围。
         """
-        if y > self._screen_top() + 4:
+        top = self._screen_top()
+        # 热区只覆盖 3px 边条本身（以及上下各 2px 容差），不能把 GNOME 32px
+        # 顶栏整块都算成边条——否则鼠标停在顶栏上方也会触发展开（2026-12-31）。
+        if y < top - 2 or y > top + self._DOCK_EDGE + 2:
             return False
         geo = self.frameGeometry()
         return geo.left() - self._DOCK_HIT_MARGIN <= x <= geo.right() + self._DOCK_HIT_MARGIN
@@ -543,6 +645,9 @@ class MainWindow(QMainWindow):
             # Wayland 没有全局光标；改由"失焦"触发，见 _dock_tick
             return not self.isActiveWindow()
         cursor = QCursor.pos()
+        # 鼠标不在面板矩形内（包括移到 GNOME 顶栏上方）即视为离开面板；
+        # 收起态的展开热区由 _is_on_dock_edge 单独限定在 3px 边条上，
+        # 两者不再重叠，不会出现收放循环。
         return (not self.frameGeometry().contains(cursor)) and cursor.y() > 4
 
     def _snap_to_screen_top(self) -> None:
@@ -553,6 +658,11 @@ class MainWindow(QMainWindow):
         也把标题栏顶在屏幕外，看着就是"伸进去一截"。所以每次收起/展开都先把 y
         吸到工作区顶边，再改高度。
         """
+        if getattr(self, "_wayland", False):
+            # Wayland 下 xdg-shell 不允许客户端定位窗口，move() 会被忽略；
+            # 更糟的是 self.x() 恒为 0，传 move(0, top) 会把 Qt 内部缓存的
+            # 目标横坐标钉死在左上角，导致贴顶边条总回到左上。位置交给合成器。
+            return
         try:
             top = self._screen_top()
         except Exception:                                    # noqa: BLE001
@@ -596,6 +706,11 @@ class MainWindow(QMainWindow):
                 return
             except Exception:                                # noqa: BLE001
                 pass                                             # 退回 Qt 方式
+        if sys.platform != "win32":
+            # 非 Windows 没有可用的任务栏隐藏接口；Qt.Tool 会隐藏并重建原生
+            # 窗口，在 X11/Wayland 上直接引发 enter/焦点抖动与收起死循环
+            # （2026-12-30 日志 #773-#840），这里不做任何窗口重建。
+            return
         was_tool = self.windowType() == Qt.Tool
         if was_tool == (not visible):
             return
@@ -624,6 +739,7 @@ class MainWindow(QMainWindow):
             self.setMaximumHeight(self._DOCK_EDGE)
             self.resize(self.width(), self._DOCK_EDGE)
             self._set_taskbar_visible(False)     # 边条不该占任务栏
+            self._log_window_state("dock.apply", force=True)
             return
         if self._dock_saved is None:
             # 不是我们收起的（例如测试直接改了状态）——只把高度上限放开
@@ -636,12 +752,26 @@ class MainWindow(QMainWindow):
         self.resize(self.width(), max(height, min_h))
         self._set_taskbar_visible(True)          # 展开后回到任务栏
         self._snap_to_screen_top()
+        self._log_window_state("dock.restore", force=True)
 
     def _dock_tick(self) -> None:
         s = self.app.settings
         if not (getattr(s, "auto_hide_dock", False) and not getattr(s, "no_dock_bottom", False)):
             if self._docked:
                 self._undock(keep_topmost=False)
+            return
+        # Linux：走独立状态机 + 延迟，不再依赖 enter/leave 事件
+        # （参考 WeltHideWindow / acrylic-desk 等做法）。
+        if sys.platform.startswith("linux"):
+            if self._wayland:
+                # 2027-01-01 用户决定：原生 Wayland 下停用贴顶自动收起。
+                # xdg-shell 不允许客户端定位窗口（拿不到拖动释放点的 x），
+                # 边条只能收到合成器说了算的位置；与其"收起位置不可控"，
+                # 不如整个停用，面板当普通窗口用，拖到顶边交给 GNOME 平铺/最大化。
+                if self._docked:   # 兜底：状态残留时复位，别留在 3px 边条
+                    self._undock(keep_topmost=False)
+                return
+            self._linux_dock_tick()
             return
         if not self.isVisible() or self.isMinimized():
             # 收进托盘/最小化时别留着置顶（否则恢复前它一直压着别人）
@@ -652,7 +782,10 @@ class MainWindow(QMainWindow):
                 self._apply_dock_size(False)
             return
         if self._docked:
-            if self._pointer_on_edge():
+            if (
+                time.monotonic() >= getattr(self, "_dock_hold_until", 0.0)
+                and self._pointer_on_edge()
+            ):
                 self._undock()
             return
         if self._dock_wait_enter:
@@ -670,6 +803,104 @@ class MainWindow(QMainWindow):
             self._docked = True
             self._apply_dock_size(True)
             self._set_topmost(True)
+            self._dock_hold_until = time.monotonic() + 0.6
+            self._log_window_state("dock.tick.hide", force=True)
+
+    def _dock_probe_log(self, tag: str, *, force: bool = False) -> None:
+        """停靠诊断日志：鼠标位置 + 窗口几何 + 各判定结果（变化或每秒一条）。"""
+        cursor = QCursor.pos()
+        inside = self.frameGeometry().contains(cursor)
+        now = time.monotonic()
+        verdict = (
+            tag,
+            self._docked,
+            self._at_screen_top(),
+            inside,
+            self.isActiveWindow(),
+            self.isVisible(),
+            self.isMinimized(),
+        )
+        if (
+            not force
+            and verdict == getattr(self, "_dock_probe_key", None)
+            and now - getattr(self, "_dock_probe_at", 0.0) < 1.0
+        ):
+            return
+        self._dock_probe_key = verdict
+        self._dock_probe_at = now
+        g = self.geometry()
+        hide_at = getattr(self, "_dock_hide_at", 0.0)
+        log.info(
+            "停靠探测 %s cursor=(%d,%d) inside=%s ev_inside=%s at_top=%s docked=%s "
+            "on_edge=%s left=%s active=%s vis=%s min=%s geo=(%d,%d %dx%d) "
+            "screen_top=%d hide_in=%s hold_in=%.2f",
+            tag, cursor.x(), cursor.y(), inside,
+            getattr(self, "_pointer_inside", False), self._at_screen_top(),
+            self._docked, self._pointer_on_edge(), self._pointer_left_panel(),
+            self.isActiveWindow(), self.isVisible(), self.isMinimized(),
+            g.x(), g.y(), g.width(), g.height(), self._screen_top(),
+            ("%.2f" % max(0.0, hide_at - now)) if hide_at > 0 else "0",
+            max(0.0, getattr(self, "_dock_hold_until", 0.0) - now),
+        )
+
+    def _linux_dock_tick(self) -> None:
+        """Linux 停靠状态机（参考 GitHub 成熟实现 WeltHideWindow / acrylic-desk）。
+
+        用窗口自身的 enter/leave 事件（`_pointer_inside`）判断进出，不依赖
+        QCursor.pos：XWayland 在指针移到 GNOME 桌面/顶栏等原生 Wayland 表面时
+        会冻结全局坐标且不派发 LeaveNotify（2026-12-31 实测，用户鼠标离开后
+        坐标一直停在窗口内）。
+          * 展开态：贴顶且鼠标离开面板 → 延迟 0.5s 后收起；
+          * 收起态：鼠标进入 3px 边条（保护期 0.6s 过后）→ 展开。
+        原生 Wayland 下只有"从边条展开"的窗口允许再自动收起（拿不到 y 坐标）。
+        """
+        self._dock_probe_log("tick")
+        if not self.isVisible() or self.isMinimized():
+            self._dock_hide_at = 0.0
+            if self._docked:
+                self._docked = False
+                self._apply_dock_size(False)
+            return
+        now = time.monotonic()
+        if self._docked:
+            self._dock_hide_at = 0.0
+            if now >= getattr(self, "_dock_hold_until", 0.0) and getattr(
+                self, "_pointer_inside", False
+            ):
+                self._dock_probe_log("hover_expand", force=True)
+                self._undock()
+            return
+        if self._wayland and not getattr(self, "_wayland_expanded_from_dock", False):
+            self._dock_hide_at = 0.0
+            return
+        if self._at_screen_top() and not getattr(self, "_pointer_inside", True):
+            if self._dock_hide_at <= 0.0:
+                self._dock_hide_at = now + 0.5
+                self._dock_probe_log("schedule_hide", force=True)
+            elif now >= self._dock_hide_at:
+                self._dock_hide_at = 0.0
+                self._dock_probe_log("fire_hide", force=True)
+                self._dock_now()
+        else:
+            self._dock_hide_at = 0.0
+
+    def _dock_now(self) -> None:
+        """显式贴顶收起（Linux 下拖到顶边松手触发）。"""
+        s = self.app.settings
+        if self._docked or not (
+            getattr(s, "auto_hide_dock", False) and not getattr(s, "no_dock_bottom", False)
+        ):
+            return
+        self._docked = True
+        self._wayland_expanded_from_dock = False
+        self._apply_dock_size(True)
+        self._set_topmost(True)
+        self._dock_hold_until = time.monotonic() + 0.6
+        self._log_window_state("dock.release.top", force=True)
+        self._dock_probe_log("dock_now", force=True)
+
+    _PANEL_W = 205
+    _PANEL_H = 605
 
     def _undock(self, keep_topmost: bool = True) -> None:
         """从 3px 边条展开。
@@ -679,22 +910,88 @@ class MainWindow(QMainWindow):
         :meth:`changeEvent` —— 面板被点中、成为前台窗口之后它自然就在上面了，
         那时再撤掉置顶才不会反过来挡住用户干别的事。
         """
+        if getattr(self, "_wayland", False) and self.isMaximized():
+            self.showNormal()
         self._apply_dock_size(False)
         self._docked = False
+        self._dock_hide_at = 0.0
+        self._wayland_expanded_from_dock = True
+        if getattr(self, "_wayland", False):
+            self.resize(self._PANEL_W, self.height())
         if keep_topmost:
             self._set_topmost(True)
         self.show()
         self.raise_()
+        self._log_window_state("dock.undock", force=True)
 
     def enterEvent(self, event) -> None:  # noqa: N802
-        """鼠标进入面板（尤其是那条 3px 边条）→ 立刻展开。
-
-        轮询在 Wayland 上拿不到全局光标，enterEvent 是那条路上唯一可靠的
-        展开信号；其它平台也用它把响应从 120ms 降到即时。
-        """
+        """鼠标进入面板（尤其是那条 3px 边条）→ 记录在面板内，必要时展开。"""
         super().enterEvent(event)
+        self._pointer_inside = True
         if self._docked:
+            if time.monotonic() < getattr(self, "_dock_hold_until", 0.0):
+                return   # 收起保护期：鼠标还停在顶边，别立刻弹回造成抖动
             self._undock()
+
+    def leaveEvent(self, event) -> None:  # noqa: N802
+        """鼠标离开面板：XWayland 全局坐标在桌面/顶栏上会冻结，以本事件为准。"""
+        super().leaveEvent(event)
+        self._pointer_inside = False
+        if self._docked:
+            self._dock_hide_at = 0.0
+        else:
+            self._dock_probe_log("leave", force=True)
+
+    def _log_window_state(self, tag: str, *, force: bool = False) -> None:
+        """窗口状态变化留痕：落 <程序目录>/data/linx.log。
+
+        只在尺寸/位置/标志/停靠状态变化，或关键动作发生时写一行，
+        120ms 的停靠轮询不会刷屏。用于排查 Ubuntu 下拖放/贴顶异常。
+        """
+        g = self.geometry()
+        f = self.frameGeometry()
+        key = (
+            g.x(), g.y(), g.width(), g.height(),
+            int(self.windowFlags()), int(self.windowState().value),
+            getattr(self, "_docked", False),
+            getattr(self, "_topmost", False),
+            self.isActiveWindow(),
+            getattr(self, "_wayland", False),
+        )
+        if not force and key == getattr(self, "_last_win_state_key", None):
+            return
+        self._last_win_state_key = key
+        self._win_log_seq = getattr(self, "_win_log_seq", 0) + 1
+        hold = max(0.0, getattr(self, "_dock_hold_until", 0.0) - time.monotonic())
+        log.info(
+            "窗口状态 #%s tag=%s plat=%s wayland=%s geo=(%d,%d %dx%d) "
+            "frame=(%d,%d %dx%d) flags=%d state=%d max=%s vis=%s active=%s "
+            "docked=%s topmost=%s dock_wait_enter=%s hold=%.2fs screen_top=%d "
+            "at_top=%s dock_saved=%s",
+            self._win_log_seq, tag, QGuiApplication.platformName(),
+            getattr(self, "_wayland", False),
+            g.x(), g.y(), g.width(), g.height(),
+            f.x(), f.y(), f.width(), f.height(),
+            int(self.windowFlags()), int(self.windowState().value),
+            self.isMaximized(), self.isVisible(), self.isActiveWindow(),
+            getattr(self, "_docked", False), getattr(self, "_topmost", False),
+            getattr(self, "_dock_wait_enter", None), hold,
+            getattr(self, "_screen_top", lambda: -1)(),
+            getattr(self, "_at_screen_top", lambda: False)(),
+            getattr(self, "_dock_saved", None),
+        )
+
+    def moveEvent(self, event) -> None:  # noqa: N802
+        super().moveEvent(event)
+        self._log_window_state("move")
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        self._log_window_state("show", force=True)
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        super().hideEvent(event)
+        self._log_window_state("hide", force=True)
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt 命名
         """面板被激活（用户点了它）→ 撤掉置顶（§2.40）。
@@ -704,6 +1001,10 @@ class MainWindow(QMainWindow):
         只有等它真的成为前台窗口，撤掉置顶才安全。
         """
         super().changeEvent(event)
+        if event.type() == QEvent.WindowStateChange:
+            self._log_window_state("statechange", force=True)
+        elif event.type() == QEvent.ActivationChange:
+            self._log_window_state("activation", force=True)
         if event.type() == QEvent.ActivationChange and self.isActiveWindow():
             if self._topmost and not self._docked:
                 self._set_topmost(False)
@@ -2576,6 +2877,7 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
         self._elide_me_name()
+        self._log_window_state("resize")
 
     def _update_me_header(self) -> None:
         s = self.app.settings
@@ -3061,14 +3363,19 @@ class MainWindow(QMainWindow):
             win.append_system(text)
 
     def _shake_chat_window(self, ip: str) -> None:
-        """窗口抖动：左右快速位移几次。"""
+        """窗口抖动：左右快速位移几次（时长 2s，2027-01-01 用户要求）。"""
         win = self.open_chat(ip, focus=False)
         win.raise_()
 
-        start = win.pos()
-        anim = QPropertyAnimation(win, b"pos", win)
-        anim.setDuration(420)
-        offsets = [0, 12, -12, 10, -10, 6, -6, 3, -3, 0]
+        if getattr(self, "_wayland", False):
+            # Wayland：合成器忽略窗口 move()，动窗口坐标抖不起来——改抖窗口内容
+            target = win.centralWidget()
+        else:
+            target = win
+        start = target.pos()
+        anim = QPropertyAnimation(target, b"pos", win)
+        anim.setDuration(2000)
+        offsets = [0, 12, -12, 10, -10, 6, -6, 3, -3] * 2 + [0]
         step = 1.0 / (len(offsets) - 1)
         for i, dx in enumerate(offsets):
             anim.setKeyValueAt(i * step, QPoint(start.x() + dx, start.y()))
@@ -3867,10 +4174,14 @@ class MainWindow(QMainWindow):
             win.apply_palette(self.theme.palette)
 
         self.setWindowOpacity(max(0.4, min(1.0, s.opacity)))
-        self.setWindowFlag(Qt.WindowStaysOnTopHint, bool(s.always_on_top))
-        # setWindowFlag 会隐藏窗口，只有原本可见时才恢复，避免"启动即最小化"被打断
-        if was_visible:
-            self.show()
+        if getattr(self, "_wayland", False) and was_visible:
+            # 运行期换肤不重建原生 Wayland 窗口（避免 xdg_surface 配置期段错误）
+            self._topmost = bool(s.always_on_top)
+        else:
+            self.setWindowFlag(Qt.WindowStaysOnTopHint, bool(s.always_on_top))
+            # setWindowFlag 会隐藏窗口，只有原本可见时才恢复，避免"启动即最小化"被打断
+            if was_visible:
+                self.show()
 
         if self.tray is not None:
             self.tray.apply_palette(self.theme.palette)

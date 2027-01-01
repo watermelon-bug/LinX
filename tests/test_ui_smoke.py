@@ -273,6 +273,37 @@ class TestUISmoke(unittest.TestCase):
         # KNOCK 不应被算成未读消息，也不该走"新消息"那条分支
         self.assertNotIn(peer_ip, self.window._unread)  # noqa: SLF001
 
+    def test_knock_shake_duration_and_wayland_target(self) -> None:
+        """抖动时长 2s（2027-01-01 用户要求）；Wayland 下抖内容而非窗口。
+
+        Wayland 合成器忽略窗口 move()，动 pos 属性抖不起来（Ubuntu 实测
+        只弹提示不抖）——改为抖 centralWidget（窗口内子控件移动不受限）。
+        """
+        win = self.window
+        peer_ip = "192.168.1.61"
+        old_wayland = win._wayland
+        try:
+            win._wayland = False
+            chat = win.open_chat(peer_ip, focus=False)
+            win._shake_chat_window(peer_ip)  # noqa: SLF001
+            anim = win._shake_animation  # noqa: SLF001
+            self.assertIsNotNone(anim)
+            self.assertEqual(anim.duration(), 2000, "抖动时长应为 2 秒")
+            self.assertIs(anim.targetObject(), chat, "非 Wayland 抖窗口本身")
+            anim.stop()
+
+            win._wayland = True
+            chat = win.open_chat(peer_ip, focus=False)
+            win._shake_chat_window(peer_ip)  # noqa: SLF001
+            anim = win._shake_animation  # noqa: SLF001
+            self.assertIs(anim.targetObject(), chat.centralWidget(),
+                          "Wayland 下应抖 centralWidget（内容），窗口 pos 被合成器忽略")
+            self.assertEqual(anim.duration(), 2000)
+            anim.stop()
+        finally:
+            win._wayland = old_wayland
+            win._shake_animation = None  # noqa: SLF001
+
     def test_knock_is_ignored_when_disabled_in_settings(self) -> None:
         """设置里关掉"允许窗口抖动"后，主动抖对方必须变成空操作。"""
         sent: list[str] = []
@@ -3353,6 +3384,7 @@ class TestUISmoke(unittest.TestCase):
         win = self.window
         s = self.app.settings
         old_dock, old_bottom = s.auto_hide_dock, s.no_dock_bottom
+        old_wayland = win._wayland
         calls: list[bool] = []
         real_set_topmost = win._set_topmost
 
@@ -3363,43 +3395,47 @@ class TestUISmoke(unittest.TestCase):
         try:
             s.auto_hide_dock = True
             s.no_dock_bottom = False
-            win.show()
-            win.move(100, 0)
-            win._docked = False
-            # 启动时 _dock_wait_enter=True（主界面刚出来先保持展开，等鼠标进过
-            # 面板才允许收）。直接调 _dock_tick 得先把这个前置状态摆好，
-            # 否则这条用例测的是防抖闸门、不是置顶策略。
-            win._dock_wait_enter = False
-            win._dock_hold_until = 0.0
-            win._set_topmost = record  # type: ignore[method-assign]
+            # 本用例测的是 Linux 停靠状态机（_linux_dock_tick），在 Windows 上
+            # 跑会走 QCursor 轮询分支——伪装平台让状态机路径真正被执行。
+            # Wayland 下贴顶收起已停用，必须显式标成 xcb 才能测到状态机。
+            with patch.object(sys, "platform", "linux"):
+                win._wayland = False
+                win.show()
+                win.move(100, 0)
+                win._docked = False
+                # 启动时 _dock_wait_enter=True（主界面刚出来先保持展开，等鼠标进过
+                # 面板才允许收）。直接调 _dock_tick 得先把这个前置状态摆好，
+                # 否则这条用例测的是防抖闸门、不是置顶策略。
+                win._dock_wait_enter = False
+                win._dock_hold_until = 0.0
+                win._set_topmost = record  # type: ignore[method-assign]
 
-            with patch("linx.ui.main_window.QCursor.pos",
-                       return_value=QPoint(600, 400)):
-                win._dock_tick()
-            self.assertTrue(win._docked)
-            self.assertIn(True, calls, "收起时必须置顶，否则边条会被最大化窗口盖住")
+                win._dock_now()
+                self.assertTrue(win._docked)
+                self.assertIn(True, calls, "收起时必须置顶，否则边条会被最大化窗口盖住")
 
-            calls.clear()
-            with patch("linx.ui.main_window.QCursor.pos",
-                       return_value=QPoint(120, 1)):
-                win._dock_tick()
-            self.assertFalse(win._docked)
-            self.assertEqual(win.y(), 0)
-            self.assertIn(True, calls, "展开时必须置顶，否则浮不出最大化窗口")
-
-            # 展开后立刻验证：不能自己把置顶撤掉（旧版 600ms 定时器就在这翻车）
-            self.assertNotIn(False, calls, "展开后不许立刻撤置顶")
-
-            # 面板被激活（用户点了它）→ 撤置顶，恢复成普通窗口
-            # 注意：offscreen 下 winId 是假的、SetWindowPos 会失败，所以这里
-            # 直接把状态标成"已置顶"，只验证 changeEvent 的**策略**。
-            win._topmost = True
-            with patch.object(MainWindow, "isActiveWindow", return_value=True):
                 calls.clear()
-                win.changeEvent(QEvent(QEvent.ActivationChange))
-            self.assertIn(False, calls, "面板激活后应撤掉置顶，别一直压着别的程序")
+                win._dock_hold_until = 0.0   # 越过收起保护期，模拟稍后鼠标回到顶边
+                win._pointer_inside = True   # 模拟鼠标进入边条（enter/leave 事件）
+                win._dock_tick()
+                self.assertFalse(win._docked)
+                self.assertEqual(win.y(), 0)
+                self.assertIn(True, calls, "展开时必须置顶，否则浮不出最大化窗口")
+
+                # 展开后立刻验证：不能自己把置顶撤掉（旧版 600ms 定时器就在这翻车）
+                self.assertNotIn(False, calls, "展开后不许立刻撤置顶")
+
+                # 面板被激活（用户点了它）→ 撤置顶，恢复成普通窗口
+                # 注意：offscreen 下 winId 是假的、SetWindowPos 会失败，所以这里
+                # 直接把状态标成"已置顶"，只验证 changeEvent 的**策略**。
+                win._topmost = True
+                with patch.object(MainWindow, "isActiveWindow", return_value=True):
+                    calls.clear()
+                    win.changeEvent(QEvent(QEvent.ActivationChange))
+                self.assertIn(False, calls, "面板激活后应撤掉置顶，别一直压着别的程序")
         finally:
             s.auto_hide_dock, s.no_dock_bottom = old_dock, old_bottom
+            win._wayland = old_wayland
             win._set_topmost = real_set_topmost  # type: ignore[method-assign]
             win.move(100, 100)
 
@@ -3446,51 +3482,55 @@ class TestUISmoke(unittest.TestCase):
 
         win = self.window
         s = self.app.settings
-        old_dock, old_bottom = s.auto_hide_dock, s.no_dock_bottom
+        old_dock, old_bottom, old_wayland = s.auto_hide_dock, s.no_dock_bottom, win._wayland
         try:
             s.auto_hide_dock = True
             s.no_dock_bottom = False
-            win.show()
-            win.move(100, 0)
-            win._docked = False
-            # 同上：跳过"等鼠标进过面板"的启动防抖，只验证贴顶 + 离开 → 收起
-            win._dock_wait_enter = False
-            win._dock_hold_until = 0.0
-            # 贴顶 + 鼠标在屏幕别处 → 收起（压成 3px 边条，位置不动）
-            before_h = win.height()
-            with patch("linx.ui.main_window.QCursor.pos",
-                       return_value=QPoint(600, 400)):
-                win._dock_tick()
-            self.assertTrue(win._docked)
-            self.assertEqual(win.height(), win._DOCK_EDGE, "收起后应只剩 3px 边条")
-            self.assertEqual(win.y(), 0, "收起不应再靠负坐标，位置留原地")
+            # 本用例测 Linux 状态机（_linux_dock_tick），Windows 上伪装平台；
+            # Wayland 下贴顶收起已停用，必须显式标成 xcb 才能测到状态机。
+            with patch.object(sys, "platform", "linux"):
+                win._wayland = False
+                win.show()
+                win.move(100, 0)
+                win._docked = False
+                # 同上：跳过"等鼠标进过面板"的启动防抖，只验证贴顶 + 离开 → 收起
+                win._dock_wait_enter = False
+                win._dock_hold_until = 0.0
+                # 贴顶松手 → 收起（压成 3px 边条，位置不动）
+                before_h = win.height()
+                win._dock_now()
+                self.assertTrue(win._docked)
+                self.assertEqual(win.height(), win._DOCK_EDGE, "收起后应只剩 3px 边条")
+                self.assertEqual(win.y(), 0, "收起不应再靠负坐标，位置留原地")
 
-            # 鼠标移到屏幕上沿 → 滑回，高度恢复
-            with patch("linx.ui.main_window.QCursor.pos",
-                       return_value=QPoint(120, 1)):
+                # 鼠标移到屏幕上沿 → 滑回，高度恢复
+                win._dock_hold_until = 0.0   # 越过收起保护期，模拟稍后鼠标回到顶边
+                win._pointer_inside = True   # 模拟鼠标进入边条（enter/leave 事件）
                 win._dock_tick()
-            self.assertFalse(win._docked)
-            self.assertEqual(win.height(), before_h, "展开要恢复原高度")
+                self.assertFalse(win._docked)
+                self.assertEqual(win.height(), before_h, "展开要恢复原高度")
 
-            # 关掉开关（或"不自动停靠"）→ 收起状态被强制复位
-            win._docked = True
-            win._apply_dock_size(True)
-            self.assertEqual(win.height(), win._DOCK_EDGE)
-            s.no_dock_bottom = True
-            win._dock_tick()
-            self.assertFalse(win._docked)
-            self.assertGreater(win.height(), win._DOCK_EDGE, "关掉开关必须把高度还原")
+                # 关掉开关（或"不自动停靠"）→ 收起状态被强制复位
+                win._docked = True
+                win._apply_dock_size(True)
+                self.assertEqual(win.height(), win._DOCK_EDGE)
+                s.no_dock_bottom = True
+                win._dock_tick()
+                self.assertFalse(win._docked)
+                self.assertGreater(win.height(), win._DOCK_EDGE, "关掉开关必须把高度还原")
         finally:
             s.auto_hide_dock, s.no_dock_bottom = old_dock, old_bottom
+            win._wayland = old_wayland
             win._docked = False
             win._apply_dock_size(False)
             win.move(100, 100)
 
-    def test_wayland_dock_uses_focus_and_enter_event(self) -> None:
-        """Wayland 没有全局光标：靠失焦收起，靠 enterEvent 展开。
+    def test_wayland_drag_does_not_collapse_window(self) -> None:
+        """Wayland 下贴顶自动收起已整体停用（2027-01-01 用户决定）。
 
-        用户 2026-12-07 反馈"linux 下自动停靠隐藏没起作用"——旧实现用 move()
-        把窗口推出屏幕，Wayland 的 xdg-shell 根本不允许，必须走 resize 这条路。
+        原生 Wayland 拿不到窗口 y 和拖动释放点，边条收在哪只能听合成器的；
+        与其"收起位置不可控"，不如停用：面板当普通窗口，GNOME 拖到顶边
+        平铺/最大化就走系统行为，程序不得拦截、不得自动收起。
         """
         from unittest.mock import patch
 
@@ -3500,39 +3540,41 @@ class TestUISmoke(unittest.TestCase):
         try:
             s.auto_hide_dock = True
             s.no_dock_bottom = False
-            win._wayland = True
-            win.show()
-            win.move(100, 0)
-            win._docked = False
-            win._apply_dock_size(False)
-            # Wayland 下光标不可信，_dock_wait_enter 那道闸门仍会拦住首次 tick；
-            # 这里直接置为"已进过面板"，只验证失焦收起 + enterEvent 展开
-            win._dock_wait_enter = False
-            win._dock_hold_until = 0.0
+            # 本用例测 Wayland 停用路径，Windows 上伪装平台让 tick 走 linux 分支。
+            with patch.object(sys, "platform", "linux"):
+                win._wayland = True
+                win.show()
+                win.move(100, 0)
+                win._docked = False
+                win._apply_dock_size(False)
+                win._dock_wait_enter = False
+                win._dock_hold_until = 0.0
 
-            before_h = win.height()
-            with patch.object(type(win), "isActiveWindow", return_value=False):
+                before_h = win.height()
+                with patch.object(type(win), "isActiveWindow", return_value=False):
+                    win._dock_tick()
+                self.assertFalse(win._docked, "Wayland 下 tick 不得收起主窗")
+                self.assertEqual(win.height(), before_h)
+
+                # GNOME 拖到顶边的平铺/最大化尺寸：程序不得拦截，保持原样
+                win.resize(1853, 584)
+                self.assertFalse(win._docked, "Wayland 下平铺不得转为收起")
+                self.assertEqual(win.width(), 1853)
                 win._dock_tick()
-            self.assertTrue(win._docked, "Wayland 下失焦应当收起")
-            self.assertEqual(win.height(), win._DOCK_EDGE)
+                self.assertFalse(win._docked)
+                self.assertEqual(win.height(), 584, "Wayland 下 tick 不得改合成器给的尺寸")
 
-            # 鼠标进入那条边条 → enterEvent 直接展开（不依赖全局光标）
-            from PySide6.QtCore import QPointF
-            from PySide6.QtGui import QEnterEvent
-
-            win.enterEvent(QEnterEvent(QPointF(5, 1), QPointF(5, 1), QPointF(5, 1)))
-            self.assertFalse(win._docked)
-            self.assertEqual(win.height(), before_h)
+                # 手动收起/展开状态机仍可用（万一状态残留能复位）
+                win._dock_now()
+                self.assertTrue(win._docked)
+                win._undock(keep_topmost=False)
+                self.assertFalse(win._docked)
         finally:
             s.auto_hide_dock, s.no_dock_bottom = old_dock, old_bottom
             win._wayland = old_wayland
             win._docked = False
             win._apply_dock_size(False)
             win.move(100, 100)
-
-    # ------------------------------------------------------------------
-    # §2.13 高仿原版：方向配色 / 对方资料 / 紧凑尺寸
-    # ------------------------------------------------------------------
 
     def test_message_head_color_follows_direction(self) -> None:
         """照原版截图采样：收到的消息头**蓝色**、发出的**绿色**。
